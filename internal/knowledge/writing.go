@@ -23,6 +23,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/record"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -1669,6 +1670,10 @@ type RecordThing struct {
 	At      Span   // of the name
 	Entity  string // when it is a record itself, the entity of that
 	Self    bool   // it is this record
+	// Item is set for an object of a list of the record, which is a thing of its own and no other record has. It tells
+	// the item apart in the record, wherever it stands in its list. In is the place of the item around it, or Itself.
+	Item string
+	In   int
 }
 
 // RecordFact is what a field says about the record or about one of its things.
@@ -1685,6 +1690,10 @@ type Recorded struct {
 	Entity string   `json:"entity,omitempty"`
 	Things []string `json:"things,omitempty"`
 	Facts  []string `json:"facts,omitempty"`
+	// Past are the facts that ended when a newer text of the record no longer said them.
+	Past []string `json:"past,omitempty"`
+	// Items are the entities of the items of its lists, by what tells them apart.
+	Items map[string]string `json:"items,omitempty"`
 	// Mentioned are those of the entities that nothing else mentioned in the document before. Rows that were written
 	// before this was noted have null here, which stands for all.
 	Mentioned []string `json:"mentioned"`
@@ -1725,6 +1734,7 @@ type recording struct {
 	shared map[string]bool // the facts that other documents say too
 	own    []any           // the documents that hold a text of the record, this one and older ones
 	ending []string
+	items  map[string]bool // the entities that are items of lists, those of before too
 }
 
 // WriteRecord brings the graph in line with a record, in one transaction. A record that people rejected as an entity
@@ -1732,7 +1742,10 @@ type recording struct {
 func (k *Knowledge) WriteRecord(ctx context.Context, in RecordIn, author string) (Recorded, error) {
 	ctx = k.readingOnce(k.acting(ctx, access.Agent, author, "fields of a record", true))
 	w := &recording{k: k, in: in, had: map[said][]string{}, facts: map[string]store.Row{},
-		shared: map[string]bool{}}
+		shared: map[string]bool{}, items: map[string]bool{}}
+	for _, id := range in.Before.Items {
+		w.items[id] = true
+	}
 	err := k.st.InTx(ctx, func(ctx context.Context) error {
 		o, err := k.onto(ctx)
 		if err != nil {
@@ -1744,8 +1757,9 @@ func (k *Knowledge) WriteRecord(ctx context.Context, in RecordIn, author string)
 		if err != nil {
 			return err
 		}
-		if !wanted {
-			w.in.Things, w.in.Facts = nil, nil
+		if w.out.Past = in.Before.Past; !wanted {
+			w.in.Things, w.in.Facts, w.out.Past = nil, nil, nil
+			w.in.Before.Facts = slices.Concat(in.Before.Past, in.Before.Facts)
 		}
 		return w.write(ctx)
 	})
@@ -1803,6 +1817,9 @@ func (w *recording) thing(ctx context.Context, t RecordThing, author string) (st
 	if t.Self {
 		return w.out.Entity, nil
 	}
+	if t.Item != "" {
+		return w.item(ctx, t, author)
+	}
 	if t.Entity != "" {
 		e, err := w.k.Entity(ctx, t.Entity)
 		if err != nil || IsPresent(e) {
@@ -1811,6 +1828,31 @@ func (w *recording) thing(ctx context.Context, t RecordThing, author string) (st
 	}
 	id, _, err := w.k.ResolveEntity(ctx, NewEntity{ClassID: t.ClassID, Name: t.Name, Origin: access.Agent,
 		Author: author})
+	return id, err
+}
+
+// item finds or adds the entity of an item of a list. It is called after the record and what tells the item apart, such
+// as "CVE-2026-0101, libfoo". One that people rejected stays so, and what is said about it stays aside with it.
+func (w *recording) item(ctx context.Context, t RecordThing, author string) (string, error) {
+	around, err := w.k.get(ctx, Entities, w.entity(t.In))
+	if err != nil {
+		return "", err
+	}
+	name := store.Str(around, "name") + ", " + t.Name
+	e, err := w.k.Entity(ctx, w.in.Before.Items[t.Item])
+	if err != nil {
+		return "", err
+	}
+	id := store.Str(e, "id")
+	if e == nil {
+		id, err = w.k.AddEntity(ctx, NewEntity{ClassID: t.ClassID, Name: name, Origin: access.Agent, Author: author})
+	} else if id == w.in.Before.Items[t.Item] {
+		_, err = w.renewed(ctx, e, t.ClassID, func(string) (string, error) { return name, nil })
+	}
+	if w.out.Items == nil {
+		w.out.Items = map[string]string{}
+	}
+	w.out.Items[t.Item], w.items[id] = id, true
 	return id, err
 }
 
@@ -1823,7 +1865,10 @@ func (w *recording) itself(ctx context.Context, author string) (string, error) {
 			return "", err
 		}
 		if e != nil {
-			return w.renewed(ctx, e)
+			if store.Str(e, "id") != w.in.Before.Entity {
+				return w.renewed(ctx, e, "", nil)
+			}
+			return w.renewed(ctx, e, w.in.ClassID, func(id string) (string, error) { return w.name(ctx, id) })
 		}
 	}
 	if id, err := w.adopted(ctx); err != nil || id != "" {
@@ -1861,8 +1906,10 @@ func (w *recording) sameName(ctx context.Context, name string) ([]store.Row, err
 	return named(rows, name), err
 }
 
-// renewed brings the entity of a record up to date.
-func (w *recording) renewed(ctx context.Context, e store.Row) (string, error) {
+// renewed brings the entity of a record or of an item up to date with its class and its name. It is empty when people
+// rejected the entity. One that it was merged into keeps its own class and name, which called being nil stands for.
+func (w *recording) renewed(ctx context.Context, e store.Row, class string,
+	called func(id string) (string, error)) (string, error) {
 	id, status := store.Str(e, "id"), store.Str(e, "status")
 	if !IsPresent(e) && status != Orphaned {
 		return "", nil
@@ -1875,16 +1922,16 @@ func (w *recording) renewed(ctx context.Context, e store.Row) (string, error) {
 	if status == Orphaned {
 		vals["status"], was = "active", ""
 	}
-	if !store.Bool(e, "locked") && id == w.in.Before.Entity {
-		name, err := w.name(ctx, id)
+	if !store.Bool(e, "locked") && called != nil {
+		name, err := called(id)
 		if err != nil {
 			return "", err
 		}
 		if name != store.Str(e, "name") {
 			vals["name"], vals["norm"] = name, textutil.NormName(name)
 		}
-		if w.in.ClassID != store.Str(e, "class_id") {
-			vals["class_id"] = w.in.ClassID
+		if class != store.Str(e, "class_id") {
+			vals["class_id"] = class
 		}
 	}
 	if status != Waiting && !store.Bool(e, "locked") &&
@@ -1945,7 +1992,8 @@ func (w *recording) prior(ctx context.Context) error {
 	for _, id := range w.in.Before.Facts {
 		a := w.facts[id]
 		for _, quote := range quotes[id] {
-			key := said{store.Str(a, "subject_id"), store.Str(a, "property_id"), quote}
+			subject := store.Str(a, "subject_id")
+			key := said{subject, store.Str(a, "property_id"), w.line(subject, quote)}
 			w.had[key] = append(w.had[key], id)
 		}
 	}
@@ -1981,7 +2029,7 @@ func (w *recording) texts(ctx context.Context, evs []store.Row) (map[string]bool
 }
 
 // match finds for each fact to write the one that says the same already. A line may say several of a kind, such as two
-// addresses, which are told apart by their order. An item of a list that moved to another place has another line, and
+// addresses, which are told apart by their order. A thing in a list that moved to another place has another line, and
 // is found by the entity it leads to.
 func (w *recording) match() {
 	w.same = make([]string, len(w.in.Facts))
@@ -2023,7 +2071,17 @@ func (w *recording) entity(at int) string {
 
 // said is what a fact to write says.
 func (w *recording) said(f RecordFact) said {
-	return said{w.entity(f.Subject), f.PropertyID, f.At.Quote}
+	subject := w.entity(f.Subject)
+	return said{subject, f.PropertyID, w.line(subject, f.At.Quote)}
+}
+
+// line is what a line says about its subject. For an item of a list it is the line without the places in lists, because
+// the item is the same one wherever it stands.
+func (w *recording) line(subject, quote string) string {
+	if path, value, ok := strings.Cut(quote, ": "); ok && w.items[subject] {
+		return record.Key(path) + ": " + value
+	}
+	return quote
 }
 
 // moved tells whether the link at a place that was written before leads to another entity now, because the record that
@@ -2100,9 +2158,13 @@ func (w *recording) end(ctx context.Context, id string) error {
 		return nil
 	}
 	a, err := w.k.get(ctx, Assertions, id)
-	if err != nil || store.Str(a, "status") != "committed" {
+	if status := store.Str(a, "status"); err != nil || status != "committed" {
+		if status == "superseded" {
+			w.out.Past = append(w.out.Past, id)
+		}
 		return err
 	}
+	w.out.Past = append(w.out.Past, id)
 	_, err = w.k.closeAt(ctx, id, w.in.Changed, "the record no longer says it", "", "")
 	return err
 }
@@ -2143,7 +2205,8 @@ func (w *recording) mentions(ctx context.Context) error {
 	return w.k.st.InsertMany(w.k.ctx(ctx), Mentions, rows)
 }
 
-// forget takes the mentions away that the older text had and that are not wanted any more.
+// forget takes the mentions away that the older text had and that are not wanted any more. A record that leaves the
+// graph takes along what all of its texts mentioned.
 func (w *recording) forget(ctx context.Context, want map[string]Span) error {
 	var gone []string
 	for _, id := range append(slices.Clone(w.in.Before.Things), w.in.Before.Entity) {
@@ -2152,10 +2215,14 @@ func (w *recording) forget(ctx context.Context, want map[string]Span) error {
 			w.c.ents[id] = true
 		}
 	}
+	docs := []any{w.in.DocID}
+	if w.out.Entity == "" && len(w.own) > 0 {
+		docs, gone = w.own, slices.AppendSeq(gone, maps.Keys(w.c.ents))
+	}
 	if len(gone) == 0 {
 		return nil
 	}
-	_, err := w.k.st.Delete(w.k.ctx(ctx), Mentions, expr.And(expr.Eq("doc_id", w.in.DocID),
+	_, err := w.k.st.Delete(w.k.ctx(ctx), Mentions, expr.And(expr.In("doc_id", docs...),
 		expr.In("entity_id", gone...)))
 	return err
 }

@@ -97,6 +97,7 @@ var book = draw.Book{
 	"record-kinds":         {Wide: recordKinds, Phone: recordKindsPhone},
 	"record-mapping":       {Wide: recordMapping, Phone: recordMappingPhone},
 	"record-links":         {Wide: recordLinks, Phone: recordLinksPhone},
+	"record-items":         {Wide: recordItems, Phone: recordItemsPhone},
 	"record-change":        {Wide: recordChange, Phone: recordChangePhone},
 	"sorting-ways":         {Wide: sortingWays, Phone: sortingWaysPhone},
 	"sorting-scores":       {Wide: sortingScores, Phone: sortingScoresPhone},
@@ -3491,6 +3492,50 @@ func recordMappingPhone(p *phone) {
 
 // recordProof says when a field is taken for a link.
 const recordProof = "The values prove a link, not the names: most of the ids in the field have to be there."
+
+// recordItem is why the items of a list are things of their own.
+const recordItem = "The version belongs to neither of the two alone, so it stands on the thing between them."
+
+// recordItems shows a list of two objects that become things of their own.
+func recordItems() *canvas {
+	c := draw.New(960, 420, "Each item of the list keeps its values together")
+	c.Text(30, 44, draw.Heading, "One record")
+	c.Box(30, 62, 250, 58, draw.Source, "A vulnerability", "cve: CVE-2099-0001")
+	one := c.Box(30, 146, 250, 78, draw.Source, "affected[0]", "package.name: alphalib", "fixed: 1.4.2")
+	two := c.Box(30, 250, 250, 78, draw.Source, "affected[1]", "package.name: betalib", "fixed: 2.0.1")
+	c.Area(340, 30, 590, 320, "The graph")
+	c.Box(360, 66, 550, 58, draw.Store, "CVE-2099-0001, a Vulnerability", "affected: alphalib, betalib")
+	first := c.Box(360, 146, 270, 78, draw.Agent, "CVE-2099-0001, alphalib", "an Affected package", "fixed: 1.4.2")
+	second := c.Box(360, 250, 270, 78, draw.Agent, "CVE-2099-0001, betalib", "an Affected package", "fixed: 2.0.1")
+	alpha := c.Box(740, 146, 170, 78, draw.Store, "alphalib", "a Package")
+	beta := c.Box(740, 250, 170, 78, draw.Store, "betalib", "a Package")
+	c.Across("", one.Right(0), first.X)
+	c.Across("", two.Right(0), second.X)
+	c.Across("package", first.Right(0), alpha.X)
+	c.Across("package", second.Right(0), beta.X)
+	c.Box(30, 370, 900, 38, draw.Plain, recordItem)
+	return c
+}
+
+// recordItemsPhone is recordItems for a phone.
+func recordItemsPhone(p *phone) {
+	p.Area("One record", func() {
+		p.Box(draw.Source, "affected[0] of CVE-2099-0001", "package.name: alphalib", "fixed: 1.4.2")
+		p.Skip()
+		p.Box(draw.Source, "affected[1]", "package.name: betalib", "fixed: 2.0.1")
+	})
+	p.Down("")
+	p.Area("The graph", func() {
+		p.Box(draw.Store, "CVE-2099-0001", "a Vulnerability")
+		p.Down("affected")
+		p.Box(draw.Agent, "CVE-2099-0001, alphalib", "an Affected package", "fixed: 1.4.2")
+		p.Down("package")
+		p.Box(draw.Store, "alphalib", "a Package")
+		p.Skip()
+		p.Say(draw.Small, "CVE-2099-0001, betalib is another one, fixed: 2.0.1.")
+	})
+	p.Box(draw.Plain, recordItem)
+}
 
 // recordLinks shows how a ticket finds the record of its customer.
 func recordLinks() *canvas {

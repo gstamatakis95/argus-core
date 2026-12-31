@@ -50,19 +50,21 @@ import (
 const (
 	thing = "thing"
 	fact  = "fact"
+	item  = "item" // each object of the list is a thing of its own
 )
 
 // Rule says where the value of one field goes.
 type Rule struct {
 	Field    string `json:"field"`
 	Goes     string `json:"goes"`
-	Name     string `json:"name"`               // the class of the thing, or what the fact is called
+	Name     string `json:"name"`               // the class of the thing or the items, or what the fact is called
 	About    string `json:"about,omitempty"`    // for a fact, the field of the thing it is about
 	People   bool   `json:"people,omitempty"`   // somebody set it
 	Class    string `json:"class,omitempty"`    // the id of the class, once the ontology has it
 	Property string `json:"property,omitempty"` // the id of the property of the fact, or of the link to the thing
 	Range    string `json:"range,omitempty"`    // the datatype of the fact
-	Link     string `json:"link,omitempty"`     // for a thing, what its link to the record is called
+	Link     string `json:"link,omitempty"`     // for a thing or an item, what the link to it is called
+	In       string `json:"in,omitempty"`       // the list whose items the field belongs to, when that has a rule
 	Out      bool   `json:"out,omitempty"`      // people took its class or property out of the ontology
 	Of       string `json:"of,omitempty"`       // for a thing that is a record itself, the id of its kind
 	By       string `json:"by,omitempty"`       // the field of that kind that has the value
@@ -70,6 +72,12 @@ type Rule struct {
 
 // Thing tells whether the field names a thing.
 func (r Rule) Thing() bool { return r.Goes == thing }
+
+// Item tells whether the objects of the list are things of their own.
+func (r Rule) Item() bool { return r.Goes == item }
+
+// Fact tells whether the field is a fact.
+func (r Rule) Fact() bool { return r.Goes == fact }
 
 // Spec is what a kind of record has in the ontology.
 type Spec struct {
@@ -88,19 +96,23 @@ type Line struct {
 	ValueAt, ValueEnd int
 }
 
-// Named is a thing that a record names.
+// Named is a thing that a record names, or an item of one of its lists.
 type Named struct {
 	Rule   Rule
 	Line   Line
+	In     int    // the place of the item that it belongs to, or -1 for the record
 	Entity string // of the record that it is, once that is in the graph
 	Self   bool   // it is the record that names it
+	// Label is what tells an item from the others of its list, and Key the same with the list that it is in. They do
+	// not change when the item moves.
+	Label, Key string
 }
 
-// Stated is a fact that a record states about itself, or about one of its things.
+// Stated is a fact that a record states about itself, about one of its things or about one of its items.
 type Stated struct {
 	Rule  Rule
 	Line  Line
-	About int // the place of the thing, or -1
+	About int // the place of the thing or the item, or -1
 }
 
 // Entry is a record as the graph takes it. Without a class nothing of it is to be in the graph.
@@ -276,9 +288,10 @@ func (s *Service) ready(ctx context.Context, st *store.Store, k *kind, ks []*kin
 		return false, err
 	}
 	k.lead(ks)
+	enclose(k.rules)
 	for i := range k.rules {
-		if k.rules[i].Thing() {
-			k.rules[i].Link = linkName(k.rules[i].Field)
+		if r := &k.rules[i]; !r.Fact() {
+			r.Link = linkIn(r.In, r.Field)
 		}
 	}
 	spec, err := s.Graph.Words(ctx, Spec{Name: k.name, Class: k.class, Rules: k.rules, Author: k.author})
@@ -421,16 +434,15 @@ func (k *kind) repeated(ctx context.Context, st *store.Store, r store.Row) (bool
 func (k *kind) fill(e *Entry, repeated bool) {
 	all, _ := readAs(e.Doc, k.form)
 	by := map[string][]reads{}
-	fields := make([]record.Field, len(all))
-	for i, f := range all {
+	for _, f := range all {
 		key := record.Key(f.Path)
 		if len(by[key]) < mostItems {
 			by[key] = append(by[key], f)
 		}
-		fields[i] = f.Field
 	}
 	e.Class = k.class
-	k.call(e, by[k.nameField], fields, repeated)
+	k.call(e, by[k.nameField], fieldsOf(all), repeated)
+	at := k.itemize(e, all)
 	paths := map[string][]string{}
 	places := map[string][]int{}
 	for _, r := range k.rules {
@@ -438,40 +450,243 @@ func (k *kind) fill(e *Entry, repeated bool) {
 			continue
 		}
 		for _, f := range by[r.Field] {
+			in, ok := at.of(r, f.Path)
+			if !ok {
+				continue
+			}
 			paths[r.Field] = append(paths[r.Field], f.Path)
 			places[r.Field] = append(places[r.Field], len(e.Things))
-			e.Things = append(e.Things, Named{Rule: r, Line: f.Line})
+			e.Things = append(e.Things, Named{Rule: r, Line: f.Line, In: in})
 		}
 	}
-	for _, r := range k.rules {
-		if r.Thing() || r.Out {
-			continue
+	about := func(r Rule, path string) (int, bool) {
+		if r.About == "" {
+			return at.of(r, path)
 		}
-		for _, f := range by[r.Field] {
-			at := -1
-			if r.About != "" {
-				i := beside(f.Path, paths[r.About])
-				if i < 0 {
-					continue
-				}
-				at = places[r.About][i]
-			}
+		if i := beside(path, paths[r.About]); i >= 0 {
+			return places[r.About][i], true
+		}
+		return 0, false
+	}
+	for _, r := range k.rules {
+		if r.Fact() && !r.Out {
+			e.state(r, by[r.Field], about)
+		}
+	}
+}
+
+// state adds the facts of a rule to an entry. about finds the thing or the item that a field is about, and is false
+// when the record does not say which one that is.
+func (e *Entry) state(r Rule, found []reads, about func(r Rule, path string) (int, bool)) {
+	for _, f := range found {
+		if at, ok := about(r, f.Path); ok {
 			e.Facts = append(e.Facts, Stated{Rule: r, Line: f.Line, About: at})
 		}
 	}
 }
 
-// beside finds the name of the thing that a field is about: the one in the same object, or the only one there is.
+// beside finds the name of the thing that a field is about: the one in the same object, else the only one in the same
+// item of a list, else the only one there is, unless that belongs to another item of the list.
 func beside(path string, names []string) int {
+	own := path[:strings.LastIndex(path, "].")+1]
+	at, near := -1, 0
 	for i, n := range names {
 		if object := record.Parent(n); object != "" && strings.HasPrefix(path, object+".") {
 			return i
 		}
+		if own != "" && strings.HasPrefix(n, own+".") {
+			at, near = i, near+1
+		}
 	}
-	if len(names) == 1 {
+	switch {
+	case near == 1:
+		return at
+	case len(names) == 1 && (own == "" || !strings.HasPrefix(record.Key(names[0]), record.Key(own)+".")):
 		return 0
 	}
 	return -1
+}
+
+// Items of lists. A record often has a list of objects, such as the packages that a vulnerability affects, each with
+// the version that repairs it. As facts of the record the versions would lose their packages, and as facts of the
+// packages the vulnerability. So each object can be a thing of its own, between the record and what the object names.
+
+// itemOf is the path of the item of a list that a field lies in, affected[2] for affected[2].package.name and the list
+// affected[]. It is empty when the field lies in none.
+func itemOf(path, list string) string {
+	for at, r := range path {
+		if r == ']' && strings.HasPrefix(path[at:], "].") && record.Key(path[:at+1]) == list {
+			return path[:at+1]
+		}
+	}
+	return ""
+}
+
+// enclose notes for each rule the innermost list with a rule that its field lies in.
+func enclose(rules []Rule) {
+	for i := range rules {
+		r := &rules[i]
+		r.In = ""
+		for _, l := range rules {
+			if l.Item() && strings.HasPrefix(r.Field, l.Field+".") && len(l.Field) > len(r.In) {
+				r.In = l.Field
+			}
+		}
+	}
+}
+
+// placed are the places of the items among the things of an entry, by their paths.
+type placed map[string]int
+
+// of is the place of the item that a field belongs to by its rule, or -1 for the record. ok is false when the item was
+// left out.
+func (p placed) of(r Rule, path string) (at int, ok bool) {
+	if r.In == "" {
+		return -1, true
+	}
+	at, ok = p[itemOf(path, r.In)]
+	return at, ok
+}
+
+// itemize adds the items of the lists that have a rule to the things of an entry, the outer ones first.
+func (k *kind) itemize(e *Entry, all []reads) placed {
+	at := placed{}
+	lists := slices.DeleteFunc(slices.Clone(k.rules), func(r Rule) bool { return !r.Item() || r.Out })
+	slices.SortStableFunc(lists, func(a, b Rule) int { return cmp.Compare(len(a.Field), len(b.Field)) })
+	for _, r := range lists {
+		some := itemsOf(all, r.Field)
+		some = slices.DeleteFunc(some, func(i *listItem) bool {
+			_, ok := at.of(r, i.path)
+			return !ok
+		})
+		for _, i := range some {
+			i.in, _ = at.of(r, i.path)
+			i.label = k.label(r, i)
+		}
+		number(some)
+		for _, i := range some {
+			key := r.Field + ": " + i.label
+			if i.in >= 0 {
+				key = e.Things[i.in].Key + " / " + key
+			}
+			at[i.path] = len(e.Things)
+			e.Things = append(e.Things, Named{Rule: r, Line: i.line, In: i.in, Label: i.label, Key: key})
+		}
+	}
+	return at
+}
+
+// listItem is an object of a list.
+type listItem struct {
+	path  string
+	in    int
+	reads []reads
+	line  Line // of what it is called
+	label string
+}
+
+// itemsOf are the first items of a list with their fields.
+func itemsOf(all []reads, list string) []*listItem {
+	var out []*listItem
+	by := map[string]*listItem{}
+	for _, f := range all {
+		path := itemOf(f.Path, list)
+		if path == "" {
+			continue
+		}
+		if by[path] == nil {
+			if len(out) == mostItems {
+				continue
+			}
+			by[path] = &listItem{path: path, line: f.Line}
+			out = append(out, by[path])
+		}
+		by[path].reads = append(by[path].reads, f)
+	}
+	return out
+}
+
+// label is what an item is called: the thing it names, else its own name or id, else its place.
+func (k *kind) label(r Rule, i *listItem) string {
+	fields := make([]string, 0, len(naming))
+	for _, t := range k.rules {
+		if t.Thing() && t.In == r.Field {
+			fields = append(fields, t.Field)
+		}
+	}
+	for _, n := range naming {
+		fields = append(fields, r.Field+"."+n)
+	}
+	for _, field := range fields {
+		for _, f := range i.reads {
+			if strings.EqualFold(record.Key(f.Path), field) {
+				i.line = f.Line
+				return record.Title([]record.Field{{Path: "name", Value: f.Value}})
+			}
+		}
+	}
+	at, _ := strconv.Atoi(i.path[strings.LastIndex(i.path, "[")+1 : len(i.path)-1])
+	return strconv.Itoa(at + 1)
+}
+
+// number tells the items of one list apart that are called the same. They are counted in the order of what is in them,
+// which stays when they change places.
+func number(some []*listItem) {
+	type called struct {
+		in    int
+		label string
+	}
+	same := map[called][]*listItem{}
+	for _, i := range some {
+		same[called{i.in, i.label}] = append(same[called{i.in, i.label}], i)
+	}
+	for _, of := range same {
+		slices.SortStableFunc(of, func(a, b *listItem) int { return cmp.Compare(a.text(), b.text()) })
+		for n, i := range of[1:] {
+			i.label += fmt.Sprintf(" (%d)", n+2)
+		}
+	}
+}
+
+// text is what is in an item, without its place.
+func (i *listItem) text() string {
+	var b strings.Builder
+	for _, f := range i.reads {
+		b.WriteString(record.Key(f.Path[len(i.path):]) + ": " + f.Value + "\n")
+	}
+	return b.String()
+}
+
+// Items are the objects in the lists of a record, by the list, with the texts under each path in them. Lists that lie
+// deeper than others are left to the filters on the whole record.
+func Items(fields []record.Field) map[string]any {
+	type spot struct{ list, path string }
+	var order []spot
+	by := map[spot]map[string]any{}
+	for _, f := range fields {
+		deep := 0
+		for at, r := range f.Path {
+			if r != ']' || !strings.HasPrefix(f.Path[at:], "].") {
+				continue
+			}
+			if deep++; deep > deepest {
+				break
+			}
+			s := spot{record.Key(f.Path[:at+1]), f.Path[:at+1]}
+			if by[s] == nil {
+				by[s], order = map[string]any{}, append(order, s)
+			}
+			key := record.Key(f.Path[at+2:])
+			texts, _ := by[s][key].([]any)
+			by[s][key] = append(texts, f.Value)
+		}
+	}
+	out := map[string]any{}
+	for _, s := range order {
+		all, _ := out[s.list].([]any)
+		out[s.list] = append(all, by[s])
+	}
+	return out
 }
 
 // call finds the names of the record: the value of its name field, or its title, with the id of the record behind it
@@ -589,6 +804,7 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 		}
 		parts = append(parts, x)
 	}
+	parts, inOne := inOneItem(parts)
 	from, size, err := pageOf(m.Page)
 	if err != nil {
 		return nil, err
@@ -596,6 +812,11 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 	ctx, st, err := s.Home.In(ctx, sc)
 	if err != nil {
 		return nil, err
+	}
+	if inOne {
+		if err := s.readItems(ctx, st, sc); err != nil {
+			return nil, err
+		}
 	}
 	where := expr.And(parts...)
 	total, err := st.Count(ctx, rows, where)
@@ -618,6 +839,92 @@ func (s *Service) Find(ctx context.Context, sc scope.Scope, m *pb.FindRecordsReq
 		out.Page.Next = strconv.Itoa(from + size)
 	}
 	return out, nil
+}
+
+// inOneItem has the conditions of filters on fields of one list hold for the same item of it, and tells whether there
+// are any. Several that compare one field with a value are about several items, such as a vulnerability that affects
+// this package and that one, and hold for the whole record. So do those that only say what is not there. A record that
+// was not read for its items yet passes as a whole.
+func inOneItem(parts []expr.Expr) ([]expr.Expr, bool) {
+	times := map[string]int{}
+	for _, p := range parts {
+		if l, _ := listedIn(p); l.Test == expr.Is || l.Test == expr.Contains {
+			times[l.Name]++
+		}
+	}
+	by := map[string][]int{}
+	for i, p := range parts {
+		if l, _ := listedIn(p); times[l.Name] <= 1 {
+			for _, list := range listsOf(l.Name) {
+				by[list] = append(by[list], i)
+			}
+		}
+	}
+	whole := slices.Clone(parts)
+	var out []expr.Expr
+	for _, list := range slices.Backward(slices.Sorted(maps.Keys(by))) {
+		x, ok := together(list, by[list], parts, whole)
+		if ok {
+			out = append(out, x)
+		}
+	}
+	return append(whole, out...), len(out) > 0
+}
+
+// together is the condition that one item of a list passes some of the parts. What is not to be there is only asked of
+// that item, so it is taken out of the conditions on the whole record. ok is false when there is nothing to hold
+// together.
+func together(list string, of []int, parts, whole []expr.Expr) (x expr.Expr, ok bool) {
+	var one, lacks []expr.Expr
+	var taken []int
+	for _, i := range of {
+		l, not := listedIn(parts[i])
+		l.Col, l.Name = expr.Item, l.Name[len(list)+1:]
+		if !not {
+			one = append(one, l)
+		} else if whole[i] != nil {
+			lacks, taken = append(lacks, parts[i]), append(taken, i)
+			one = append(one, expr.Not(l))
+		}
+	}
+	if len(one) < 2 || len(one) == len(taken) {
+		return nil, false
+	}
+	for _, i := range taken {
+		whole[i] = nil
+	}
+	return expr.Or(expr.And(append(lacks, expr.IsNull("items"))...),
+		expr.Within{Col: "items", Name: list, Where: expr.And(one...)}), true
+}
+
+// listedIn is the test of a condition, and whether it is turned around.
+func listedIn(x expr.Expr) (l expr.Listed, not bool) {
+	n, not := x.(expr.Negation)
+	if not {
+		x = n.Of
+	}
+	l, _ = x.(expr.Listed)
+	return l, not
+}
+
+// listsOf are the lists of objects that a field lies in, the outermost one first: a[] and a[].b[] for a[].b[].c.
+func listsOf(field string) []string {
+	var out []string
+	for at := range field {
+		if strings.HasPrefix(field[at:], "[].") && len(out) < deepest {
+			out = append(out, field[:at+2])
+		}
+	}
+	return out
+}
+
+// readItems has a job read the items of the records that an older version stored without them.
+func (s *Service) readItems(ctx context.Context, st *store.Store, sc scope.Scope) error {
+	n, err := st.Count(ctx, rows, expr.IsNull("items"))
+	if err != nil || n == 0 {
+		return err
+	}
+	return s.file(ctx, sc, "items "+time.Now().UTC().Format("2006-01-02T15:04"), time.Time{})
 }
 
 // pageOf reads which records are asked for.
@@ -884,6 +1191,9 @@ func (s *Service) CatchUp(ctx context.Context, sc scope.Scope, until time.Time) 
 	if err := s.take(ctx, st); err != nil {
 		return false, err
 	}
+	if err := s.itemsLeft(ctx, st); err != nil {
+		return false, err
+	}
 	if err := st.Exclusive(ctx, lock, func(ctx context.Context) error { return s.sort(ctx, st) }); err != nil {
 		return false, err
 	}
@@ -1108,17 +1418,10 @@ func sameMoment(a, b string) bool {
 // rowOf is the row of a record. A newer text keeps the kind and takes over what the one before said in the graph. What
 // is new in it holds since the date it gives, or since it was stored when that date is not a later one.
 func rowOf(d documents.Document, read []reads, was store.Row) store.Row {
-	fields := map[string]any{}
-	size := 0
-	for _, f := range read {
-		key := record.Key(f.Path)
-		texts, _ := fields[key].([]any)
-		fields[key] = append(texts, f.Value)
-		size++
-	}
+	fs := fieldsOf(read)
 	r := store.Row{"id": d.ID, "source_ref": d.SourceRef, "title": d.Name(), "date": since(d), "stamp": d.Stamp,
-		"fields": fields, "size": size, "applied": "", "kind_id": nil, "entity_id": nil, "wrote": nil, "older": nil,
-		"changed": nil}
+		"fields": textsOf(fs), "items": Items(fs), "size": len(fs), "applied": "", "kind_id": nil,
+		"entity_id": nil, "wrote": nil, "older": nil, "changed": nil}
 	if was == nil {
 		return r
 	}
@@ -1131,6 +1434,63 @@ func rowOf(d documents.Document, read []reads, was store.Row) store.Row {
 		r["changed"] = at
 	}
 	return r
+}
+
+// textsOf are the texts under each path of some fields, with all items of a list under one path.
+func textsOf(fields []record.Field) map[string]any {
+	out := map[string]any{}
+	for _, f := range fields {
+		key := record.Key(f.Path)
+		texts, _ := out[key].([]any)
+		out[key] = append(texts, f.Value)
+	}
+	return out
+}
+
+// itemsLeft reads the items of records that an older version stored without them. What the records say in the graph
+// stays as it is.
+func (s *Service) itemsLeft(ctx context.Context, st *store.Store) error {
+	for more := true; more; {
+		err := st.Exclusive(ctx, lock, func(ctx context.Context) error {
+			some, err := st.Rows(ctx, rows, store.Query{Where: expr.IsNull("items"), Cols: []string{"id"},
+				Limit: pageSize})
+			if more = len(some) > 0; err != nil || !more {
+				return err
+			}
+			ids, items := make([]string, len(some)), map[string]map[string]any{}
+			for i, r := range some {
+				ids[i] = store.Str(r, "id")
+				items[ids[i]] = map[string]any{}
+			}
+			ds, err := s.Docs.List(ctx, documents.Query{IDs: ids, Body: true})
+			if err != nil {
+				return err
+			}
+			for _, d := range ds {
+				read, _ := readAs(d, nil)
+				items[d.ID] = Items(fieldsOf(read))
+			}
+			for id, of := range items {
+				if _, err := st.Update(ctx, rows, expr.Eq("id", id), "", store.Row{"items": of}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fieldsOf are fields without their lines.
+func fieldsOf(read []reads) []record.Field {
+	out := make([]record.Field, len(read))
+	for i, f := range read {
+		out[i] = f.Field
+	}
+	return out
 }
 
 // rawOf is a JSON value of a row as text.
@@ -1755,10 +2115,10 @@ type Learned struct {
 
 // Learn finds the kinds of some records and proposes their rules, as the service does, without keeping anything. from
 // has what the source of each record is called, such as upload:tickets.json#12, or is empty.
-func Learn(all []map[string]any, from []string) []Learned {
+func Learn(all [][]record.Field, from []string) []Learned {
 	loose := make([]store.Row, len(all))
 	for i, fields := range all {
-		loose[i] = store.Row{"fields": fields, "at": i}
+		loose[i] = store.Row{"fields": textsOf(fields), "items": Items(fields), "at": i}
 		if len(from) > 0 {
 			loose[i]["source_ref"] = from[i]
 		}
@@ -2059,7 +2419,9 @@ func (v *view) linked(rules []Rule, links []pointer) []Rule {
 		out = slices.DeleteFunc(out, func(o Rule) bool { return o.Field == l.field })
 		out = append([]Rule{r}, out...)
 	}
-	return out
+	items := v.itemRules(out)
+	out = slices.DeleteFunc(out, func(o Rule) bool { return o.Fact() && taken(items, o.Field) })
+	return append(out, items...)
 }
 
 // group is the thing that a field names, the same for customer_id and customer_name.
@@ -2103,12 +2465,13 @@ type view struct {
 	n      int
 	fields map[string]*seen
 	some   []store.Row
-	keyed  []*seen // what keys found
+	keyed  []*seen             // what keys found
+	beside map[string][]string // what differing found
 }
 
 // look looks at records.
 func look(some []store.Row) *view {
-	v := &view{n: len(some), fields: map[string]*seen{}, some: some}
+	v := &view{n: len(some), fields: map[string]*seen{}, some: some, beside: map[string][]string{}}
 	for _, r := range some {
 		for path, texts := range store.Map(r, "fields") {
 			f := v.fields[path]
@@ -2210,23 +2573,28 @@ func shortened(v string) string {
 
 // What the domain reports about its work, besides the requests and jobs that are measured elsewhere.
 
-// report counts a record that was written to the graph, or taken out of it when its kind is off, and the links to other
-// records in it. A link without its record leads to a thing with the name that the field has.
+// report counts a record that was written to the graph, or taken out of it when its kind is off, the items of its lists
+// and the links to other records in it. A link without its record leads to a thing with the name that the field has.
 func report(e Entry, on bool) {
 	outcome := "written"
 	if !on {
 		outcome = "removed"
 	}
 	telemetry.Count("argus.records.written", 1, map[string]string{"outcome": outcome})
-	n := map[string]int{}
+	n, items := map[string]int{}, 0
 	for _, t := range e.Things {
 		switch {
+		case t.Rule.Item():
+			items++
 		case t.Rule.Of == "":
 		case t.Entity != "" || t.Self:
 			n["found"]++
 		default:
 			n["open"]++
 		}
+	}
+	if items > 0 {
+		telemetry.Count("argus.records.items", float64(items), nil)
 	}
 	for outcome, links := range n {
 		telemetry.Count("argus.records.links", float64(links), map[string]string{"outcome": outcome})
@@ -2424,6 +2792,7 @@ func (v *view) rules() []Rule {
 	for _, t := range slices.Clone(out) {
 		out = append(out, v.aboutRules(t, out)...)
 	}
+	out = append(out, v.itemRules(out)...)
 	return append(out, v.factRules(out)...)
 }
 
@@ -2562,6 +2931,114 @@ func (v *view) aboutRules(t Rule, have []Rule) []Rule {
 	return out
 }
 
+// itemRules finds the lists whose items are things of their own. The values prove it: something else stands beside the
+// same thing in another record, such as another repaired version beside the same package. It is then neither about the
+// thing nor about the record. What is always the same for one of the things in the list, such as the mail address of a
+// guest, proves nothing.
+func (v *view) itemRules(have []Rule) []Rule {
+	var out []Rule
+	for _, t := range have {
+		list := listOf(t.Field)
+		if !t.Thing() || list == "" || taken(have, list) || taken(out, list) {
+			continue
+		}
+		var facts []Rule
+		for _, path := range v.differing(t.Field) {
+			if len(facts) < mostAbout && !taken(have, path) && v.differsForAll(have, list, path) {
+				facts = append(facts, Rule{Field: path, Goes: fact, Name: aboutName(path[len(list)+1:]),
+					Range: v.fields[path].datatype()})
+			}
+		}
+		if len(facts) > 0 {
+			out = append(append(out, Rule{Field: list, Goes: item, Name: itemName(list, t.Name)}), facts...)
+		}
+	}
+	return out
+}
+
+// differsForAll tells whether a field differs for each of the things that the items of a list name.
+func (v *view) differsForAll(have []Rule, list, path string) bool {
+	return !slices.ContainsFunc(have, func(t Rule) bool {
+		return t.Thing() && listOf(t.Field) == list && !slices.Contains(v.differing(t.Field), path)
+	})
+}
+
+// listOf is the innermost list of objects that a field lies in, empty when there is none.
+func listOf(field string) string {
+	if at := strings.LastIndex(field, "[]."); at >= 0 {
+		return field[:at+2]
+	}
+	return ""
+}
+
+// differing are the fields that have different values in the items with the same value of a field, those that people
+// sort by first.
+func (v *view) differing(name string) []string {
+	if out, known := v.beside[name]; known {
+		return out
+	}
+	list := listOf(name)
+	of := map[string]map[string]string{}
+	differ := map[string]bool{}
+	for _, r := range v.some {
+		items, _ := store.Map(r, "items")[list].([]any)
+		for _, i := range items {
+			texts, _ := i.(map[string]any)
+			names := basic.Strings(texts[name[len(list)+1:]])
+			if len(names) != 1 {
+				continue
+			}
+			if of[names[0]] == nil {
+				of[names[0]] = map[string]string{}
+			}
+			compare(texts, of[names[0]], differ)
+		}
+	}
+	var out []string
+	for _, f := range v.sorted() {
+		if strings.HasPrefix(f.path, list+".") && differ[f.path[len(list)+1:]] && listOf(f.path) == list &&
+			f.called() && f.short() {
+			out = append(out, f.path)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b string) int { return cmp.Compare(rankOf(a), rankOf(b)) })
+	v.beside[name] = out
+	return out
+}
+
+// compare notes the fields of an item that have another value than they had before, and remembers the values.
+func compare(texts map[string]any, was map[string]string, differ map[string]bool) {
+	for path, t := range texts {
+		value := strings.Join(basic.Strings(t), "\n")
+		if before, there := was[path]; there && before != value {
+			differ[path] = true
+		}
+		was[path] = value
+	}
+}
+
+// rankOf puts the fields that people sort by before the others.
+func rankOf(path string) int {
+	if factual[lastWord(split(record.Last(path)))] {
+		return 0
+	}
+	return 1
+}
+
+// itemName is the class of the items of a list, which is another one than that of the thing they name: Affected
+// package for affected[], and Product item for a list that is only called items.
+func itemName(list, of string) string {
+	word := split(record.Last(list))
+	one := singular(lastWord(word))
+	switch {
+	case wrappers[one] || setWords[one] || strings.EqualFold(className(word), of):
+		return fitting(of + " item")
+	case one == lastWord(word):
+		return className(word + " " + strings.ToLower(of))
+	}
+	return className(word)
+}
+
 // aboutName is what a fact about a thing is called, by its path in the object of the thing: os for os.name.
 func aboutName(path string) string {
 	name := split(path)
@@ -2652,9 +3129,12 @@ func (f *seen) sorts(n int) bool {
 		depth(f.path) <= 1 && (s == pb.Shape_SHAPE_TEXT || s == pb.Shape_SHAPE_YES_NO)
 }
 
-// belongs tells whether a field lies in the object of a thing, so that it is not about the record.
+// belongs tells whether a field lies in the object of a thing or in an item, so that it is not about the record.
 func (*view) belongs(have []Rule, path string) bool {
 	return slices.ContainsFunc(have, func(r Rule) bool {
+		if r.Item() {
+			return strings.HasPrefix(path, r.Field+".")
+		}
 		object := record.Parent(r.Field)
 		return r.Thing() && object != "" && !wrappers[split(record.Last(object))] && strings.HasPrefix(path, object+".")
 	})
@@ -2685,6 +3165,18 @@ func linkName(path string) string {
 		return factName(parent)
 	}
 	return factName(strings.TrimSuffix(path, record.Last(path)) + cmp.Or(stem, last))
+}
+
+// linkIn is linkName for a field that lies in an item of a list, where the name of the list says nothing new.
+func linkIn(list, path string) string {
+	if list == "" {
+		return linkName(path)
+	}
+	name := path[len(list)+1:]
+	if record.Parent(name) == "" && slices.Contains(naming, strings.ReplaceAll(split(record.Last(name)), " ", "")) {
+		return singular(split(record.Last(list)))
+	}
+	return linkName(name)
 }
 
 // Keeping the links between kinds right. Links are proposed again when a kind came or grew, and the records that point
@@ -2746,6 +3238,11 @@ func (*Service) refer(ctx context.Context, st *store.Store, ks []*kind) error {
 		v, err := k.sample(ctx, st, linkSample)
 		if err != nil {
 			return err
+		}
+		for _, f := range v.sorted() {
+			if listOf(f.path) != "" && f.points() {
+				v.differing(f.path)
+			}
 		}
 		v.some, views[k] = nil, v
 		if k.active {
@@ -2904,6 +3401,9 @@ func (s *Service) Kinds(ctx context.Context, sc scope.Scope) (*pb.ListKindsRespo
 	return out, err
 }
 
+// goes are the places of the rules as messages have them.
+var goes = map[string]pb.Goes{thing: pb.Goes_GOES_THING, fact: pb.Goes_GOES_FACT, item: pb.Goes_GOES_ITEM}
+
 // messages writes kinds as messages, with the names that their classes and properties have in the ontology now.
 func (s *Service) messages(ctx context.Context, st *store.Store, ks []*kind) ([]*pb.Kind, error) {
 	var ids []string
@@ -2931,24 +3431,21 @@ func (s *Service) messages(ctx context.Context, st *store.Store, ks []*kind) ([]
 		}
 		m.Records, m.Waiting = basic.Int32(n), basic.Int32(todo)
 		for _, r := range k.rules {
-			to := pb.Goes_GOES_FACT
-			if r.Thing() {
-				to = pb.Goes_GOES_THING
-			}
-			m.Rules = append(m.Rules, &pb.Rule{Field: r.Field, Goes: to, Name: cmp.Or(called[r.named()], r.Name),
-				About: r.About, People: r.People, RecordKind: r.Of, RecordField: r.By})
+			m.Rules = append(m.Rules, &pb.Rule{Field: r.Field, Goes: goes[r.Goes],
+				Name: cmp.Or(called[r.named()], r.Name), About: r.About, People: r.People,
+				RecordKind: r.Of, RecordField: r.By})
 		}
 		out[i] = m
 	}
 	return out, nil
 }
 
-// named is the id of what gives the rule its name: the class of a thing, the property of a fact.
+// named is the id of what gives the rule its name: the class of a thing or of items, the property of a fact.
 func (r Rule) named() string {
-	if r.Thing() {
-		return r.Class
+	if r.Fact() {
+		return r.Property
 	}
-	return r.Property
+	return r.Class
 }
 
 // Set changes a kind, or makes one of the records that are like a given one.
@@ -3032,6 +3529,9 @@ func (s *Service) changed(ctx context.Context, st *store.Store, m *pb.Kind, by *
 	if err := k.ranged(ctx, st); err != nil {
 		return nil, err
 	}
+	if err := k.itemized(ctx, st); err != nil {
+		return nil, err
+	}
 	k.author = by
 	if name != before[0].Name {
 		return k, nil
@@ -3061,13 +3561,20 @@ func (k *kind) asProposed() bool {
 	links := false
 	for _, r := range k.rules {
 		links = links || r.Of != ""
-		if r.Of != "" && r.People || r.Of == "" && !slices.ContainsFunc(k.base, r.same) {
+		known := r.Of != "" || slices.ContainsFunc(k.base, r.same)
+		if r.Of != "" && r.People || !known && (r.People || !k.linkedIn(r)) {
 			return false
 		}
 	}
 	return !slices.ContainsFunc(k.base, func(b Rule) bool {
 		return !taken(k.rules, b.Field) && (!links || !b.Thing())
 	})
+}
+
+// linkedIn tells whether a rule is about a list whose items name records, which argus proposes along with the link.
+func (k *kind) linkedIn(r Rule) bool {
+	list := cmp.Or(listOf(r.Field), r.Field)
+	return slices.ContainsFunc(k.rules, func(o Rule) bool { return o.Of != "" && listOf(o.Field) == list })
 }
 
 // joined finds the kinds that new rules lead to, and the fields of them that the values are in.
@@ -3155,7 +3662,7 @@ func unnamed(rules []Rule, to string) bool {
 
 // ranged gives the facts that are new among the rules the datatype that their values have.
 func (k *kind) ranged(ctx context.Context, st *store.Store) error {
-	if !slices.ContainsFunc(k.rules, func(r Rule) bool { return !r.Thing() && r.Range == "" }) {
+	if !slices.ContainsFunc(k.rules, func(r Rule) bool { return r.Fact() && r.Range == "" }) {
 		return nil
 	}
 	view, err := k.sample(ctx, st, sampleSize)
@@ -3163,12 +3670,31 @@ func (k *kind) ranged(ctx context.Context, st *store.Store) error {
 		return err
 	}
 	for i, r := range k.rules {
-		if r.Thing() || r.Range != "" {
+		if !r.Fact() || r.Range != "" {
 			continue
 		}
 		k.rules[i].Range = "string"
 		if f := view.fields[r.Field]; f != nil {
 			k.rules[i].Range = f.datatype()
+		}
+	}
+	return nil
+}
+
+// itemized refuses a new rule for the items of a list that holds no objects, such as a list of words, because each of
+// those is a value and not a thing with fields.
+func (k *kind) itemized(ctx context.Context, st *store.Store) error {
+	if !slices.ContainsFunc(k.rules, func(r Rule) bool { return r.Item() && r.Class == "" }) {
+		return nil
+	}
+	view, err := k.sample(ctx, st, sampleSize)
+	if err != nil {
+		return err
+	}
+	for _, r := range k.rules {
+		inside := func(path string) bool { return strings.HasPrefix(path, r.Field+".") }
+		if r.Item() && r.Class == "" && !slices.ContainsFunc(slices.Collect(maps.Keys(view.fields)), inside) {
+			return fault.Invalid("the items of %s have no fields. Let the list name things or be a fact", r.Field)
 		}
 	}
 	return nil
@@ -3233,8 +3759,13 @@ func ruleOf(m *pb.Rule) (Rule, error) {
 		if r.Of != "" {
 			return r, nil
 		}
+	case pb.Goes_GOES_ITEM:
+		if r.Goes, r.About = item, ""; !strings.HasSuffix(r.Field, "[]") {
+			return r, fault.Invalid("%s is no list. Write a list with its brackets, such as lines[]", r.Field)
+		}
 	default:
-		return r, fault.Invalid("say whether %s names a thing or is a fact, or leave its rule out", r.Field)
+		return r, fault.Invalid("say whether %s names a thing, is a fact or has things of its own as items, or leave "+
+			"its rule out", r.Field)
 	}
 	var err error
 	r.Name, err = named("the field "+r.Field, m.Name)
@@ -3288,7 +3819,8 @@ func Migrations() []fs.FS {
 // rows are the records, under the ids of their documents.
 var rows = &store.Table{Name: "records", Unversioned: true, Index: []string{"kind_id", "source_ref", "entity_id"},
 	Columns: store.Cols("id", store.Text, "source_ref", store.Text, "title", store.Text, "date", store.Moment,
-		"stamp", store.Text, "kind_id", store.Text, "fields", store.JSON, "size", store.Integer, "applied", store.Text,
+		"stamp", store.Text, "kind_id", store.Text, "fields", store.JSON, "items", store.JSON, "size", store.Integer,
+		"applied", store.Text,
 		"entity_id", store.Text, "wrote", store.JSON, "older", store.Text, "changed", store.Text,
 		"created_at", store.Stamp)}
 

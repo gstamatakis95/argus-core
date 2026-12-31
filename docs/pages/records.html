@@ -30,6 +30,7 @@
 </table>
 <ul>
 <li>A field inside an object is written with dots: <code>host.name</code>. All places of a list count as one: <code>items[].price</code>.</li>
+<li>Filters on fields of one list hold for the same item of it. <code>affected[].package.name</code> is <code>betalib</code> and <code>affected[].fixed</code> is <code>2.0.1</code> finds the records where that version repairs that package. Two values for one field, such as two packages, may be in two items.</li>
 <li>Leave the field empty to look for a value in any field.</li>
 <li>The search box and <a href="ask-and-search.html">Ask</a> find the values too, because the fields are the text of the document.</li>
 </ul>
@@ -55,6 +56,17 @@
 <img src="../img/records/04-mapping.png" alt="The page of the kind Alert: its name, and a table of fields with where each goes and what it is called">
 <p>Press <strong>Save the kind</strong> and all its records follow, old and new, in the background. The message offers Undo. Once somebody has changed a kind, Argus leaves its rules alone, until they are again as it proposed them, for example after an undo. <strong>Take it out of the graph</strong> removes what its records added. What people wrote or confirmed stays.</p>
 <p>A kind waits for you before anything goes to the graph when <code>extraction.read_new</code> is <code>none</code> or <code>review.mode</code> is <code>gated</code>, see <a href="configuration.html">the settings</a>.</p>
+
+<h2 id="items-of-a-list">Items of a list</h2>
+<p>Some values are only true for a pair. A vulnerability affects two packages, and each is repaired in another version. The version says nothing about the vulnerability alone, and nothing about the package alone. So each item of such a list can be a thing of its own, and its values stay with it.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/record-items-phone.svg">
+<img src="../diagrams/record-items.svg" alt="A vulnerability affects alphalib, repaired in 1.4.2, and betalib, repaired in 2.0.1. Each pair is an Affected package in the graph, linked to the vulnerability and to its package, with its own version"></picture>
+<ul>
+<li><strong>Argus proposes it</strong> when the values prove it: the same package comes with different versions in different items. The mail address of a guest is the same at every meeting, so a list of guests stays as it is.</li>
+<li><strong>To set it yourself,</strong> open the kind, find the list, such as <code>affected[]</code>, and choose <strong>Each item is a thing</strong>. The things and facts of the fields in the list then belong to the item.</li>
+<li><strong>An item is called</strong> after its record and what it names, such as <code>CVE-2099-0001, betalib</code>. Without a name it has its place in the list. Two with the same name get a number.</li>
+<li><strong>When the list changes,</strong> an item that only moved stays as it is. A new version ends the old one, and an item that is gone from the list ends with its facts.</li>
+</ul>
 
 <h2 id="records-that-name-each-other">Records that name each other</h2>
 <p>Exports of one system often point to each other by id: a ticket has a <code>customer_id</code>, and the customers are in another file. Argus finds such fields by itself and links the ticket to the customer, with all that is known of the customer.</p>
@@ -99,6 +111,7 @@
 
 <h2 id="limits">Limits</h2>
 <ul>
+<li>Up to 100 items of one list go to the graph. Filters look at all of them.</li>
 <li>A record has up to 20,000 fields. The list of fields is made from the newest 1,000 records, or from fewer when they have more than 200,000 fields together.</li>
 <li>Records of different files are different records, even with the same id. Two exports under two names that overlap count twice.</li>
 <li>Words for things that Argus does not know, such as <code>consignee</code>, are proposed as facts and not as things. Change that once on the page of the kind.</li>

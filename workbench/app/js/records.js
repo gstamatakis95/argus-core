@@ -65,7 +65,7 @@ function Filters({ kinds, unsorted, query, fields, set }) {
 // The columns to begin with: what goes to the graph for a kind, else fields that many records have with values that come
 // again.
 function firstColumns(kind, fields) {
-  const rules = (kind?.rules || []).map(r => r.field)
+  const rules = (kind?.rules || []).filter(r => r.goes !== "GOES_ITEM").map(r => r.field)
   if (rules.length) return rules.slice(0, 5)
   const short = fields.filter(f => f.shape !== "SHAPE_PROSE" && !/(^|\.)title$/.test(f.path))
   const telling = short.filter(f => f.values > 1 && f.values * 2 <= f.records)
@@ -90,7 +90,7 @@ function Table({ d, cols, setCols }) {
 
 // What of a kind goes to the graph, in one sentence.
 function inWords(k) {
-  const rules = k.rules || [], things = rules.filter(r => r.goes === "GOES_THING"), facts = rules.length - things.length
+  const rules = k.rules || [], things = rules.filter(r => r.goes !== "GOES_FACT"), facts = rules.length - things.length
   if (!rules.length) return "Each is an entity. None of its fields go to the graph."
   return `${things.length ? `Linked to ${listed([...new Set(things.map(r => r.name))])}` : "Linked to nothing"}, with ${plural(facts, "kind")} of facts.`
 }
@@ -116,7 +116,7 @@ function Found({ query, kinds, fields, set }) {
 
 const HowItWorks = () => html`<details class="more"><summary>How this works</summary><div class="rec-how">
   <p>Drop a .json or .jsonl file on any screen. Every object in it becomes a record, and every field of it can be filtered at once, whatever the fields are called.</p>
-  <p>When some records have about the same fields, they become a kind. argus proposes which fields name things, such as a host or a customer, and which are facts, such as a severity. Those go to the graph, the rest stays on the record. A field with the id of another record, such as the customer_id of a ticket, links the two.</p>
+  <p>When some records have about the same fields, they become a kind. argus proposes which fields name things, such as a host or a customer, and which are facts, such as a severity. Those go to the graph, the rest stays on the record. A field with the id of another record, such as the customer_id of a ticket, links the two. The items of a list, such as the packages that a vulnerability affects, can be things of their own, so that each keeps its own values.</p>
   <p>Long texts in a record are read like any other document.</p></div></details>`
 
 function List({ query }) {
@@ -158,9 +158,18 @@ function One({ id }) {
 
 // ---- one kind -------------------------------------------------------------------------------------------------------
 // Where a field goes, as one choice: nowhere, a thing, a record of some kind, or a fact about the record or about a thing.
-const goesOf = r => !r ? "" : r.record_kind ? `record ${r.record_kind}` : r.goes === "GOES_THING" ? "thing" : r.about ? `about ${r.about}` : "fact"
+// For a list of objects: nowhere, or a thing for each item.
+const goesOf = r => !r ? "" : r.goes === "GOES_ITEM" ? "item" : r.record_kind ? `record ${r.record_kind}` : r.goes === "GOES_THING" ? "thing" : r.about ? `about ${r.about}` : "fact"
 const plain = path => (path.replace(/\[\]/g, "").split(".").at(-1) || path).replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase()
 const large = s => s.charAt(0).toUpperCase() + s.slice(1)
+// The lists of objects that a field lies in, the innermost first: a[].b[] and a[] for a[].b[].c.
+const listsAround = path => [...path.matchAll(/\[\](?=\.)/g)].map(m => path.slice(0, m.index + 2)).reverse()
+// The fields with a row for each list of objects before the first field in it.
+function withLists(paths) {
+  const all = new Set()
+  for (const p of paths) for (const at of [...listsAround(p).reverse(), p]) all.add(at)
+  return [...all]
+}
 
 function changed(rules, field, goes, kinds) {
   const to = kinds.find(k => goes === `record ${k.id}`), names = goes === "thing" || !!to
@@ -168,15 +177,17 @@ function changed(rules, field, goes, kinds) {
   // What was said about a thing goes with it.
   const kept = was?.goes === "GOES_THING" && !names ? rest.filter(r => r.about !== field) : rest
   if (!goes) return kept
+  if (goes === "item") return [...rest, { field, name: `${large(plain(field).replace(/s$/, ""))} item`.replace(/^Item item$/, "Item"), goes: "GOES_ITEM", about: "", record_kind: "" }]
   const name = to ? to.name : was && !was.record_kind && (was.goes === "GOES_THING") === (goes === "thing") ? was.name : goes === "thing" ? large(plain(field)) : plain(field)
   const rule = { field, name, record_kind: to?.id || "", goes: names ? "GOES_THING" : "GOES_FACT", about: goes.startsWith("about ") ? goes.slice(6) : "" }
   const at = rules.indexOf(was)
   return at < 0 ? [...kept, rule] : rules.filter(r => r === was || kept.includes(r)).map(r => r === was ? rule : r)
 }
 
-function FieldRow({ f, rule, things, kinds, own, may, onGoes, onName }) {
-  const often = (f?.often || []).slice(0, 3).map(o => o.value).join(", "), path = f?.path || rule.field
-  const choices = [["", "Stays on the record"], ["thing", "Names a thing"], ["fact", "Fact about the record"], ...things.filter(t => t.field !== path).map(t => [`about ${t.field}`, `Fact about the ${t.name}`]),
+function FieldRow({ path, f, rule, rules, kinds, own, may, onGoes, onName }) {
+  const things = rules.filter(r => r.goes === "GOES_THING"), item = listsAround(path).map(l => rules.find(r => r.field === l && r.goes === "GOES_ITEM")).find(Boolean)
+  const list = path.endsWith("[]") && (!f || rule?.goes === "GOES_ITEM"), often = list ? "A list of objects" : (f?.often || []).slice(0, 3).map(o => o.value).join(", ")
+  const choices = list ? [["", "Only its fields count"], ["item", "Each item is a thing"]] : [["", "Stays on the record"], ["thing", "Names a thing"], ["fact", `Fact about the ${item ? item.name : "record"}`], ...things.filter(t => t.field !== path).map(t => [`about ${t.field}`, `Fact about the ${t.name}`]),
     ...kinds.map(k => [`record ${k.id}`, k.id === own ? `Names another ${k.name} record` : `Names a record: ${k.name}`])]
   const goes = goesOf(rule)
   return html`<tr class=${rule ? "on" : ""}><td><b>${path}</b><div class="small dim rec-often">${often}</div></td><td class="dim">${f ? SHAPES[f.shape] : ""}</td><td class="r num dim">${f ? (f.records || 0).toLocaleString() : ""}</td>
@@ -209,7 +220,7 @@ function Mapping({ k, kinds, may }) {
   const seen = kindText(k), base = mine?.on !== seen ? k : mine.saved ? draft : mine.base
   const setDraft = draft => setMine({ base, on: seen, draft })
   const state = useData(() => call("GetFields", { kind_id: k.id, search }), [k.id, search])
-  const rules = draft.rules || [], things = rules.filter(r => r.goes === "GOES_THING")
+  const rules = draft.rules || []
   const same = kindText(draft) === seen
   const setRules = rules => setDraft({ ...draft, rules })
   const save = e => {
@@ -221,9 +232,9 @@ function Mapping({ k, kinds, may }) {
   }
   return html`<${Loading} state=${state}>${d => {
     const fields = d.fields || [], by = new Map(fields.map(f => [f.path, f]))
-    const ruled = rules.filter(r => !search || r.field.toLowerCase().includes(search.toLowerCase())), rest = fields.filter(f => !rules.some(r => r.field === f.path))
+    const ruled = rules.filter(r => !search || r.field.toLowerCase().includes(search.toLowerCase())), rest = withLists(fields.map(f => f.path)).filter(p => !rules.some(r => r.field === p))
     const names = [...new Set([draft.name_field, ...fields.filter(f => f.shape !== "SHAPE_PROSE").map(f => f.path)].filter(Boolean))]
-    const row = (path, f, rule) => html`<${FieldRow} key=${path} f=${f} rule=${rule} things=${things} kinds=${kinds} own=${k.id} may=${may} onGoes=${g => setRules(changed(rules, path, g, kinds))} onName=${name => setRules(rules.map(r => r.field === path ? { ...r, name } : r))}/>`
+    const row = (path, rule) => html`<${FieldRow} key=${path} path=${path} f=${by.get(path)} rule=${rule} rules=${rules} kinds=${kinds} own=${k.id} may=${may} onGoes=${g => setRules(changed(rules, path, g, kinds))} onName=${name => setRules(rules.map(r => r.field === path ? { ...r, name } : r))}/>`
     return html`<form class="stack loose" data-unsaved=${same ? null : "yes"} onSubmit=${save}>
       ${may && html`<section class="panel body rec-names" aria-label="Names">
         <label>Name of the kind<input class="field" name="name" required maxlength="100" value=${draft.name} onInput=${e => setDraft({ ...draft, name: e.target.value })}/><span class="help">The class that its records have in the graph.</span></label>
@@ -234,7 +245,7 @@ function Mapping({ k, kinds, may }) {
         setSearch(find.trim())
       }} onBlur=${() => setSearch(find.trim())}/></div>
         <div class="panel rec-scroll"><table class="list rec-map"><thead><tr><th>Field</th><th>Values</th><th class="r">Records</th><th>In the graph</th><th>Called</th></tr></thead>
-          <tbody>${ruled.map(r => row(r.field, by.get(r.field), r))}${rest.map(f => row(f.path, f))}</tbody></table></div>
+          <tbody>${ruled.map(r => row(r.field, r))}${rest.map(p => row(p))}</tbody></table></div>
         ${d.left_out > 0 && html`<p class="small dim mt2">${plural(d.left_out, "more field")} not listed. Find one by a part of its name.</p>`}</section>
       ${may && html`<div class="row end rec-save"><button type="button" class="btn" disabled=${same} onClick=${() => setMine(null)}>Put it back</button><button class="btn primary" disabled=${working || same}>${k.active ? "Save the kind" : "Save and put it into the graph"}</button></div>`}</form>`
   }}<//>`

@@ -3,8 +3,9 @@
 //
 // Records with about the same fields are of one kind. A kind says what of its records belongs in the graph: which
 // fields name things (a host, a user, a rule) and which are facts about the record or about one of those things. Argus
-// proposes that from the fields it sees, and people correct it. It is then applied to every record of the kind, old
-// and new. All other fields stay on the record. A record that fits no kind is searched and filtered all the same.
+// proposes that from the fields it sees, and people correct it. The objects of a list can be things of their own: a
+// vulnerability that affects two packages has each package with its own fixed version. A kind is applied to every record
+// of it, old and new. All other fields stay on the record. A record that fits no kind is searched and filtered all the same.
 //
 // A field can also hold the id of a record of another kind, such as the customer_id of a ticket. The two records are
 // then linked in the graph.
@@ -64,7 +65,8 @@ const (
 
 // RecordsServiceClient is a client for the argus.records.v1.RecordsService service.
 type RecordsServiceClient interface {
-	// FindRecords filters the current records of a namespace by any of their fields.
+	// FindRecords filters the current records of a namespace by any of their fields. Filters on fields of one list hold
+	// for the same item of it.
 	FindRecords(context.Context, *connect.Request[v1.FindRecordsRequest]) (*connect.Response[v1.FindRecordsResponse], error)
 	// GetFields says which fields the records have, how many records have each, and what is in them.
 	GetFields(context.Context, *connect.Request[v1.GetFieldsRequest]) (*connect.Response[v1.GetFieldsResponse], error)
@@ -156,7 +158,8 @@ func (c *recordsServiceClient) SetKind(ctx context.Context, req *connect.Request
 
 // RecordsServiceHandler is an implementation of the argus.records.v1.RecordsService service.
 type RecordsServiceHandler interface {
-	// FindRecords filters the current records of a namespace by any of their fields.
+	// FindRecords filters the current records of a namespace by any of their fields. Filters on fields of one list hold
+	// for the same item of it.
 	FindRecords(context.Context, *connect.Request[v1.FindRecordsRequest]) (*connect.Response[v1.FindRecordsResponse], error)
 	// GetFields says which fields the records have, how many records have each, and what is in them.
 	GetFields(context.Context, *connect.Request[v1.GetFieldsRequest]) (*connect.Response[v1.GetFieldsResponse], error)

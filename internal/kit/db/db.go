@@ -374,6 +374,10 @@ func CanonExpr(t *Table, e expr.Expr) (expr.Expr, error) {
 			x.Vals[i] = CleanText(v)
 		}
 		return x, nil
+	case expr.Within:
+		of, err := CanonExpr(t, x.Where)
+		x.Name, x.Where = CleanText(x.Name), of
+		return x, err
 	case expr.Junction:
 		items := make([]expr.Expr, len(x.Items))
 		for i, it := range x.Items {
