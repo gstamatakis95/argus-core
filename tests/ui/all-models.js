@@ -151,6 +151,16 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await run()
   await results()
 
+  // ---- off and on ----
+  await open("models")
+  await press("Turn models off")
+  await says("Models are off in this namespace")
+  await check("the screen says why no model takes a step", () => page.locator("#steps").getByText("no provider is asked").isVisible())
+  await check("and nothing is offered", async () => await pick("Answering", page.locator("#steps")).count() === 0 && (await rpc("LLMGatewayService/Models", {})).steps.every(s => !s.standard))
+  await press("Turn models on")
+  await says("Models are on in this namespace")
+  await check("the steps are back", () => page.locator("#steps select").first().isVisible())
+
   // ---- limits ----
   await open("models")
   const limits = dialog.locator("[data-testid=limit]")

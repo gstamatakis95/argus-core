@@ -740,7 +740,7 @@ elsewhere:
   Large loads: A command. The guide loads the photo records of this sample with it.
   Kafka: It needs a queue of yours. The guide sends the photo records of this sample through one.
   Samples: It is what you are in.
-  Reflect: It takes a model, and models are off in a sample. Turn them on in its settings and choose Reflect on Ask.
+  Reflect: It takes a model, and models are off in a sample. The screen Models turns them on, then choose Reflect on Ask.
   People and access: People and rights are those of your own workspace, so a sample adds nobody to them.
   Your own sign-in: A setting of the whole program.
   Clones: Clone this sample under the namespace menu to try it.
@@ -749,7 +749,7 @@ elsewhere:
   No model needed: All of this sample was built without one.
   Any model you like: A setting, with a key of yours.
   Many keys and accounts: It takes keys of yours. Add them on the screen Models.
-  Choose the model on a screen: It takes a model, and models are off in a sample.
+  Choose the model on a screen: It takes a model, and models are off in a sample. The screen Models turns them on.
   Algorithms to choose from: A setting of a namespace, also of this one.
   One settings file: A file of the whole program.
   Upgrades in one step: It is about a next version. Try argus migrate --check.

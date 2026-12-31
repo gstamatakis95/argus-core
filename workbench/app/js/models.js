@@ -1,7 +1,7 @@
 // Models: the providers that models are asked at, each with its own key and limits, and the models it may use with their
 // settings. The operator registers some for everybody in argus.yaml, and a workspace adds its own here. Also which model
 // does which step, and how much the workspace may ask in a minute. Every button here is one call of the LLM Gateway.
-import { html, useState, act, af, useData, Modal, Loading, Empty, ModelPick, plural, when, named, dollars, gatewayCall as call } from "./ui.js"
+import { html, useState, act, af, useData, Modal, Loading, Empty, ModelPick, plural, when, named, dollars, settingsCall, gatewayCall as call } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { can, useTeam } from "./team.js"
 
@@ -152,13 +152,20 @@ function LimitsDialog({ onClose }) {
 
 // ---- the screen -----------------------------------------------------------------------------------------------------
 // Which model does which step in this namespace, for all of its people and for what runs by itself.
-function Steps() {
-  const state = useData(() => call("Models"), [])
-  const all = state.data?.steps || [], steps = Object.keys(STEP).map(name => all.find(s => s.step === name)).filter(s => s?.standard)
-  if (!steps.length) return null
-  return html`<section class="panel" id="steps"><header><h2>Which model does what</h2></header>
-    <p class="help guide-lede">This holds for everybody in the namespace, and for what runs by itself, such as reading a new file. On the screens that ask a model you can choose another one for yourself.</p>
-    <div class="body model-steps">${steps.map(s => s.choices.length > 1 ? html`<${ModelPick} key=${s.step} saved steps=${[s.step]} label=${STEP[s.step]}/>` : html`<p><span>${STEP[s.step]}</span><span class="dim">${s.standard.model}</span></p>`)}</div></section>`
+const loadSteps = () => Promise.all([call("Models"), settingsCall("Effective")]).then(([d, now]) => ({ steps: d.steps, off: !!now.settings?.llm?.off }))
+// Turns models off or on for the whole namespace. Off, everything goes by the rules, and nothing is sent to a provider.
+const turn = off => act(() => settingsCall("Put", { merge: true, settings: { llm: { off } } }), off ? "Models are off in this namespace" : "Models are on in this namespace")
+
+function Steps({ may }) {
+  const state = useData(loadSteps, []), { steps: all = [], off } = state.data || {}
+  if (!all.length) return null
+  const steps = Object.keys(STEP).map(name => all.find(s => s.step === name)).filter(s => s?.standard)
+  return html`<section class="panel" id="steps"><header><h2>Which model does what</h2><span class="grow"></span>
+      ${may && (off ? html`<button class="btn sm primary" onClick=${() => turn(false)}>Turn models on</button>` : html`<button class="btn sm quiet" onClick=${() => turn(true)}>Turn models off</button>`)}</header>
+    ${off ? html`<p class="help guide-lede">Models are off in this namespace, as in every sample. Argus works by its rules here, and no provider is asked. ${may ? "Once they are on, questions and other work that you give to a model cost money." : "Somebody who may manage the settings can turn them on."}</p>`
+    : !steps.length ? html`<p class="help guide-lede">No model takes a step here. ${all.find(s => s.why_none)?.why_none}</p>`
+    : html`<p class="help guide-lede">This holds for everybody in the namespace, and for what runs by itself, such as reading a new file. On the screens that ask a model you can choose another one for yourself.</p>
+    <div class="body model-steps">${steps.map(s => s.choices.length > 1 ? html`<${ModelPick} key=${s.step} saved steps=${[s.step]} label=${STEP[s.step]}/>` : html`<p><span>${STEP[s.step]}</span><span class="dim">${s.standard.model}</span></p>`)}</div>`}</section>`
 }
 
 export function ModelsView() {
@@ -170,6 +177,6 @@ export function ModelsView() {
     <${Loading} state=${state}>${d => html`<div class="stack g4">
       ${real(d).map(p => html`<${Provider} key=${p.name} p=${p} may=${may} onChange=${() => setOpen(p)}/>`)}
       ${!real(d).length && html`<${Empty} title="No model can be asked yet">Argus works by its rules without one. ${may ? "Add a provider with your key to let models read, answer and sort." : "Somebody who may manage the settings can add a provider."}<//>`}
-      <${Steps}/></div>`}<//>
+      ${real(d).length > 0 && html`<${Steps} may=${may}/>`}</div>`}<//>
     ${open === "limits" ? html`<${LimitsDialog} onClose=${close}/>` : open && html`<${ProviderDialog} p=${open} onClose=${close}/>`}</div>`
 }

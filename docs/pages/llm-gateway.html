@@ -52,6 +52,8 @@
 <p><code>Providers</code> lists them, and <code>DeleteProvider</code> takes one away together with its key.</p>
 <p><strong>Keys.</strong> A key that people enter is kept encrypted, which takes <code>ARGUS_SECRETS_KEY</code>. No screen and no call ever shows it again. It stays when you change limits or models. When the address or the kind changes, it has to be entered again, so that nobody can send it somewhere else.</p>
 
+<p><strong>Models can be off.</strong> In a sample they are, so a provider that you add there is listed and not asked. The screen says so, and <strong>Turn models on</strong> changes it for the namespace. It is the setting <code>llm.off</code>, and takes the right to manage settings.</p>
+
 <h3 id="who-takes-a-call">Who takes a call</h3>
 <ol>
 <li>When a request names a provider, only that one is asked.</li>
