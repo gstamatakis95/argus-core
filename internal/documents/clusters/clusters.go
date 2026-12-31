@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
@@ -811,7 +812,8 @@ func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) err
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{{
 			Part: &gatewayv1.ContentPart_Text{Text: q.text}}}}}})
 	if err != nil {
-		return fault.Unavailable("the language model did not answer: %s", Short(err.Error(), 200))
+		slog.WarnContext(ctx, "a language model did not answer", "step", q.step, "error", err)
+		return fault.Unavailable("the language model did not answer: %s", llmgateway.Why(err))
 	}
 	if resp.GetStructured() == nil {
 		unusable(q.step)

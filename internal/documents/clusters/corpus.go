@@ -2790,7 +2790,7 @@ func (s *Service) Read(ctx context.Context, j jobs.Job) (json.RawMessage, error)
 	if err != nil {
 		slog.WarnContext(ctx, "documents could not be read for clusters", "model", model, "error", err)
 		return nil, say(context.WithoutCancel(ctx), st, model, "The embedding model did not answer: "+
-			Short(err.Error(), 200))
+			llmgateway.Why(err))
 	}
 	if err := st.KVSet(ctx, readingKey+model, nil); err != nil {
 		return nil, err

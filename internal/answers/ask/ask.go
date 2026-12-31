@@ -5222,8 +5222,9 @@ func (r *run) reflect(out *Answer) error {
 	case r.ctx.Err() != nil:
 		return r.ctx.Err()
 	case err != nil:
+		slog.WarnContext(r.ctx, "a language model did not answer", "error", err)
 		out.WriterNote = fmt.Sprintf("The model gave no answer (%s), so this one was written by rules.",
-			clip(err.Error(), 140))
+			llmgateway.Why(err))
 		out.Stats.Reads, out.Stats.TookMS = basic.OrEmpty(r.rd.reads), r.took()
 		return nil
 	}
@@ -8035,8 +8036,9 @@ func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 		case errors.Is(err, errSmallBudget):
 			return d, "The token budget is too small for a model, so this answer was written by rules."
 		case err != nil:
+			slog.WarnContext(r.ctx, "a language model did not answer", "error", err)
 			return d, fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
-				clip(err.Error(), 140))
+				llmgateway.Why(err))
 		}
 		if d.text == "" && last.text != "" {
 			return last, unfit

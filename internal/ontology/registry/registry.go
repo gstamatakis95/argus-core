@@ -1987,10 +1987,22 @@ func (o *Ontology) needEl(id any, kind string, active bool) (Element, error) {
 	if el == nil {
 		return nil, o.unknown(kind, id)
 	}
-	if st := *el.common().Status; active && st != "accepted" {
-		return nil, opErr("inactive", "%s is %s", s, st)
+	if active && *el.common().Status != "accepted" {
+		return nil, o.inactive(el)
 	}
 	return el, nil
+}
+
+// inactive says what became of an element that is not in use.
+func (o *Ontology) inactive(el Element) error {
+	f := el.common()
+	if into := o.Get(basic.Deref(*f.MergedInto)); into != nil {
+		return opErr("inactive", "“%s” was merged into “%s”", *f.Label, *into.common().Label)
+	}
+	if *f.Status == "deprecated" {
+		return opErr("inactive", "“%s” is retired", *f.Label)
+	}
+	return opErr("inactive", "“%s” is %s", *f.Label, *f.Status)
 }
 
 // needClass finds an active class.
@@ -2014,7 +2026,7 @@ func (o *Ontology) needProperty(id any) (*PropertyDef, error) {
 // dupLabel refuses a class label an active class already has.
 func (o *Ontology) dupLabel(label, skip string) error {
 	if c := o.classLabelled(label, skip); c != nil {
-		return opErr("duplicate", "label %s already used by %s", basic.Quote(label), c.ID)
+		return opErr("duplicate", "there is already a class “%s”", c.Label)
 	}
 	return nil
 }
@@ -2083,7 +2095,7 @@ func (o *Ontology) yields(op Op) error {
 		return nil
 	}
 	c := el.common()
-	return opErr("locked", "%s (%s) is locked by a human", *c.ID, *c.Label)
+	return opErr("locked", "“%s” was decided by a person, and an agent cannot change it", *c.Label)
 }
 
 // restoring is the op that puts copies of elements back and takes away those that were added.
@@ -2311,7 +2323,7 @@ func opAddProperty(o *Ontology, c *opCtx) error {
 	}
 	domain := str(c.op, "domain")
 	if o.hasProperty(label, pk, domain) {
-		return opErr("duplicate", "property %s already on %s", basic.Quote(label), domain)
+		return opErr("duplicate", "“%s” already has a property “%s”", o.Classes[domain].Label, label)
 	}
 	o.setProperty(&PropertyDef{ID: id, Kind: pk, Label: label, Domain: domain, Range: str(c.op, "range"),
 		Definition: strOr(c.op, "definition", ""), Aliases: strList(c.op, "aliases"),
@@ -2434,7 +2446,7 @@ func opSetParent(o *Ontology, c *opCtx) error {
 			return err
 		}
 		if par == el.ID || slices.Contains(o.Ancestors(par), el.ID) {
-			return opErr("cycle", "%s is %s or one of its descendants", par, el.ID)
+			return opErr("cycle", "“%s” is “%s” or below it", o.Classes[par].Label, el.Label)
 		}
 	}
 	el.Parent = optStr(c.op, "parent")
