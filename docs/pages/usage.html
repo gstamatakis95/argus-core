@@ -93,20 +93,13 @@ argus version                     # print the version
 </tbody>
 </table>
 <p>Facts under the confidence threshold are available and get a review item. Only facts that would break the ontology's rules, or whose document never names their subject, are held. To hold everything for review instead, set <code>review.mode</code> to <code>gated</code>.</p>
-<p>What a clone holds, and what deleting means for it, is in <a href="cloning.html">Cloning a namespace</a>.</p>
+<p>What a clone holds, and what deleting means for it, is in <a href="workbench.html#clone-a-namespace">Clone a namespace</a>.</p>
 
 <h2 id="update-argus">Update Argus</h2>
 <p>Ask the new version what it would do, make a backup, stop the old one and start the new one. It brings the database up to date by itself. <a href="upgrades.html">Upgrades</a> has every step, the way back, and what a version number promises.</p>
 <pre><code class="language-bash">argus migrate --check             # changes nothing
 pg_dump "$ARGUS_DATABASE_URL" > before-the-upgrade.sql
 </code></pre>
-
-<h2 id="benchmarks">Benchmarks</h2>
-<pre><code class="language-bash">make bench          # the quick suites against the committed results, about 5 seconds
-make bench-full     # every offline suite and gate, about a minute
-make bench-model    # the same scores with a real model reading, at most BUDGET=1 dollars
-</code></pre>
-<p>They need Go and nothing else, and call no model unless you ask. <a href="../../benchmarks/README.md">benchmarks/README.md</a> explains the suites, the output and the public benchmarks. The results so far are in <a href="quality.html">quality</a>.</p>
 
 <h2 id="running-with-a-model">Running with a model</h2>
 <p>Nothing here is needed to use Argus. <a href="without-a-model.html">Without a model</a> shows what runs instead.</p>

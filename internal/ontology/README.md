@@ -31,5 +31,4 @@ What kinds of things there are and how they can relate: classes, properties, and
 ## Read more
 
 - [The ontology](../../docs/pages/ontology.html)
-- [Versions](../../docs/pages/ontology-versions.html)
 - [The reasoner](../../docs/pages/reasoner.html)

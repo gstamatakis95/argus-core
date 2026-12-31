@@ -205,7 +205,7 @@ func TestExportsOfOddIDsReadBack(t *testing.T) {
 }
 
 // Benchmarks of ontology reads and writes over logs of different lengths, on Postgres: one caller at a time, and
-// many callers at a fixed rate over HTTP. docs/pages/ontology-versions.html has the numbers and the commands.
+// many callers at a fixed rate over HTTP. docs/pages/ontology.html has the numbers and the commands.
 
 // logSizes are the lengths of history the benchmarks run on.
 var logSizes = []int{100, 1000, 10000}

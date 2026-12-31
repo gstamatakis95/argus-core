@@ -33,4 +33,4 @@ Who calls, which workspaces they are in, and what they may do. Every call that c
 ## Read more
 
 - [People and access](../../docs/pages/people-and-access.html)
-- [Identity providers](../../docs/pages/identity-providers.html)
+- [Your own sign-in](../../docs/pages/people-and-access.html#your-own-sign-in)

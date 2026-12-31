@@ -42,5 +42,5 @@ What every domain builds on. The kit knows no domain.
 
 ## Read more
 
-- [Design](../../docs/pages/design.html)
-- [Swapping parts](../../docs/pages/swapping-parts.html)
+- [Architecture](../../docs/pages/architecture.html), and how to [swap a part](../../docs/pages/architecture.html#swap-a-part)
+- [Swapping an algorithm](../../docs/pages/algorithms.html)

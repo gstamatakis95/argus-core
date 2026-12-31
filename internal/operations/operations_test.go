@@ -243,7 +243,6 @@ func TestTheFeaturePageHasEverything(t *testing.T) {
 		}
 	}
 	delete(want, "features.html")
-	delete(want, "datadog-on-pull-requests.html")
 	for _, area := range catalogue.Areas {
 		want["the area "+area.Name] = "<code>" + area.Name + "</code>"
 	}

@@ -1,4 +1,4 @@
-# REST
+# Calls over several domains
 
 The calls that need several domains, over `internal/core`, and the few routes for files. There is no REST API: the folder keeps its name from the time when there was one.
 

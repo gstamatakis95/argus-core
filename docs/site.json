@@ -24,7 +24,6 @@
         {"file": "time.html", "label": "Look back in time", "live": "timeline"},
         {"file": "entries.html", "label": "Load many entries"},
         {"file": "streams.html", "label": "Listen to Kafka"},
-        {"file": "references.html", "live": "graph"},
         {"file": "agents.html", "live": "ask"},
         {"file": "review.html", "label": "Review and correct", "live": "review"},
         {"file": "quality-and-history.html", "live": "quality"},
@@ -35,7 +34,6 @@
         {"file": "reasoner.html", "live": "reasoner"},
         {"file": "query-and-export.html"},
         {"file": "people-and-access.html", "label": "People and access"},
-        {"file": "cloning.html", "live": "overview"},
         {"file": "without-a-model.html"}
       ]
     },
@@ -44,15 +42,10 @@
       "pages": [
         {"file": "architecture.html"},
         {"file": "configuration.html"},
-        {"file": "identity-providers.html", "label": "Your own sign-in"},
         {"file": "llm-gateway.html"},
         {"file": "design.html", "label": "Designing the workbench"},
         {"file": "telemetry.html"},
-        {"file": "swapping-parts.html"},
-        {"file": "algorithms.html"},
-        {"file": "layers.html"},
-        {"file": "ontology-versions.html"},
-        {"file": "datadog-on-pull-requests.html"}
+        {"file": "algorithms.html"}
       ]
     }
   ]

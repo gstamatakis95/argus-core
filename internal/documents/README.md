@@ -34,7 +34,7 @@ What comes in, and how it is put in order. The lower layer, `ingest`, turns ever
 
 ## Read more
 
-- [The two layers](../../docs/pages/layers.html)
+- [The two layers](../../docs/pages/architecture.html#two-layers)
 - [Records](../../docs/pages/records.html)
 - [Clusters](../../docs/pages/clusters.html)
 - [Taxonomies](../../docs/pages/taxonomies.html)

@@ -2,7 +2,14 @@
 <p>Argus runs with one setting: the address of its database. Everything else has a default. It searches in OpenSearch on the same machine unless <code>search_url</code> says otherwise.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/settings-phone.svg">
 <img src="../diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
-<p>This page is about the layer called deployment. <a href="architecture.html#settings">Settings</a> explains the others. The platform's own settings are in <a href="https://github.com/gstamatakis95/argus-platform/blob/main/docs/pages/configuration.html">argus-platform</a>.</p>
+<p>The narrowest layer that sets a value wins:</p>
+<ul>
+<li><strong>For one request</strong>, send the <code>Argus-Settings</code> header or the <code>settings</code> field. Whoever may make the request may choose how a search runs, a smaller file size, or to do without models. Anything else, such as models, budgets and the review mode, needs the right to manage settings (<code>settings.manage</code>).</li>
+<li><strong>For a namespace</strong>, use <code>SettingsService</code>. Each save is a new version with its author.</li>
+<li><strong>For the deployment</strong>, use <code>settings</code> in <a href="#the-file">argus.yaml</a>. The rest of this page is about it.</li>
+</ul>
+<p><code>llm.off</code> turns every model step off, and each part then uses its rules. The contract is <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
+<p>The platform's own settings are in <a href="https://github.com/gstamatakis95/argus-platform/blob/main/docs/pages/configuration.html">argus-platform</a>.</p>
 
 <h2 id="where-a-value-goes">Where a value goes</h2>
 <table>

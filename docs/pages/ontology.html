@@ -65,7 +65,49 @@
 <tr><td>1.4.3</td><td>A name or a definition changed</td></tr>
 </tbody>
 </table>
-<p>Choose an older version at the top of the map to look at it. <a href="quality-and-history.html#history">History</a> compares any two and undoes one. A change can also be <a href="ontology-versions.html#past-dates-and-planned-changes">planned for a later day</a>.</p>
+<p>Choose an older version at the top of the map to look at it. <a href="quality-and-history.html#history">History</a> compares any two and undoes one.</p>
+
+<h3 id="taking-a-change-back">Taking a change back</h3>
+<ul>
+<li>The ontology goes back, and so do the entities and facts that a merge, a split or a retirement had moved or withdrawn. What somebody changed since then stays as it is, and what lost its only source since does not come back.</li>
+<li>Undoing an undo brings the change back.</li>
+<li>An undo that would break the ontology is refused, also with <code>force</code>. An example is a class that would be its own ancestor.</li>
+<li>The ontology and its data change in one transaction. If one part fails, nothing has changed.</li>
+</ul>
+
+<h3 id="planned-changes">Planned changes</h3>
+<p>A change can be planned for a later day. An edit that works today but would clash on that day is refused with the code <code>planned</code>, so the planned change wins. When an agent made the edit, it goes to the <a href="review.html">review</a> queue under "Clashes with a planned change".</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/planned-change-phone.svg">
+<img src="../diagrams/planned-change.svg" alt="The planned rename wins. The later edit with the same label is refused and goes to review."></picture>
+<p>Merging, splitting and retiring cannot be planned, because they move entities and facts, and those move at once. Do them on the day itself.</p>
+
+<h3 id="how-versions-stay-fast">How versions stay fast</h3>
+<p>Every change goes into a log that is kept for good. A read does not replay that log, so it stays fast however long the history gets.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ontology-speed-phone.svg">
+<img src="../diagrams/ontology-speed.svg" alt="Time to read the latest ontology: 5 ms to 0.6 ms with 100 changes, 11 s to 2.6 ms with 10,000."></picture>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ontology-read-phone.svg">
+<img src="../diagrams/ontology-read.svg" alt="A read takes the copy in memory and asks the change log whether anything is newer. Nearly always nothing is."></picture>
+<p>Each read asks Postgres one small question, so it always sees the latest committed change, also one made by another server.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ontology-copies-phone.svg">
+<img src="../diagrams/ontology-copies.svg" alt="The change log is kept for good. Full copies are made with every change, and older ones thin out."></picture>
+<ul>
+<li>A change and the full copy of the ontology are saved in one transaction, so they cannot disagree.</li>
+<li>Copies are derived data. When one is missing, for example after an upgrade that changed how changes are applied, the first read replays the log and stores it again.</li>
+<li>An old version, what we believed at some time and what was true on some day are exactly what a replay from the first change gives. <code>TestReadsEqualTheReplay</code> checks this on random histories.</li>
+</ul>
+<p>Measured with Postgres on the same machine with 4 cores:</p>
+<table>
+<thead><tr><th>Changes in the log</th><th>Read the latest</th><th>Read an old version</th><th>Read a past belief</th><th>Write a change</th></tr></thead>
+<tbody>
+<tr><td>100</td><td>0.6 ms</td><td>1.7 ms</td><td>1.6 ms</td><td>5 ms</td></tr>
+<tr><td>1,000</td><td>1.0 ms</td><td>3.1 ms</td><td>2.2 ms</td><td>11 ms</td></tr>
+<tr><td>10,000</td><td>2.6 ms</td><td>9.0 ms</td><td>6.8 ms</td><td>60 ms</td></tr>
+</tbody>
+</table>
+<p>The limit is writing. A write stores the whole ontology, and writers of one namespace take turns. That allows about 200 change sets a second for a small ontology and about 17 for one with 7,000 classes and properties. One change set can hold many changes, and namespaces do not wait for each other.</p>
+<pre><code class="language-bash">go test ./internal/ontology/registry -run xxx -bench 'Ontology|Apply|Serve' -benchtime 200x
+</code></pre>
+
 
 <h2 id="only-over-the-api">Only over the API</h2>
 <p>The call <code>OntologyService/EditOntology</code> does everything the map does, and a few things more:</p>
