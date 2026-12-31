@@ -557,10 +557,6 @@ func (r *run) finish() (*Answer, error) {
 			return nil, err
 		}
 	}
-	if len(r.u.missing) > 0 && !r.lost() && r.status == statusAnswered {
-		r.status = statusPartial
-		r.notes = append(r.notes, r.unknown()+", so this answer leaves that out.")
-	}
 	stats, err := r.stats()
 	if err != nil {
 		return nil, err
@@ -590,7 +586,41 @@ func (r *run) finish() (*Answer, error) {
 		r.rewrite(out)
 		out.Stats, err = r.stats()
 	}
+	r.leftOut(out)
 	return out, err
+}
+
+// leftOut marks an answer by rules as partial when it could do nothing with a word of the question, as what it says may
+// then be about something else. Beside a known name only words that are written like another name count.
+func (r *run) leftOut(out *Answer) {
+	if out.Status != statusAnswered || out.Writer != writerRules || r.lost() {
+		return
+	}
+	if len(r.u.missing) > 0 {
+		out.Status = statusPartial
+		out.Notes = append(out.Notes, r.unknown()+", so this answer leaves that out.")
+		return
+	}
+	if len(r.u.Entities) > 0 && !r.u.Carried {
+		return
+	}
+	said := map[string]bool{}
+	for _, c := range out.Citations {
+		for _, t := range key(c.Text) {
+			said[stem(t)] = true
+		}
+	}
+	var over []string
+	for _, w := range r.u.strange {
+		if !said[w.s] && !slices.Contains(over, w.raw) {
+			over = append(over, w.raw)
+		}
+	}
+	if len(over) > 0 {
+		out.Status = statusPartial
+		out.Notes = append(out.Notes, "Nothing on record goes by “"+strings.Join(over, "” or “")+
+			"”, so this answer does not take that into account.")
+	}
 }
 
 // took is how long the answer has taken so far, in milliseconds.
@@ -6570,6 +6600,7 @@ type understood struct {
 	YesNo      bool
 	Keywords   []string
 	unread     []string
+	strange    []*word  // the words behind unread that are worth telling
 	missing    []string // names that nothing on record goes by, as the question writes them
 }
 
@@ -6616,7 +6647,7 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 			u.Keywords = append(u.Keywords, w.n)
 		}
 	}
-	u.unread = lx.unreadIn(question, free)
+	lx.unreadIn(question, free, u)
 	u.Entities, u.Classes = u.Entities[:min(3, len(u.Entities))], u.Classes[:min(3, len(u.Classes))]
 	return u
 }
@@ -6631,18 +6662,24 @@ func (lx *lexicon) carry(u *understood, before []string) {
 	u.Carried = len(u.Entities) > 0
 }
 
-// unreadIn are the stems of the words of a question that name nothing the graph knows and are no small words: not a
-// name, a class, a property, a time or a numeric condition.
-func (lx *lexicon) unreadIn(question string, free []*word) []string {
+// unreadIn notes the stems of the words of a question that name nothing the graph knows and are no small words: not a
+// name, a class, a property, a time or a numeric condition. Those that are no fillers or numbers are strange.
+func (lx *lexicon) unreadIn(question string, free []*word, u *understood) {
 	cond := cmpRe.FindStringIndex(question)
-	var out []string
 	for _, w := range free {
-		read := w.used != "" || stopWords[w.n] || lx.vocab[w.s] || (cond != nil && cond[0] <= w.i && w.i < cond[1])
-		if !read {
-			out = append(out, w.s)
+		if w.used != "" || stopWords[w.n] || lx.vocab[w.s] || (cond != nil && cond[0] <= w.i && w.i < cond[1]) {
+			continue
+		}
+		u.unread = append(u.unread, w.s)
+		if !fillers[w.n] && !w.number() {
+			u.strange = append(u.strange, w)
 		}
 	}
-	return out
+}
+
+// number tells whether a word is a plain number.
+func (w *word) number() bool {
+	return w.n != "" && numRe.FindString(w.n) == w.n
 }
 
 // words splits a question into words, marking those inside a time expression.
@@ -7021,7 +7058,7 @@ func (lx *lexicon) missing(sp *spelling, u *understood) []string {
 	found := len(u.Entities) > 0 || len(u.Ambiguous) > 0
 	var out []string
 	add := func(lo, hi int) {
-		text := sp.text[sp.words[lo].i:sp.words[hi-1].j]
+		text := strings.TrimSuffix(sp.text[sp.words[lo].i:sp.words[hi-1].j], "'s")
 		if !slices.ContainsFunc(out, func(o string) bool { return strings.Contains(o, text) }) {
 			out = append(out, text)
 		}
@@ -7044,7 +7081,52 @@ func (lx *lexicon) missing(sp *spelling, u *understood) []string {
 			add(lo, hi)
 		}
 	}
+	if lo, hi := lx.placed(sp, found); len(out) == 0 && hi > 0 {
+		add(lo, hi)
+	}
 	return out
+}
+
+// placed finds the first word in small letters that stands where a name does, up to behind the end of that name.
+func (lx *lexicon) placed(sp *spelling, found bool) (int, int) {
+	for i := range sp.words {
+		if hi := lx.inPlace(sp, i, found); hi > 0 {
+			return i, hi
+		}
+	}
+	return 0, 0
+}
+
+// inPlace tells whether a word in small letters stands where a name does, and gives the end of that name: before a
+// number, as in apollo 11, with an 's, after a word such as does, or behind one such as of when nothing belongs to it.
+// Beside a name that was found, only the surest places count.
+func (lx *lexicon) inPlace(sp *spelling, i int, found bool) int {
+	w, next := sp.words[i], &word{}
+	if w.used != "" || stopWords[w.n] || fillers[w.n] || lx.vocab[w.s] || unicode.IsDigit([]rune(w.n)[0]) {
+		return 0
+	}
+	if i+1 < len(sp.words) {
+		next = sp.words[i+1]
+	}
+	switch {
+	case !found && next.used == "" && next.number() && sp.beside(i+1):
+		return i + 2
+	case strings.HasSuffix(w.raw, "'s") || (sp.beside(i) && lx.led(sp.words[i-1].n, w.n, next, found)):
+		return i + 1
+	}
+	return 0
+}
+
+// led tells whether the word before one says that it is a name, going by the word after it too. A plural is rather
+// another word for a kind of thing.
+func (lx *lexicon) led(before, n string, next *word, found bool) bool {
+	if strings.HasSuffix(n, "s") && !strings.HasSuffix(n, "ss") {
+		return false
+	}
+	if beforeDoer[before] {
+		return next.n != "" && !lx.isClass(next.s)
+	}
+	return !found && beforeName[before] && (next.n == "" || stopWords[next.n] || next.used == "time")
 }
 
 // anyRead tells whether a word of a stretch was read as the name of an entity.
@@ -7163,20 +7245,38 @@ func filterOf(question string) *Filter {
 // Fact is a fact with its evidence, as search reads it.
 type Fact = knowledge.Cited
 
-var stopWords = func() map[string]bool {
-	m := map[string]bool{}
-	for w := range strings.FieldsSeq(`a an the of to in on at by for from with about and or is are was were be been
+var stopWords = wordSet(`a an the of to in on at by for from with about and or is are was were be been
 being do does did has have had will would can could should it its this that these those there here what which who
 whom whose when where why how many much any all some tell me show give list find us we you i our your their his her
 they them as so if than then also please per vs not no yes get got know known knew believe believed think thought say
 said did does into over under up down out off again ever still just only kind sort thing things something anything
 record recorded graph knowledge base system data fact facts currently now today time during since before after until
 between last next past previous ago same day week month quarter year change changed changes history happened happen
-look looked like have having am s t`) {
+look looked like have having am s t`)
+
+var (
+	// fillers are words that change nothing about what a question asks. They are no stop words, because a source may
+	// be found by them.
+	fillers = wordSet(`anyone anybody someone somebody everyone everybody nobody one ones each every most both either
+neither other others another such more less few several various different exactly really actually already ever always
+often usually typically roughly around nearly almost about total overall altogether together so far course default
+example free first top present recent recently latest newest name named call called mention mentioned exist existing
+available possible let want need help question answer explain describe summarize summarise summary detail details
+information info overview use used using went go goes going made make makes take takes
+took learn learned learnt new added corrected might may must shall`)
+	// beforeName and beforeDoer are words that a name follows.
+	beforeName = wordSet("of for by from with in")
+	beforeDoer = wordSet("does did will has had can could would should")
+)
+
+// wordSet makes a set of the words of a text.
+func wordSet(text string) map[string]bool {
+	m := map[string]bool{}
+	for w := range strings.FieldsSeq(text) {
 		m[w] = true
 	}
 	return m
-}()
+}
 
 var irregular = map[string]string{"used": "use", "using": "use", "uses": "use", "ran": "run", "paid": "pay",
 	"pays": "pay", "people": "person", "has": "have", "had": "have", "owned": "own", "costs": "price", "cost": "price",
