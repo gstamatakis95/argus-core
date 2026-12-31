@@ -163,13 +163,26 @@ const (
 	mostItems = 100
 )
 
+// errChanged says that somebody changed a kind since the job read it.
+var errChanged = errors.New("the kind changed")
+
 // apply writes the records whose kind changed since they were written. It tells whether some are left at the deadline.
-// Records that point to one that came later are written once more, so a second turn may be needed.
+// Records that point to one that came later are written once more, so a second turn may be needed. When a kind changes
+// meanwhile, all are read again: two jobs with other rules for one kind would undo what the other writes.
 func (s *Service) apply(ctx context.Context, st *store.Store, until time.Time) (bool, error) {
-	ks, err := s.current(ctx, st)
-	if err != nil {
-		return false, err
+	for {
+		ks, err := s.current(ctx, st)
+		if err != nil {
+			return false, err
+		}
+		if left, err := s.applyAll(ctx, st, ks, until); !errors.Is(err, errChanged) {
+			return left, err
+		}
 	}
+}
+
+// applyAll applies the rules of the kinds as they were read.
+func (s *Service) applyAll(ctx context.Context, st *store.Store, ks []*kind, until time.Time) (bool, error) {
 	for more := true; more; {
 		more = false
 		for _, k := range ordered(ks) {
@@ -225,6 +238,9 @@ func (s *Service) applyKind(ctx context.Context, st *store.Store, k *kind, ks []
 				return true, touched, nil
 			}
 			err := st.Exclusive(ctx, lock, func(ctx context.Context) error {
+				if err := k.same(ctx, st); err != nil {
+					return err
+				}
 				again, err := s.applySome(ctx, st, k, ks, some)
 				touched = touched || again
 				return err
@@ -279,6 +295,19 @@ func (s *Service) ready(ctx context.Context, st *store.Store, k *kind, ks []*kin
 		return false, k.keep(ctx, st, was)
 	}
 	return true, k.keep(ctx, st, was)
+}
+
+// same is errChanged when the kind is not in the store as it was read, or gone.
+func (k *kind) same(ctx context.Context, st *store.Store) error {
+	now, err := st.Get(ctx, kinds, k.id)
+	if err != nil {
+		return err
+	}
+	if now == nil || store.Int(now, "version") != k.version || store.Bool(now, "active") != k.active ||
+		store.Int(now, "learned") == dropped {
+		return errChanged
+	}
+	return nil
 }
 
 // keep saves a kind unless somebody changed it since it had a version, whose change then counts.
