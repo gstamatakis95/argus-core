@@ -109,6 +109,10 @@ async function material({ rpc }) {
   await rpc("RulesService/PublishRule", { id: "looked-at", now: true })
   const author = { kind: "AUTHOR_KIND_HUMAN", id: "George" }, set = await rpc(TESTS + "PutDataset", { name: "Looked at", author })
   await rpc(TESTS + "PutQuestions", { dataset_id: set.id, author, questions: [{ text: "Who founded nobody?", checks: { unknown: true } }] })
+  await rpc("OntologyService/EditOntology", { ops: ["Twin one", "Twin two", "Twin three"].map(label => ({ op: "add_class", label, definition: "", parent: null, aliases: [] })) })
+  const [one, two, three] = ["Twin one", "Twin two", "Twin three"], { classes } = await rpc("OntologyService/GetGraph"), id = label => classes.find(c => c.label === label).id
+  await rpc("OntologyService/KeepApart", { a: id(one), b: id(three) })
+  await rpc("OntologyService/EditOntology", { ops: [{ op: "merge", source: id(two), target: id(one) }] })
   const run = await rpc(TESTS + "StartRun", { dataset_id: set.id, namespace: "default", author })
   const until = Date.now() + 60000
   while ((await rpc(TESTS + "GetRun", { id: run.id })).state !== "RUN_STATE_DONE" && Date.now() < until) await new Promise(r => setTimeout(r, 200))
@@ -124,6 +128,10 @@ const places = ({ set, run }) => [
   ["Connections", "automations?tab=connections", "pager", ["Change", "Disconnect", /^Connect /]],
   ["Answer tests", "tests", "Looked at", ["Name of a new dataset"]],
   ["one dataset", `tests/${set.id}`, "Who founded nobody?", ["Rename", "Delete", "Run", "Add question", "Import", "Change"]],
+  ["the runs on the Overview", "overview", "Check consistency", ["Extract facts from new sources", "Look for new classes and properties"]],
+  ["one version", "history", "Compared with", ["Undo this version"]],
+  ["the merges", "merge", "Twin two", ["Undo"]],
+  ["what the agents learned", "guidance", "What the agents have learned", ["Forget", /^For example: rename client/]],
   ["one run", `tests/${set.id}?run=${run.id}`, "Who founded nobody?", [/^It is /, "Why"], ".res-head"],
 ]
 
@@ -146,6 +154,18 @@ async function onlyReads({ arrives, rpc, check }) {
   }
   await lena.open("automations/looked-at")
   await check("a viewer reads a rule in words", async () => /Wait 30 days/.test(await lena.page.locator(".au-steps").innerText()))
+  for (const who of [george, lena]) await who.pretend("**/*.NamespacesService/ListSamples", d => ({ ...d, current: { title: "A sample", loaded_at: "2026-12-01T00:00:00Z", tour: [{ title: "First", text: "Look", part: "Look" }] } }))
+  await george.page.reload()
+  await lena.page.reload()
+  await check("George can delete a sample", () => george.page.getByTestId("sample-delete").isVisible())
+  await check("a viewer sees its tour and no way to delete it", async () => await lena.page.getByTestId("tour").isVisible() && !await lena.page.getByTestId("sample-delete").count())
+  const down = "the language model did not answer: transient: Post http://10.1.2.3:8852/chat: connection refused"
+  const topics = await rpc("TaxonomiesService/CreateTaxonomy", { name: "Topics", empty: true, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
+  await lena.pretend("**/*.TaxonomiesService/GetTaxonomy", d => ({ ...d, state: "STATE_FAILED", note: down }))
+  await lena.open(`taxonomies/${topics.id}`)
+  await lena.page.getByText("The draft failed").first().waitFor()
+  const told = await lena.page.locator(".page").innerText()
+  await check("a viewer is not shown the address of the provider of the models", /did not answer\. Try again later/.test(told) && !/10\.1\.2\.3/.test(told), told)
   const picker = p => p.getByTestId("namespace-picker").innerText()
   await check("a viewer is not offered a new namespace or a clone", async () => !/Clone|New namespace/.test(await picker(lena.page)))
   await check("George is", async () => /New namespace[^]*Clone/.test(await picker(george.page)))
