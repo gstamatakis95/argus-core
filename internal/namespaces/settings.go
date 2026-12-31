@@ -10,12 +10,10 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -185,21 +183,6 @@ func (s *SettingsStore) Source() kset.Source {
 	}
 }
 
-// The access actions of SettingsService: reading settings is a workspace read, saving them is settings.manage.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		settingsv1connect.SettingsServiceGetProcedure:             access.WorkspaceRead,
-		settingsv1connect.SettingsServiceEffectiveProcedure:       access.WorkspaceRead,
-		settingsv1connect.SettingsServiceHistoryProcedure:         access.WorkspaceRead,
-		settingsv1connect.SettingsServiceGetGuidanceProcedure:     access.WorkspaceRead,
-		settingsv1connect.SettingsServicePreviewGuidanceProcedure: access.WorkspaceRead,
-		settingsv1connect.SettingsServiceSetGuidanceProcedure:     access.SettingsManage,
-		settingsv1connect.SettingsServicePutProcedure:             access.SettingsManage,
-	})
-}
-
 // Copying a namespace's settings, with their history, into another namespace, and erasing those of one.
 
 // Clone replaces the settings of a scope by the versions another scope had saved by asOf.
@@ -247,9 +230,9 @@ func (s *SettingsStore) First(ctx context.Context, sc scope.Scope) (time.Time, e
 // steps that read it. What a namespace says is one more version of its settings.
 
 // GetGuidance shows every part that people can guide in the scope.
-func (s *Settings) GetGuidance(ctx context.Context, req *connect.Request[settingsv1.GetGuidanceRequest]) (
-	*connect.Response[settingsv1.GetGuidanceResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
+func (s *Settings) GetGuidance(ctx context.Context, m *settingsv1.GetGuidanceRequest) (
+	*settingsv1.GetGuidanceResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +240,7 @@ func (s *Settings) GetGuidance(ctx context.Context, req *connect.Request[setting
 }
 
 // guidance shows every part in the context's scope.
-func (s *Settings) guidance(ctx context.Context) (*connect.Response[settingsv1.GetGuidanceResponse], error) {
+func (s *Settings) guidance(ctx context.Context) (*settingsv1.GetGuidanceResponse, error) {
 	layers, err := s.Resolver.Guidance(ctx)
 	if err != nil {
 		return nil, err
@@ -274,7 +257,7 @@ func (s *Settings) guidance(ctx context.Context) (*connect.Response[settingsv1.G
 			Above: p.Of(layers.Above).GetText(), Text: all.GetText(), Steps: p.Steps,
 			StepsOff: kset.StepsOff(ctx, st, p.Steps)})
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // partCalled finds a part by its name.
@@ -316,21 +299,21 @@ func putting(part guidance.Part, guide *settingsv1.Guide) func(*settingsv1.Setti
 }
 
 // SetGuidance saves what the namespace says about one part, and answers with all of them.
-func (s *Settings) SetGuidance(ctx context.Context, req *connect.Request[settingsv1.SetGuidanceRequest]) (
-	*connect.Response[settingsv1.GetGuidanceResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
+func (s *Settings) SetGuidance(ctx context.Context, m *settingsv1.SetGuidanceRequest) (
+	*settingsv1.GetGuidanceResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	part, err := partCalled(req.Msg.GetPart())
+	part, err := partCalled(m.GetPart())
 	if err != nil {
 		return nil, err
 	}
-	guide, err := guideFor(part, req.Msg.GetGuide())
+	guide, err := guideFor(part, m.GetGuide())
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.Store.Change(ctx, sc, rpc.By(ctx, req.Msg.GetAuthor()), putting(part, guide)); err != nil {
+	if _, err := s.Store.Change(ctx, sc, rpc.By(ctx, m.GetAuthor()), putting(part, guide)); err != nil {
 		return nil, err
 	}
 	s.Resolver.Forget(sc)
@@ -339,19 +322,19 @@ func (s *Settings) SetGuidance(ctx context.Context, req *connect.Request[setting
 
 // PreviewGuidance shows what a model is sent for the steps that read a part, with a guide that is not saved if the
 // request holds one.
-func (s *Settings) PreviewGuidance(ctx context.Context, req *connect.Request[settingsv1.PreviewGuidanceRequest]) (
-	*connect.Response[settingsv1.PreviewGuidanceResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
+func (s *Settings) PreviewGuidance(ctx context.Context, m *settingsv1.PreviewGuidanceRequest) (
+	*settingsv1.PreviewGuidanceResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	part, err := partCalled(req.Msg.GetPart())
+	part, err := partCalled(m.GetPart())
 	if err != nil {
 		return nil, err
 	}
 	ctx = scope.With(ctx, sc)
-	if req.Msg.GetGuide() != nil {
-		guide, err := guideFor(part, req.Msg.GetGuide())
+	if m.GetGuide() != nil {
+		guide, err := guideFor(part, m.GetGuide())
 		if err != nil {
 			return nil, err
 		}
@@ -370,7 +353,7 @@ func (s *Settings) PreviewGuidance(ctx context.Context, req *connect.Request[set
 		out.Prompts = append(out.Prompts, &settingsv1.GuidedPrompt{Step: step, System: p.System, Message: p.Message,
 			Said: guidance.Said(ctx, guidance.Reading(step)...), Off: slices.Contains(off, step)})
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // The SettingsService handler: read and save a namespace's settings, show the effective settings with the layer
@@ -386,18 +369,25 @@ type Settings struct {
 	Saved func(ctx context.Context, sc scope.Scope)
 }
 
-var _ settingsv1connect.SettingsServiceHandler = (*Settings)(nil)
-
 // NewSettings makes the handler and a resolver whose namespace layer is the store, cached for ttl, over
 // the operator's settings.
 func NewSettings(st *SettingsStore, deployment *settingsv1.Settings, ttl time.Duration) *Settings {
 	return &Settings{Store: st, Resolver: &kset.Resolver{Deployment: deployment, Namespace: st.Source(), TTL: ttl}}
 }
 
-// Mount returns the service's route for rpc.Server.
-func (s *Settings) Mount() rpc.Mount {
-	return func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return settingsv1connect.NewSettingsServiceHandler(s, opts...)
+// The access actions of SettingsService: reading settings is a workspace read, saving them is settings.manage.
+
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Settings) Calls() []rpc.Mount {
+	manage, see := access.SettingsManage, access.WorkspaceRead
+	return []rpc.Mount{
+		rpc.Call(settingsv1connect.SettingsServiceGetProcedure, see, s.Get),
+		rpc.Call(settingsv1connect.SettingsServiceEffectiveProcedure, see, s.Effective),
+		rpc.Call(settingsv1connect.SettingsServiceHistoryProcedure, see, s.History),
+		rpc.Call(settingsv1connect.SettingsServiceGetGuidanceProcedure, see, s.GetGuidance),
+		rpc.Call(settingsv1connect.SettingsServicePreviewGuidanceProcedure, see, s.PreviewGuidance),
+		rpc.Call(settingsv1connect.SettingsServiceSetGuidanceProcedure, manage, s.SetGuidance),
+		rpc.Call(settingsv1connect.SettingsServicePutProcedure, manage, s.Put),
 	}
 }
 
@@ -411,9 +401,8 @@ func response(v *SettingsVersion) *settingsv1.GetResponse {
 }
 
 // Get returns the namespace's stored settings (only the fields it sets).
-func (s *Settings) Get(ctx context.Context, req *connect.Request[settingsv1.GetRequest]) (
-	*connect.Response[settingsv1.GetResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
+func (s *Settings) Get(ctx context.Context, m *settingsv1.GetRequest) (*settingsv1.GetResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -421,20 +410,19 @@ func (s *Settings) Get(ctx context.Context, req *connect.Request[settingsv1.GetR
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(response(v)), nil
+	return response(v), nil
 }
 
 // Put validates and saves the namespace's settings, then drops the resolver's cached copy.
-func (s *Settings) Put(ctx context.Context, req *connect.Request[settingsv1.PutRequest]) (
-	*connect.Response[settingsv1.GetResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
+func (s *Settings) Put(ctx context.Context, m *settingsv1.PutRequest) (*settingsv1.GetResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	if err := kset.Validate(req.Msg.GetSettings()); err != nil {
+	if err := kset.Validate(m.GetSettings()); err != nil {
 		return nil, fault.As(fault.ErrInvalid, err)
 	}
-	v, err := s.Store.Save(ctx, sc, req.Msg.GetSettings(), req.Msg.GetMerge(), rpc.By(ctx, req.Msg.GetAuthor()))
+	v, err := s.Store.Save(ctx, sc, m.GetSettings(), m.GetMerge(), rpc.By(ctx, m.GetAuthor()))
 	if err != nil {
 		return nil, err
 	}
@@ -442,35 +430,34 @@ func (s *Settings) Put(ctx context.Context, req *connect.Request[settingsv1.PutR
 	if s.Saved != nil {
 		s.Saved(ctx, sc)
 	}
-	return connect.NewResponse(response(v)), nil
+	return response(v), nil
 }
 
 // Effective layers every source for the scope plus the request's overrides and reports each field's layer.
-func (s *Settings) Effective(ctx context.Context, req *connect.Request[settingsv1.EffectiveRequest]) (
-	*connect.Response[settingsv1.EffectiveResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
+func (s *Settings) Effective(ctx context.Context, m *settingsv1.EffectiveRequest) (
+	*settingsv1.EffectiveResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	if err := kset.Validate(req.Msg.GetOverrides()); err != nil {
+	if err := kset.Validate(m.GetOverrides()); err != nil {
 		return nil, fault.As(fault.ErrInvalid, err)
 	}
-	st, sources, err := s.Resolver.Resolve(scope.With(ctx, sc), req.Msg.GetOverrides())
+	st, sources, err := s.Resolver.Resolve(scope.With(ctx, sc), m.GetOverrides())
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&settingsv1.EffectiveResponse{Settings: st, Sources: sources,
-		LlmStepsOff: kset.StepsOff(ctx, st, kset.Steps())}), nil
+	return &settingsv1.EffectiveResponse{Settings: st, Sources: sources,
+		LlmStepsOff: kset.StepsOff(ctx, st, kset.Steps())}, nil
 }
 
 // History lists earlier versions of the namespace's settings, newest first.
-func (s *Settings) History(ctx context.Context, req *connect.Request[settingsv1.HistoryRequest]) (
-	*connect.Response[settingsv1.HistoryResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, req.Msg.GetScope())
+func (s *Settings) History(ctx context.Context, m *settingsv1.HistoryRequest) (*settingsv1.HistoryResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	vs, err := s.Store.History(ctx, sc, int(req.Msg.GetLimit()))
+	vs, err := s.Store.History(ctx, sc, int(m.GetLimit()))
 	if err != nil {
 		return nil, err
 	}
@@ -478,5 +465,5 @@ func (s *Settings) History(ctx context.Context, req *connect.Request[settingsv1.
 	for _, v := range vs {
 		out.Versions = append(out.Versions, response(v))
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }

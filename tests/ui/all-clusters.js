@@ -213,9 +213,11 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
 
   // ---- the map of one topic ----
   for (const [what, go] of [["a click", s => s.click()], ["a double click", s => s.dblclick()]]) {
-    // One of the two topics may have single documents only.
+    // One of the two topics may have single documents only. The page is loaded anew, for the list of the settings before
+    // stays until the new one is there.
     for (const n of [0, 1]) {
       await open("clusters?topics=2")
+      await page.reload()
       await page.locator(TOPIC).nth(n).locator("a").first().click()
       await page.locator(".cl-stats").waitFor()
       await page.locator(".cmap-topic, .cmap-dot").first().waitFor()

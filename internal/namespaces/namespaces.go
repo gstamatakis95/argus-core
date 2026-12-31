@@ -14,13 +14,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"slices"
 	"sort"
 	"strings"
 	"time"
-
-	"connectrpc.com/connect"
 
 	namespacesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1/namespacesv1connect"
@@ -550,36 +547,28 @@ func (s *Service) mark(ctx context.Context, j jobs.Job, fn func(n *Namespace) bo
 	return mine, err
 }
 
-// The access actions of NamespacesService. Cloning needs the right to edit the namespace that is cloned, as creating
-// one does. A clone holds nothing its maker could not read there.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		namespacesv1connect.NamespacesServiceListProcedure:   access.WorkspaceRead,
-		namespacesv1connect.NamespacesServiceCreateProcedure: access.OntologyEdit,
-		namespacesv1connect.NamespacesServiceCloneProcedure:  access.OntologyEdit,
-	})
-}
-
 // The NamespacesService handler.
 
 // Handler serves the domain over RPC. The calls about samples are served by internal/rest.
 type Handler struct {
-	namespacesv1connect.UnimplementedNamespacesServiceHandler
 	S *Service
 }
 
-var _ namespacesv1connect.NamespacesServiceHandler = (*Handler)(nil)
+// The access actions of NamespacesService. Cloning needs the right to edit the namespace that is cloned, as creating
+// one does. A clone holds nothing its maker could not read there.
 
-// Mount returns the service's route for rpc.Server.
-func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
-	return namespacesv1connect.NewNamespacesServiceHandler(h, opts...)
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (h *Handler) Calls() []rpc.Mount {
+	edit, see := access.OntologyEdit, access.WorkspaceRead
+	return []rpc.Mount{
+		rpc.Call(namespacesv1connect.NamespacesServiceListProcedure, see, h.List),
+		rpc.Call(namespacesv1connect.NamespacesServiceCreateProcedure, edit, h.Create),
+		rpc.Call(namespacesv1connect.NamespacesServiceCloneProcedure, edit, h.Clone),
+	}
 }
 
 // list is every namespace of the tenant and the one of the call, once what a call did went well.
-func (h *Handler) list(ctx context.Context, sc scope.Scope, err error) (
-	*connect.Response[namespacesv1.ListResponse], error) {
+func (h *Handler) list(ctx context.Context, sc scope.Scope, err error) (*namespacesv1.ListResponse, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -592,32 +581,29 @@ func (h *Handler) list(ctx context.Context, sc scope.Scope, err error) (
 }
 
 // List lists the namespaces of the tenant.
-func (h *Handler) List(ctx context.Context, r *connect.Request[namespacesv1.ListRequest]) (
-	*connect.Response[namespacesv1.ListResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
+func (h *Handler) List(ctx context.Context, m *namespacesv1.ListRequest) (*namespacesv1.ListResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	return h.list(ctx, sc, err)
 }
 
 // Create adds an empty namespace.
-func (h *Handler) Create(ctx context.Context, r *connect.Request[namespacesv1.CreateRequest]) (
-	*connect.Response[namespacesv1.ListResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
+func (h *Handler) Create(ctx context.Context, m *namespacesv1.CreateRequest) (*namespacesv1.ListResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err == nil {
-		_, err = h.S.Create(ctx, sc.Tenant, r.Msg.GetName(), r.Msg.GetTitle(), rpc.By(ctx, r.Msg.GetAuthor()).GetId())
+		_, err = h.S.Create(ctx, sc.Tenant, m.GetName(), m.GetTitle(), rpc.By(ctx, m.GetAuthor()).GetId())
 	}
 	return h.list(ctx, sc, err)
 }
 
 // Clone starts copying the scope's namespace.
-func (h *Handler) Clone(ctx context.Context, r *connect.Request[namespacesv1.CloneRequest]) (
-	*connect.Response[namespacesv1.ListResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
+func (h *Handler) Clone(ctx context.Context, m *namespacesv1.CloneRequest) (*namespacesv1.ListResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err == nil {
-		targets := make([]Target, len(r.Msg.GetTargets()))
-		for i, t := range r.Msg.GetTargets() {
+		targets := make([]Target, len(m.GetTargets()))
+		for i, t := range m.GetTargets() {
 			targets[i] = Target{Name: t.GetName(), Title: t.GetTitle(), AsOf: t.GetAsOf()}
 		}
-		_, err = h.S.Clone(ctx, sc, targets, rpc.By(ctx, r.Msg.GetAuthor()).GetId())
+		_, err = h.S.Clone(ctx, sc, targets, rpc.By(ctx, m.GetAuthor()).GetId())
 	}
 	return h.list(ctx, sc, err)
 }

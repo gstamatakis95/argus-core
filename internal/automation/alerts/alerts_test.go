@@ -333,9 +333,7 @@ func client(t *testing.T, w *world) alertsv1connect.AlertsServiceClient {
 // clientOf serves the domain to the callers an authenticator names and returns a client of it.
 func clientOf(t *testing.T, w *world, auth access.Authenticator) alertsv1connect.AlertsServiceClient {
 	srv := rpc.NewServer(auth)
-	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return alertsv1connect.NewAlertsServiceHandler(&Handler{A: w.al}, opts...)
-	})
+	srv.Mount(w.al.Calls()...)
 	ts := httptest.NewServer(srv.Mux)
 	t.Cleanup(ts.Close)
 	return alertsv1connect.NewAlertsServiceClient(ts.Client(), ts.URL)
@@ -848,7 +846,6 @@ func (o only) Check(_ context.Context, _ access.Principal, action string, _ acce
 // TestWhoMayScanFromAnotherMoment: reading alerts is not enough to move the clock or to replay the log.
 func TestWhoMayScanFromAnotherMoment(t *testing.T) {
 	w := baseWorld(t)
-	h := &Handler{A: w.al}
 	reads := access.WithAuthorizer(w.ctx, only{access.WorkspaceRead})
 	edits := access.WithAuthorizer(w.ctx, only{access.WorkspaceRead, access.ReviewDecide})
 	for name, c := range map[string]struct {
@@ -862,7 +859,7 @@ func TestWhoMayScanFromAnotherMoment(t *testing.T) {
 		"an editor ahead": {edits, &alertsv1.ScanRequest{Today: dayN(1)}, true},
 		"nobody named":    {w.ctx, &alertsv1.ScanRequest{Since: "2000-01-01"}, true},
 	} {
-		_, err := h.Scan(c.ctx, connect.NewRequest(c.req))
+		_, err := rpc.On(w.al.For, (*Alerts).scanNow)(c.ctx, c.req)
 		if (err == nil) != c.ok || (err != nil && rpc.CodeOf(err) != connect.CodePermissionDenied) {
 			t.Errorf("%s: %v", name, err)
 		}

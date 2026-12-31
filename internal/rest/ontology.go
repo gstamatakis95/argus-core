@@ -145,11 +145,7 @@ func (g *API) pinElement(ctx context.Context, m *registryv1.PinElementRequest) (
 }
 
 // checkOntology answers CheckOntology.
-func (g *API) checkOntology(ctx context.Context, m *registryv1.CheckOntologyRequest) (any, error) {
-	reg, err := g.d.RegistryIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) checkOntology(ctx context.Context, reg *registry.Store, m *registryv1.CheckOntologyRequest) (any, error) {
 	v, err := reg.Validate(ctx, g.d.Registry.ABox, (m.Shacl == nil || m.GetShacl()))
 	if err != nil {
 		return nil, err
@@ -197,12 +193,9 @@ func (g *API) revertChange(ctx context.Context, m *registryv1.RevertChangeReques
 
 // syncSources answers SyncSources: a folder of the server that the operator opened, or a Confluence space, read
 // now. It names the documents, and the files that could not be read.
-func (g *API) syncSources(ctx context.Context, m *knowledgev1.SyncSourcesRequest) (any, error) {
-	src, err := g.d.IngestIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) syncSources(ctx context.Context, src *ingest.Ingest, m *knowledgev1.SyncSourcesRequest) (any, error) {
 	var ids []string
+	var err error
 	failed := []string{}
 	switch {
 	case cmp.Or(m.GetKind(), "directory") == "directory" && m.GetPath() != "":
@@ -316,11 +309,7 @@ func (w *wb) describeFact(it, a store.Row) {
 }
 
 // calibrate answers Calibrate: the confidence calibrator refitted on the verdicts so far.
-func (g *API) calibrate(ctx context.Context, _ *reviewv1.CalibrateRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) calibrate(ctx context.Context, r *review.Review, _ *reviewv1.CalibrateRequest) (any, error) {
 	out, err := r.Calibrate(ctx)
 	if err != nil {
 		return nil, err
@@ -492,11 +481,7 @@ func logBefore(a, b store.Row) bool {
 // instance and fact counts, and a class or property with its history, evidence, members or facts.
 
 // getOverview answers GetOverview.
-func (g *API) getOverview(ctx context.Context, _ *workbenchv1.GetOverviewRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getOverview(ctx context.Context, w *wb, _ *workbenchv1.GetOverviewRequest) (any, error) {
 	m, err := w.metrics()
 	if err != nil {
 		return nil, err
@@ -642,11 +627,7 @@ func (w *wb) reviewCounts() (map[string]any, error) {
 }
 
 // getOntologyGraph answers GetGraph.
-func (g *API) getOntologyGraph(ctx context.Context, m *registryv1.GetGraphRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getOntologyGraph(ctx context.Context, w *wb, m *registryv1.GetGraphRequest) (any, error) {
 	d, err := g.OntologyView(ctx, m.GetVersion())
 	if err != nil {
 		return nil, err
@@ -686,11 +667,7 @@ func (g *API) getOntologyGraph(ctx context.Context, m *registryv1.GetGraphReques
 }
 
 // getPage answers GetPage.
-func (g *API) getPage(ctx context.Context, m *registryv1.GetPageRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getPage(ctx context.Context, w *wb, m *registryv1.GetPageRequest) (any, error) {
 	eid := m.GetId()
 	el := w.o.Get(eid)
 	if el == nil {
@@ -898,11 +875,7 @@ type madeMerge struct {
 
 // listDuplicates answers ListDuplicates: the pairs that may be one, only those of one element with of,
 // and the merges that still stand, newest first.
-func (g *API) listDuplicates(ctx context.Context, m *registryv1.ListDuplicatesRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listDuplicates(ctx context.Context, w *wb, m *registryv1.ListDuplicatesRequest) (any, error) {
 	pairs, err := w.r.SchemaPairs(ctx)
 	if err != nil {
 		return nil, err
@@ -1049,11 +1022,7 @@ type mergeView struct {
 }
 
 // compareElements answers CompareElements: source and target side by side and what the merge would do.
-func (g *API) compareElements(ctx context.Context, m *registryv1.CompareElementsRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) compareElements(ctx context.Context, w *wb, m *registryv1.CompareElementsRequest) (any, error) {
 	src, dst := m.GetSource(), m.GetTarget()
 	a, b, err := w.twoOf(src, dst)
 	if err != nil {

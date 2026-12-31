@@ -21,7 +21,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"math"
-	"net/http"
 	"path"
 	"reflect"
 	"slices"
@@ -31,7 +30,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -120,25 +118,6 @@ func acting(ctx context.Context, st *store.Store, by *commonv1.Author, reason st
 
 // argus is the author of what the service writes on its own.
 var argus = &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_AGENT, Id: "argus"}
-
-// The access actions of LiveDocsService. Whoever may ask reads documents and tries them out, because both answer from
-// the sources. Changing and refreshing them is a reviewer's work.
-
-// init registers the actions of the service's procedures.
-func init() {
-	r, w := access.AskQuery, access.ReviewDecide
-	access.Register(map[string]string{
-		livedocsv1connect.LiveDocsServiceGetDocumentProcedure:     r,
-		livedocsv1connect.LiveDocsServiceListDocumentsProcedure:   r,
-		livedocsv1connect.LiveDocsServiceListVersionsProcedure:    r,
-		livedocsv1connect.LiveDocsServicePreviewDocumentProcedure: r,
-		livedocsv1connect.LiveDocsServiceListTemplatesProcedure:   r,
-		livedocsv1connect.LiveDocsServicePutDocumentProcedure:     w,
-		livedocsv1connect.LiveDocsServiceDeleteDocumentProcedure:  w,
-		livedocsv1connect.LiveDocsServiceRefreshDocumentProcedure: w,
-		livedocsv1connect.LiveDocsServiceEditSectionProcedure:     w,
-	})
-}
 
 // What a cloned namespace must not take over from its source as it was: the writing that was under way.
 
@@ -1224,93 +1203,52 @@ func (s *Service) Returned(ctx context.Context, sc scope.Scope, docs []string) e
 	return err
 }
 
-// LiveDocsService over the domain.
+// The access actions of LiveDocsService. Whoever may ask reads documents and tries them out, because both answer from
+// the sources. Changing and refreshing them is a reviewer's work.
 
-// Handler serves the domain.
-type Handler struct {
-	S *Service
-}
-
-var _ livedocsv1connect.LiveDocsServiceHandler = (*Handler)(nil)
-
-// Mount returns the service's route for rpc.Server.
-func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
-	return livedocsv1connect.NewLiveDocsServiceHandler(h, opts...)
-}
-
-// PutDocument makes or changes a document.
-func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[pb.PutDocumentRequest]) (
-	*connect.Response[pb.Document], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.PutDocumentRequest) (*pb.Document, error) {
-		return h.S.Put(ctx, sc, m.Id, m.Definition, rpc.By(ctx, m.Author))
-	})
-}
-
-// GetDocument reads a document.
-func (h *Handler) GetDocument(ctx context.Context, r *connect.Request[pb.GetDocumentRequest]) (
-	*connect.Response[pb.Document], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetDocumentRequest) (*pb.Document, error) {
-		return h.S.Get(ctx, sc, m.Id, m.KnownAt)
-	})
-}
-
-// ListDocuments lists the documents.
-func (h *Handler) ListDocuments(ctx context.Context, r *connect.Request[pb.ListDocumentsRequest]) (
-	*connect.Response[pb.ListDocumentsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, _ *pb.ListDocumentsRequest) (
-		*pb.ListDocumentsResponse, error) {
-		ds, err := h.S.List(ctx, sc)
-		return &pb.ListDocumentsResponse{Documents: ds}, err
-	})
-}
-
-// DeleteDocument deletes a document.
-func (h *Handler) DeleteDocument(ctx context.Context, r *connect.Request[pb.DeleteDocumentRequest]) (
-	*connect.Response[pb.DeleteDocumentResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.DeleteDocumentRequest) (
-		*pb.DeleteDocumentResponse, error) {
-		return &pb.DeleteDocumentResponse{}, h.S.Delete(ctx, sc, m.Id, rpc.By(ctx, m.Author))
-	})
-}
-
-// RefreshDocument has a document written again.
-func (h *Handler) RefreshDocument(ctx context.Context, r *connect.Request[pb.RefreshDocumentRequest]) (
-	*connect.Response[pb.Document], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.RefreshDocumentRequest) (*pb.Document, error) {
-		return h.S.Refresh(ctx, sc, m.Id, m.SectionId)
-	})
-}
-
-// EditSection puts a person's words in the place of a section.
-func (h *Handler) EditSection(ctx context.Context, r *connect.Request[pb.EditSectionRequest]) (
-	*connect.Response[pb.Document], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.EditSectionRequest) (*pb.Document, error) {
-		return h.S.Edit(ctx, sc, m.Id, m.SectionId, m.OwnWords, rpc.By(ctx, m.Author))
-	})
-}
-
-// ListVersions lists the texts of a document.
-func (h *Handler) ListVersions(ctx context.Context, r *connect.Request[pb.ListVersionsRequest]) (
-	*connect.Response[pb.ListVersionsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ListVersionsRequest) (
-		*pb.ListVersionsResponse, error) {
-		vs, err := h.S.Versions(ctx, sc, m.Id)
-		return &pb.ListVersionsResponse{Versions: vs}, err
-	})
-}
-
-// PreviewDocument writes a document without keeping it.
-func (h *Handler) PreviewDocument(ctx context.Context, r *connect.Request[pb.PreviewDocumentRequest]) (
-	*connect.Response[pb.Text], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.PreviewDocumentRequest) (*pb.Text, error) {
-		return h.S.Preview(ctx, sc, m)
-	})
-}
-
-// ListTemplates lists descriptions to start from.
-func (h *Handler) ListTemplates(context.Context, *connect.Request[pb.ListTemplatesRequest]) (
-	*connect.Response[pb.ListTemplatesResponse], error) {
-	return connect.NewResponse(&pb.ListTemplatesResponse{Templates: templates()}), nil
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Service) Calls() []rpc.Mount {
+	ask, decide := access.AskQuery, access.ReviewDecide
+	return []rpc.Mount{
+		rpc.Call(livedocsv1connect.LiveDocsServicePutDocumentProcedure, decide,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.PutDocumentRequest) (*pb.Document, error) {
+				return s.Put(ctx, sc, m.Id, m.Definition, rpc.By(ctx, m.Author))
+			})),
+		rpc.Call(livedocsv1connect.LiveDocsServiceGetDocumentProcedure, ask,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.GetDocumentRequest) (*pb.Document, error) {
+				return s.Get(ctx, sc, m.Id, m.KnownAt)
+			})),
+		rpc.Call(livedocsv1connect.LiveDocsServiceListDocumentsProcedure, ask,
+			rpc.In(func(ctx context.Context, sc scope.Scope, _ *pb.ListDocumentsRequest) (
+				*pb.ListDocumentsResponse, error) {
+				ds, err := s.List(ctx, sc)
+				return &pb.ListDocumentsResponse{Documents: ds}, err
+			})),
+		rpc.Call(livedocsv1connect.LiveDocsServiceDeleteDocumentProcedure, decide,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.DeleteDocumentRequest) (
+				*pb.DeleteDocumentResponse, error) {
+				return &pb.DeleteDocumentResponse{}, s.Delete(ctx, sc, m.Id, rpc.By(ctx, m.Author))
+			})),
+		rpc.Call(livedocsv1connect.LiveDocsServiceRefreshDocumentProcedure, decide,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.RefreshDocumentRequest) (*pb.Document, error) {
+				return s.Refresh(ctx, sc, m.Id, m.SectionId)
+			})),
+		rpc.Call(livedocsv1connect.LiveDocsServiceEditSectionProcedure, decide,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.EditSectionRequest) (*pb.Document, error) {
+				return s.Edit(ctx, sc, m.Id, m.SectionId, m.OwnWords, rpc.By(ctx, m.Author))
+			})),
+		rpc.Call(livedocsv1connect.LiveDocsServiceListVersionsProcedure, ask,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.ListVersionsRequest) (
+				*pb.ListVersionsResponse, error) {
+				vs, err := s.Versions(ctx, sc, m.Id)
+				return &pb.ListVersionsResponse{Versions: vs}, err
+			})),
+		rpc.Call(livedocsv1connect.LiveDocsServicePreviewDocumentProcedure, ask, rpc.In(s.Preview)),
+		rpc.Call(livedocsv1connect.LiveDocsServiceListTemplatesProcedure, ask,
+			func(context.Context, *pb.ListTemplatesRequest) (*pb.ListTemplatesResponse, error) {
+				return &pb.ListTemplatesResponse{Templates: templates()}, nil
+			}),
+	}
 }
 
 // Keeping documents current. A write to the graph files one check per scope and window, however many writes there are.

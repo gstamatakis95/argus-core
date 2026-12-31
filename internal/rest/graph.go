@@ -194,11 +194,7 @@ func sortEntities(es []listedEntity, key string) {
 }
 
 // getEntity answers GetEntity.
-func (g *API) getEntity(ctx context.Context, m *knowledgev1.GetEntityRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getEntity(ctx context.Context, w *wb, m *knowledgev1.GetEntityRequest) (any, error) {
 	e := w.c.Resolve(m.GetId())
 	if e == nil {
 		return nil, notFoundErr(m.GetId())
@@ -400,11 +396,7 @@ func textsOf(l *structpb.ListValue) []string {
 }
 
 // editEntity answers EditEntity: a rename keeps the old name as an alias, and both are rules.
-func (g *API) editEntity(ctx context.Context, m *knowledgev1.EditEntityRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) editEntity(ctx context.Context, w *wb, m *knowledgev1.EditEntityRequest) (any, error) {
 	e, err := w.k.Entity(ctx, m.GetId())
 	if err != nil {
 		return nil, err
@@ -524,11 +516,7 @@ func (w *wb) logABox(ctx context.Context, op map[string]any, author string) erro
 }
 
 // addEntity answers AddEntity.
-func (g *API) addEntity(ctx context.Context, m *knowledgev1.AddEntityRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) addEntity(ctx context.Context, w *wb, m *knowledgev1.AddEntityRequest) (any, error) {
 	name := strings.TrimSpace(m.GetName())
 	if _, ok := w.o.Classes[m.GetClassId()]; !ok || name == "" {
 		return nil, fault.Invalid("a name and an existing class are required")
@@ -629,12 +617,9 @@ func (g *API) mergeInto(ctx context.Context, target string, sources []string, re
 }
 
 // retypeEntities answers RetypeEntities. All of them move, or none when one cannot.
-func (g *API) retypeEntities(ctx context.Context, m *knowledgev1.RetypeEntitiesRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
-	err = g.d.Together(ctx, func(ctx context.Context) error {
+func (g *API) retypeEntities(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.RetypeEntitiesRequest) (
+	any, error) {
+	err := g.d.Together(ctx, func(ctx context.Context) error {
 		for _, id := range m.GetIds() {
 			if _, err := k.Retype(ctx, id, m.GetClassId(), m.GetReviewer()); err != nil {
 				return err
@@ -650,11 +635,7 @@ func (g *API) retypeEntities(ctx context.Context, m *knowledgev1.RetypeEntitiesR
 }
 
 // keepEntitiesApart answers KeepEntitiesApart.
-func (g *API) keepEntitiesApart(ctx context.Context, m *knowledgev1.KeepEntitiesApartRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) keepEntitiesApart(ctx context.Context, w *wb, m *knowledgev1.KeepEntitiesApartRequest) (any, error) {
 	a, err := w.k.Entity(ctx, m.GetA())
 	if err != nil {
 		return nil, err
@@ -687,11 +668,7 @@ type factQuery struct {
 }
 
 // listFacts answers ListFacts.
-func (g *API) listFacts(ctx context.Context, m *knowledgev1.ListFactsRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listFacts(ctx context.Context, w *wb, m *knowledgev1.ListFactsRequest) (any, error) {
 	return w.facts(factQueryOf(m))
 }
 
@@ -864,11 +841,7 @@ func (w *wb) listed(facts []knowledge.FactView) ([]listedFact, error) {
 }
 
 // getFact answers GetFact.
-func (g *API) getFact(ctx context.Context, m *knowledgev1.GetFactRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getFact(ctx context.Context, w *wb, m *knowledgev1.GetFactRequest) (any, error) {
 	f, err := w.x.Fact(ctx, m.GetId())
 	if err != nil {
 		return nil, err
@@ -880,11 +853,7 @@ func (g *API) getFact(ctx context.Context, m *knowledgev1.GetFactRequest) (any, 
 }
 
 // editFact answers EditFact.
-func (g *API) editFact(ctx context.Context, m *knowledgev1.EditFactRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) editFact(ctx context.Context, w *wb, m *knowledgev1.EditFactRequest) (any, error) {
 	fid := m.GetId()
 	a, err := w.k.Store().Get(ctx, knowledge.Assertions, fid)
 	if err != nil {
@@ -1000,11 +969,7 @@ func (g *API) addFact(ctx context.Context, m *knowledgev1.AddFactRequest) (any, 
 }
 
 // addFacts answers AddFacts: facts that an agent or a program read in documents, each with its quote.
-func (g *API) addFacts(ctx context.Context, m *knowledgev1.AddFactsRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) addFacts(ctx context.Context, r *review.Review, m *knowledgev1.AddFactsRequest) (any, error) {
 	facts := make([]review.FoundFact, 0, len(m.GetFacts()))
 	for _, f := range m.GetFacts() {
 		facts = append(facts, review.FoundFact{Subject: f.GetSubject(), SubjectClass: f.GetSubjectClass(),
@@ -1361,11 +1326,7 @@ func (g *API) unmapped(ctx context.Context, docID string) ([]store.Row, error) {
 // The entity page's side panels: the merges that touched it, the contradictions that ended its facts, and its summary.
 
 // listMerges answers ListMerges: the latest merges, with both names.
-func (g *API) listMerges(ctx context.Context, m *knowledgev1.ListMergesRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listMerges(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.ListMergesRequest) (any, error) {
 	var w []expr.Expr
 	if s := m.GetStatus(); s != "" {
 		w = append(w, expr.Eq("status", s))
@@ -1393,11 +1354,7 @@ func (g *API) listMerges(ctx context.Context, m *knowledgev1.ListMergesRequest) 
 }
 
 // listContradictions answers ListContradictions: facts ended by a newer fact, with both facts.
-func (g *API) listContradictions(ctx context.Context, m *knowledgev1.ListContradictionsRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listContradictions(ctx context.Context, w *wb, m *knowledgev1.ListContradictionsRequest) (any, error) {
 	var mine map[string]bool
 	if e := m.GetEntityId(); e != "" {
 		rows, err := w.rows(knowledge.Assertions, expr.Or(expr.Eq("subject_id", e), expr.Eq("object_id", e)))
@@ -1434,11 +1391,7 @@ func (g *API) listContradictions(ctx context.Context, m *knowledgev1.ListContrad
 }
 
 // getSummary answers GetSummary.
-func (g *API) getSummary(ctx context.Context, m *knowledgev1.GetSummaryRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getSummary(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.GetSummaryRequest) (any, error) {
 	id := m.GetId()
 	e, err := k.Entity(ctx, id)
 	if err != nil {
@@ -1508,11 +1461,7 @@ func scopedRows(ctx context.Context, rows []store.Row) []store.Row {
 }
 
 // runPasses answers RunPasses: entity resolution, contradiction handling and the summary refresh now.
-func (g *API) runPasses(ctx context.Context, m *knowledgev1.RunPassesRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) runPasses(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.RunPassesRequest) (any, error) {
 	var only []string
 	for x := range strings.SplitSeq(m.GetOnly(), ",") {
 		if x != "" {
@@ -1532,11 +1481,8 @@ func summaries(ctx context.Context, k *knowledge.Knowledge) *knowledge.Summaries
 }
 
 // listSummaries answers ListSummaries.
-func (g *API) listSummaries(ctx context.Context, m *knowledgev1.ListSummariesRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listSummaries(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.ListSummariesRequest) (
+	any, error) {
 	rows, err := summaries(ctx, k).History(ctx, m.GetId())
 	if err != nil {
 		return nil, err
@@ -1545,11 +1491,8 @@ func (g *API) listSummaries(ctx context.Context, m *knowledgev1.ListSummariesReq
 }
 
 // refreshSummary answers RefreshSummary.
-func (g *API) refreshSummary(ctx context.Context, m *knowledgev1.RefreshSummaryRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) refreshSummary(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.RefreshSummaryRequest) (
+	any, error) {
 	e, err := k.Entity(ctx, m.GetId())
 	if err != nil {
 		return nil, err
@@ -1588,11 +1531,8 @@ func (g *API) writeSummary(ctx context.Context, m *knowledgev1.WriteSummaryReque
 }
 
 // releaseSummary answers ReleaseSummary: the summary goes back to the agents.
-func (g *API) releaseSummary(ctx context.Context, m *knowledgev1.ReleaseSummaryRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) releaseSummary(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.ReleaseSummaryRequest) (
+	any, error) {
 	r, err := summaries(ctx, k).Release(ctx, m.GetId(), m.GetReviewer())
 	if err != nil {
 		return nil, err
@@ -1649,17 +1589,13 @@ func candidateJSON(cd *knowledge.Candidate, names map[string]any) map[string]any
 }
 
 // undoMerge answers UndoMerge: the source entity returns and the pair is kept apart.
-func (g *API) undoMerge(ctx context.Context, m *knowledgev1.UndoMergeRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) undoMerge(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.UndoMergeRequest) (any, error) {
 	var src, dst string
-	err = g.d.Together(ctx, func(ctx context.Context) error {
+	err := g.d.Together(ctx, func(ctx context.Context) (err error) {
 		if src, dst, err = k.UndoMerge(ctx, m.GetId(), m.GetReviewer()); err != nil {
 			return err
 		}
-		_, err := k.RevalidatePart(ctx, knowledge.Part{Entities: []string{src, dst}})
+		_, err = k.RevalidatePart(ctx, knowledge.Part{Entities: []string{src, dst}})
 		return err
 	})
 	if err != nil {
@@ -1672,11 +1608,8 @@ func (g *API) undoMerge(ctx context.Context, m *knowledgev1.UndoMergeRequest) (a
 }
 
 // undoContradiction answers UndoContradiction: the ended fact is current again.
-func (g *API) undoContradiction(ctx context.Context, m *knowledgev1.UndoContradictionRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) undoContradiction(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.UndoContradictionRequest) (
+	any, error) {
 	id, err := k.UndoLink(ctx, m.GetId(), m.GetReviewer())
 	if err != nil {
 		return nil, err
@@ -1912,11 +1845,7 @@ func (b *graphBuild) choose() ([]string, int) {
 }
 
 // getGraph answers GetGraph.
-func (g *API) getGraph(ctx context.Context, m *knowledgev1.GetGraphRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getGraph(ctx context.Context, w *wb, m *knowledgev1.GetGraphRequest) (any, error) {
 	q := w.graphQueryOf(m)
 	rows, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
 		expr.Asc("id"))
@@ -2043,11 +1972,7 @@ type pathStep struct {
 }
 
 // findPaths answers FindPaths: the shortest chains of live facts between two entities.
-func (g *API) findPaths(ctx context.Context, m *knowledgev1.FindPathsRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) findPaths(ctx context.Context, w *wb, m *knowledgev1.FindPathsRequest) (any, error) {
 	hops := cmp.Or(int(m.GetMaxHops()), 4)
 	limit := cmp.Or(int(m.GetLimit()), 3)
 	a, b := m.GetA(), m.GetB()
@@ -2409,11 +2334,7 @@ func linkedFacts(rows []store.Row) []store.Row {
 // the document list and one document with its highlighted evidence and mentions, and the quick search.
 
 // listChanges answers ListChanges: the latest hundred change sets with their op counts.
-func (g *API) listChanges(ctx context.Context, _ *registryv1.ListChangesRequest) (any, error) {
-	reg, err := g.d.RegistryIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listChanges(ctx context.Context, reg *registry.Store, _ *registryv1.ListChangesRequest) (any, error) {
 	sets, err := reg.St.Rows(ctx, registry.ChangeSets, store.Query{Order: []expr.Order{expr.Desc("created_at")},
 		Limit: 100})
 	if err != nil {
@@ -2453,11 +2374,7 @@ func (g *API) listChanges(ctx context.Context, _ *registryv1.ListChangesRequest)
 }
 
 // getChange answers GetChange: a change set with each op worded.
-func (g *API) getChange(ctx context.Context, m *registryv1.GetChangeRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getChange(ctx context.Context, w *wb, m *registryv1.GetChangeRequest) (any, error) {
 	id := m.GetId()
 	cs, err := w.reg.St.Get(ctx, registry.ChangeSets, id)
 	if err != nil {
@@ -2645,11 +2562,7 @@ func runeIndex(s, sub string) int {
 }
 
 // getSource answers GetSource.
-func (g *API) getSource(ctx context.Context, m *knowledgev1.GetSourceRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getSource(ctx context.Context, w *wb, m *knowledgev1.GetSourceRequest) (any, error) {
 	id := m.GetId()
 	d, err := g.d.Docs.Get(ctx, id)
 	if errors.Is(err, documents.ErrNotFound) {

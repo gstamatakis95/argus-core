@@ -25,12 +25,9 @@ import (
 	"sync"
 	"time"
 
-	connectrpccomconnect "connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	rulesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/rules/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/rules/v1/rulesv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -420,36 +417,6 @@ func (r *Rules) catchUp(ctx context.Context) {
 	if _, err := r.Follow(ctx); err != nil {
 		slog.WarnContext(ctx, "taking the matches of rules", "error", err)
 	}
-}
-
-// The access actions of RulesService. Looking needs the right to read the ontology. Everything that changes a rule, a
-// run needs a right of its own, since a rule can send what the graph knows to places outside. Which places those are is
-// a setting, and connections hold keys, so they need the right to manage settings.
-
-// init registers the actions of the service's procedures.
-func init() {
-	r, m, s := access.OntologyRead, access.RulesManage, access.SettingsManage
-	access.Register(map[string]string{
-		rulesv1connect.RulesServiceListRulesProcedure:        r,
-		rulesv1connect.RulesServiceGetRuleProcedure:          r,
-		rulesv1connect.RulesServiceGetHistoryProcedure:       r,
-		rulesv1connect.RulesServiceWhyProcedure:              r,
-		rulesv1connect.RulesServiceGetCatalogProcedure:       r,
-		rulesv1connect.RulesServiceListRunsProcedure:         r,
-		rulesv1connect.RulesServiceGetRunProcedure:           r,
-		rulesv1connect.RulesServiceListConnectionsProcedure:  r,
-		rulesv1connect.RulesServiceCheckRuleProcedure:        m,
-		rulesv1connect.RulesServiceTryRuleProcedure:          m,
-		rulesv1connect.RulesServiceSaveRuleProcedure:         m,
-		rulesv1connect.RulesServicePublishRuleProcedure:      m,
-		rulesv1connect.RulesServicePauseRuleProcedure:        m,
-		rulesv1connect.RulesServiceDeleteRuleProcedure:       m,
-		rulesv1connect.RulesServiceRestoreRuleProcedure:      m,
-		rulesv1connect.RulesServiceAnswerRunProcedure:        m,
-		rulesv1connect.RulesServiceOfferToolsProcedure:       s,
-		rulesv1connect.RulesServicePutConnectionProcedure:    s,
-		rulesv1connect.RulesServiceDeleteConnectionProcedure: s,
-	})
 }
 
 // Connections: the places outside that an administrator lets the rules of a namespace reach. A rule can only name a
@@ -1126,25 +1093,134 @@ var exampleFile []byte
 // The argus.rules.v1.RulesService handler. The messages have the fields of the types of this package under the same
 // names, so each is carried over as JSON.
 
-// Handler serves RulesService.
-type Handler struct {
-	R *Rules
-}
+// The access actions of RulesService. Looking needs the right to read the ontology. Everything that changes a rule, a
+// run needs a right of its own, since a rule can send what the graph knows to places outside. Which places those are is
+// a setting, and connections hold keys, so they need the right to manage settings.
 
-var _ rulesv1connect.RulesServiceHandler = (*Handler)(nil)
-
-// scopedMessage is a request that names its scope.
-type scopedMessage interface {
-	GetScope() *commonv1.Scope
-}
-
-// bind returns the service for the scope of a request.
-func (h *Handler) bind(ctx context.Context, m scopedMessage) (*Rules, error) {
-	s, err := rpc.ScopeOf(ctx, m.GetScope())
-	if err != nil {
-		return nil, err
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (r *Rules) Calls() []rpc.Mount {
+	keep, manage, read := access.RulesManage, access.SettingsManage, access.OntologyRead
+	return []rpc.Mount{
+		rpc.Call(rulesv1connect.RulesServiceListRulesProcedure, read,
+			rpc.Into[rulesv1.ListRulesResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, _ *rulesv1.ListRulesRequest) (any, error) {
+					all, err := r.List(ctx)
+					return fields{"rules": all}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceGetRuleProcedure, read,
+			rpc.Into[rulesv1.Rule](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.GetRuleRequest) (any, error) {
+					return r.Get(ctx, m.GetId())
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceGetHistoryProcedure, read,
+			rpc.Into[rulesv1.GetHistoryResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.GetHistoryRequest) (any, error) {
+					vs, es, err := r.History(ctx, m.GetId())
+					return fields{"versions": vs, "entries": es}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceWhyProcedure, read,
+			rpc.Into[rulesv1.WhyResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.WhyRequest) (any, error) {
+					out, err := r.Why(ctx, m.GetEntity())
+					return fields{"changes": out}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceGetCatalogProcedure, read,
+			rpc.Into[rulesv1.Catalog](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, _ *rulesv1.GetCatalogRequest) (any, error) {
+					return r.Catalog(ctx)
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceListRunsProcedure, read,
+			rpc.Into[rulesv1.ListRunsResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.ListRunsRequest) (any, error) {
+					runs, err := r.Runs(ctx, RunFilter{Rule: m.GetRule(), State: m.GetState(), Before: m.GetBefore(),
+						Limit: int(m.GetLimit())})
+					return fields{"runs": runs}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceGetRunProcedure, read,
+			rpc.Into[rulesv1.GetRunResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.GetRunRequest) (any, error) {
+					run, steps, err := r.Run(ctx, m.GetId())
+					return fields{"run": run, "steps": steps}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceListConnectionsProcedure, read,
+			rpc.Into[rulesv1.ListConnectionsResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, _ *rulesv1.ListConnectionsRequest) (any, error) {
+					all, err := r.Connections(ctx)
+					return fields{"connections": all}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceCheckRuleProcedure, keep,
+			rpc.Into[rulesv1.CheckRuleResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.CheckRuleRequest) (any, error) {
+					form, err := formIn(m.GetForm())
+					if err != nil {
+						return nil, err
+					}
+					problems, err := r.Check(ctx, form)
+					return fields{"problems": problems}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceTryRuleProcedure, keep,
+			rpc.Into[rulesv1.TryRuleResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.TryRuleRequest) (any, error) {
+					form, err := formIn(m.GetForm())
+					if err != nil {
+						return nil, err
+					}
+					return r.Try(ctx, form, m.GetEntity())
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceSaveRuleProcedure, keep,
+			rpc.Into[rulesv1.Rule](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.SaveRuleRequest) (any, error) {
+					form, err := formIn(m.GetForm())
+					if err != nil {
+						return nil, err
+					}
+					return r.Save(ctx, who(ctx), m.GetId(), form, seenAt(m.GetSeen()))
+				}))),
+		rpc.Call(rulesv1connect.RulesServicePublishRuleProcedure, keep,
+			rpc.Into[rulesv1.PublishRuleResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.PublishRuleRequest) (any, error) {
+					rule, n, err := r.Publish(ctx, who(ctx), m.GetId(), Publishing{Now: m.GetNow(), Drop: m.GetDrop(),
+						Seen: seenAt(m.GetSeen())})
+					return fields{"rule": rule, "started": n}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServicePauseRuleProcedure, keep,
+			rpc.Into[rulesv1.Rule](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.PauseRuleRequest) (any, error) {
+					return r.Pause(ctx, who(ctx), m.GetId(), m.GetWhy())
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceDeleteRuleProcedure, keep,
+			rpc.Into[rulesv1.DeleteRuleResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.DeleteRuleRequest) (any, error) {
+					return fields{"removed": m.GetId()}, r.Delete(ctx, who(ctx), m.GetId())
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceRestoreRuleProcedure, keep,
+			rpc.Into[rulesv1.Rule](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.RestoreRuleRequest) (any, error) {
+					return r.Restore(ctx, who(ctx), m.GetId(), int(m.GetVersion()))
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceAnswerRunProcedure, keep,
+			rpc.Into[rulesv1.GetRunResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.AnswerRunRequest) (any, error) {
+					run, steps, err := r.Answer(ctx, who(ctx), m.GetId(), m.GetAnswer())
+					return fields{"run": run, "steps": steps}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceOfferToolsProcedure, manage,
+			rpc.Into[rulesv1.OfferToolsResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.PutConnectionRequest) (any, error) {
+					tools, err := r.Offer(ctx, connectionIn(m))
+					return fields{"tools": tools}, err
+				}))),
+		rpc.Call(rulesv1connect.RulesServicePutConnectionProcedure, manage,
+			rpc.Into[rulesv1.Connection](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.PutConnectionRequest) (any, error) {
+					return r.Connect(ctx, who(ctx), connectionIn(m))
+				}))),
+		rpc.Call(rulesv1connect.RulesServiceDeleteConnectionProcedure, manage,
+			rpc.Into[rulesv1.DeleteConnectionResponse](rpc.On(r.For,
+				func(r *Rules, ctx context.Context, m *rulesv1.DeleteConnectionRequest) (any, error) {
+					return fields{"removed": m.GetName()}, r.Disconnect(ctx, who(ctx), m.GetName())
+				}))),
 	}
-	return h.R.For(ctx, s)
 }
 
 // who is the caller, by the name they go by.
@@ -1153,36 +1229,8 @@ func who(ctx context.Context) string {
 	return cmp.Or(rpc.NameOf(ctx), p.Subject, "reviewer")
 }
 
-// answer runs do in the scope of a request and carries what it gives over into a message.
-func answer[A any, M interface {
-	*A
-	proto.Message
-}](ctx context.Context, h *Handler, m scopedMessage, do func(r *Rules) (any,
-	error)) (*connectrpccomconnect.Response[A], error) {
-	r, err := h.bind(ctx, m)
-	if err != nil {
-		return nil, err
-	}
-	return rpc.As[A, M](do(r))
-}
-
 // fields is a message under the names of its fields.
 type fields map[string]any
-
-// ListRules lists the rules.
-func (h *Handler) ListRules(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.ListRulesRequest]) (
-	*connectrpccomconnect.Response[rulesv1.ListRulesResponse], error) {
-	return answer[rulesv1.ListRulesResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		all, err := r.List(ctx)
-		return fields{"rules": all}, err
-	})
-}
-
-// GetRule reads a rule.
-func (h *Handler) GetRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.GetRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.Rule], error) {
-	return answer[rulesv1.Rule](ctx, h, q.Msg, func(r *Rules) (any, error) { return r.Get(ctx, q.Msg.GetId()) })
-}
 
 // seenAt reads when a person last saw a rule change, the zero time when they do not say.
 func seenAt(t *timestamppb.Timestamp) time.Time {
@@ -1190,61 +1238,6 @@ func seenAt(t *timestamppb.Timestamp) time.Time {
 		return time.Time{}
 	}
 	return t.AsTime()
-}
-
-// SaveRule keeps a draft.
-func (h *Handler) SaveRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.SaveRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.Rule], error) {
-	return answer[rulesv1.Rule](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		form, err := formIn(q.Msg.GetForm())
-		if err != nil {
-			return nil, err
-		}
-		return r.Save(ctx, who(ctx), q.Msg.GetId(), form, seenAt(q.Msg.GetSeen()))
-	})
-}
-
-// PublishRule makes a draft live.
-func (h *Handler) PublishRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.PublishRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.PublishRuleResponse], error) {
-	return answer[rulesv1.PublishRuleResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		rule, n, err := r.Publish(ctx, who(ctx), q.Msg.GetId(), Publishing{Now: q.Msg.GetNow(), Drop: q.Msg.GetDrop(),
-			Seen: seenAt(q.Msg.GetSeen())})
-		return fields{"rule": rule, "started": n}, err
-	})
-}
-
-// PauseRule stops a rule.
-func (h *Handler) PauseRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.PauseRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.Rule], error) {
-	return answer[rulesv1.Rule](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		return r.Pause(ctx, who(ctx), q.Msg.GetId(), q.Msg.GetWhy())
-	})
-}
-
-// DeleteRule takes a rule away.
-func (h *Handler) DeleteRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.DeleteRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.DeleteRuleResponse], error) {
-	return answer[rulesv1.DeleteRuleResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		return fields{"removed": q.Msg.GetId()}, r.Delete(ctx, who(ctx), q.Msg.GetId())
-	})
-}
-
-// RestoreRule makes an earlier version the draft.
-func (h *Handler) RestoreRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.RestoreRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.Rule], error) {
-	return answer[rulesv1.Rule](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		return r.Restore(ctx, who(ctx), q.Msg.GetId(), int(q.Msg.GetVersion()))
-	})
-}
-
-// GetHistory reads the versions and the history.
-func (h *Handler) GetHistory(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.GetHistoryRequest]) (
-	*connectrpccomconnect.Response[rulesv1.GetHistoryResponse], error) {
-	return answer[rulesv1.GetHistoryResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		vs, es, err := r.History(ctx, q.Msg.GetId())
-		return fields{"versions": vs, "entries": es}, err
-	})
 }
 
 // formIn reads the form of a request.
@@ -1257,113 +1250,9 @@ func formIn(m *rulesv1.Form) (flow.Rule, error) {
 	return out, json.Unmarshal(b, &out)
 }
 
-// CheckRule says what is wrong with a form.
-func (h *Handler) CheckRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.CheckRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.CheckRuleResponse], error) {
-	return answer[rulesv1.CheckRuleResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		form, err := formIn(q.Msg.GetForm())
-		if err != nil {
-			return nil, err
-		}
-		problems, err := r.Check(ctx, form)
-		return fields{"problems": problems}, err
-	})
-}
-
-// TryRule plays a form on past changes.
-func (h *Handler) TryRule(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.TryRuleRequest]) (
-	*connectrpccomconnect.Response[rulesv1.TryRuleResponse], error) {
-	return answer[rulesv1.TryRuleResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		form, err := formIn(q.Msg.GetForm())
-		if err != nil {
-			return nil, err
-		}
-		return r.Try(ctx, form, q.Msg.GetEntity())
-	})
-}
-
-// Why explains the last changes of an entity.
-func (h *Handler) Why(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.WhyRequest]) (
-	*connectrpccomconnect.Response[rulesv1.WhyResponse], error) {
-	return answer[rulesv1.WhyResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		out, err := r.Why(ctx, q.Msg.GetEntity())
-		return fields{"changes": out}, err
-	})
-}
-
-// GetCatalog lists what rules can wait for and do.
-func (h *Handler) GetCatalog(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.GetCatalogRequest]) (
-	*connectrpccomconnect.Response[rulesv1.Catalog], error) {
-	return answer[rulesv1.Catalog](ctx, h, q.Msg, func(r *Rules) (any, error) { return r.Catalog(ctx) })
-}
-
-// ListRuns lists runs.
-func (h *Handler) ListRuns(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.ListRunsRequest]) (
-	*connectrpccomconnect.Response[rulesv1.ListRunsResponse], error) {
-	return answer[rulesv1.ListRunsResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		runs, err := r.Runs(ctx, RunFilter{Rule: q.Msg.GetRule(), State: q.Msg.GetState(), Before: q.Msg.GetBefore(),
-			Limit: int(q.Msg.GetLimit())})
-		return fields{"runs": runs}, err
-	})
-}
-
-// GetRun reads a run with its steps.
-func (h *Handler) GetRun(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.GetRunRequest]) (
-	*connectrpccomconnect.Response[rulesv1.GetRunResponse], error) {
-	return answer[rulesv1.GetRunResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		run, steps, err := r.Run(ctx, q.Msg.GetId())
-		return fields{"run": run, "steps": steps}, err
-	})
-}
-
-// AnswerRun goes on with a run.
-func (h *Handler) AnswerRun(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.AnswerRunRequest]) (
-	*connectrpccomconnect.Response[rulesv1.GetRunResponse], error) {
-	return answer[rulesv1.GetRunResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		run, steps, err := r.Answer(ctx, who(ctx), q.Msg.GetId(), q.Msg.GetAnswer())
-		return fields{"run": run, "steps": steps}, err
-	})
-}
-
-// ListConnections lists the connections.
-func (h *Handler) ListConnections(ctx context.Context,
-	q *connectrpccomconnect.Request[rulesv1.ListConnectionsRequest]) (
-	*connectrpccomconnect.Response[rulesv1.ListConnectionsResponse], error) {
-	return answer[rulesv1.ListConnectionsResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		all, err := r.Connections(ctx)
-		return fields{"connections": all}, err
-	})
-}
-
 // connectionIn reads a connection to save.
 func connectionIn(m *rulesv1.PutConnectionRequest) ConnectionIn {
 	return ConnectionIn{Name: m.GetName(), Kind: m.GetKind(), URL: m.GetUrl(), Secret: m.Secret, Tools: m.GetTools()}
-}
-
-// OfferTools asks a server for its tools.
-func (h *Handler) OfferTools(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.PutConnectionRequest]) (
-	*connectrpccomconnect.Response[rulesv1.OfferToolsResponse], error) {
-	return answer[rulesv1.OfferToolsResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		tools, err := r.Offer(ctx, connectionIn(q.Msg))
-		return fields{"tools": tools}, err
-	})
-}
-
-// PutConnection saves a connection.
-func (h *Handler) PutConnection(ctx context.Context, q *connectrpccomconnect.Request[rulesv1.PutConnectionRequest]) (
-	*connectrpccomconnect.Response[rulesv1.Connection], error) {
-	return answer[rulesv1.Connection](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		return r.Connect(ctx, who(ctx), connectionIn(q.Msg))
-	})
-}
-
-// DeleteConnection takes a connection away.
-func (h *Handler) DeleteConnection(ctx context.Context,
-	q *connectrpccomconnect.Request[rulesv1.DeleteConnectionRequest]) (
-	*connectrpccomconnect.Response[rulesv1.DeleteConnectionResponse], error) {
-	return answer[rulesv1.DeleteConnectionResponse](ctx, h, q.Msg, func(r *Rules) (any, error) {
-		return fields{"removed": q.Msg.GetName()}, r.Disconnect(ctx, who(ctx), q.Msg.GetName())
-	})
 }
 
 // What automations report to telemetry.

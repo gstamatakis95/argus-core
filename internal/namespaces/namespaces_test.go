@@ -186,16 +186,16 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 // guide saves what a namespace says about a part and returns the part as it is then.
 func guide(t *testing.T, s *Settings, sc *commonv1.Scope, part string, g *settingsv1.Guide) *settingsv1.GuidancePart {
 	t.Helper()
-	r, err := s.SetGuidance(context.Background(), connect.NewRequest(&settingsv1.SetGuidanceRequest{Scope: sc,
-		Part: part, Guide: g}))
+	r, err := s.SetGuidance(context.Background(), &settingsv1.SetGuidanceRequest{Scope: sc,
+		Part: part, Guide: g})
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(r.Msg.GetParts(), func(p *settingsv1.GuidancePart) bool { return p.GetPart() == part })
+	i := slices.IndexFunc(r.GetParts(), func(p *settingsv1.GuidancePart) bool { return p.GetPart() == part })
 	if i < 0 {
 		t.Fatalf("no part %s", part)
 	}
-	return r.Msg.GetParts()[i]
+	return r.GetParts()[i]
 }
 
 // TestGuidance saves what a namespace says about facts beside its other settings, and takes it back.
@@ -217,11 +217,11 @@ func TestGuidance(t *testing.T) {
 	if p := set("facts", nil); p.GetOwn() != nil || !p.GetStandardUsed() {
 		t.Fatalf("taken back %v", p)
 	}
-	st, err := s.Get(ctx, connect.NewRequest(&settingsv1.GetRequest{Scope: sc}))
-	if err != nil || st.Msg.GetSettings().GetSearch().GetRecipe() != "bm25" {
+	st, err := s.Get(ctx, &settingsv1.GetRequest{Scope: sc})
+	if err != nil || st.GetSettings().GetSearch().GetRecipe() != "bm25" {
 		t.Fatalf("the other settings: %v %v", st, err)
 	}
-	_, err = s.SetGuidance(ctx, connect.NewRequest(&settingsv1.SetGuidanceRequest{Scope: sc, Part: "weather"}))
+	_, err = s.SetGuidance(ctx, &settingsv1.SetGuidanceRequest{Scope: sc, Part: "weather"})
 	if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("an unknown part: %v", err)
 	}
@@ -241,13 +241,13 @@ func newService(t *testing.T) *Settings {
 // put saves settings for a namespace of tenant acme.
 func put(t *testing.T, s *Settings, ns string, st *settingsv1.Settings, merge bool) *settingsv1.GetResponse {
 	t.Helper()
-	resp, err := s.Put(context.Background(), connect.NewRequest(&settingsv1.PutRequest{
+	resp, err := s.Put(context.Background(), &settingsv1.PutRequest{
 		Scope: &commonv1.Scope{Tenant: "acme", Namespace: ns}, Settings: st, Merge: merge,
-		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}}))
+		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resp.Msg
+	return resp
 }
 
 // TestPutMergeAndHistory saves twice, merging the second time, and lists both versions.
@@ -262,21 +262,21 @@ func TestPutMergeAndHistory(t *testing.T) {
 		t.Fatalf("author or time missing: %v", got)
 	}
 	ctx := context.Background()
-	h, err := s.History(ctx, connect.NewRequest(&settingsv1.HistoryRequest{
-		Scope: &commonv1.Scope{Tenant: "acme", Namespace: "kb1"}}))
+	h, err := s.History(ctx, &settingsv1.HistoryRequest{
+		Scope: &commonv1.Scope{Tenant: "acme", Namespace: "kb1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(h.Msg.GetVersions()); n != 2 {
+	if n := len(h.GetVersions()); n != 2 {
 		t.Fatalf("%d versions, want 2", n)
 	}
-	other, err := s.Get(ctx, connect.NewRequest(&settingsv1.GetRequest{
-		Scope: &commonv1.Scope{Tenant: "acme", Namespace: "kb2"}}))
+	other, err := s.Get(ctx, &settingsv1.GetRequest{
+		Scope: &commonv1.Scope{Tenant: "acme", Namespace: "kb2"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.Msg.GetSettings().GetLlm() != nil {
-		t.Fatalf("kb2 sees kb1's settings: %v", other.Msg.GetSettings())
+	if other.GetSettings().GetLlm() != nil {
+		t.Fatalf("kb2 sees kb1's settings: %v", other.GetSettings())
 	}
 }
 
@@ -287,11 +287,11 @@ func TestEffectiveLayersAndCache(t *testing.T) {
 	sc := &commonv1.Scope{Tenant: "acme", Namespace: "kb1"}
 	ctx := context.Background()
 	eff := func(o *settingsv1.Settings) *settingsv1.EffectiveResponse {
-		resp, err := s.Effective(ctx, connect.NewRequest(&settingsv1.EffectiveRequest{Scope: sc, Overrides: o}))
+		resp, err := s.Effective(ctx, &settingsv1.EffectiveRequest{Scope: sc, Overrides: o})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resp.Msg
+		return resp
 	}
 	if len(eff(nil).GetLlmStepsOff()) != 0 {
 		t.Fatal("steps off before any settings")
@@ -304,8 +304,8 @@ func TestEffectiveLayersAndCache(t *testing.T) {
 	if len(got.GetLlmStepsOff()) != len(kset.Steps()) {
 		t.Fatalf("steps off %v", got.GetLlmStepsOff())
 	}
-	_, err := s.Effective(ctx, connect.NewRequest(&settingsv1.EffectiveRequest{Scope: sc,
-		Overrides: &settingsv1.Settings{Review: &settingsv1.Review{Mode: new("nope")}}}))
+	_, err := s.Effective(ctx, &settingsv1.EffectiveRequest{Scope: sc,
+		Overrides: &settingsv1.Settings{Review: &settingsv1.Review{Mode: new("nope")}}})
 	if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("bad overrides: %v", err)
 	}

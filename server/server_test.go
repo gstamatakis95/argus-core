@@ -2966,14 +2966,16 @@ func calls() map[string]bool {
 	return out
 }
 
-// TestEveryCallNeedsARight fails when a call is added and nobody says which right it needs.
+// TestEveryCallNeedsARight fails when a contract has a call that nobody serves: the table that serves a call says which
+// right it needs.
 func TestEveryCallNeedsARight(t *testing.T) {
+	open(t, dbtest.Database(t), server.Options{}).Handler()
 	n := 0
 	for at := range calls() {
 		n++
 		need := access.ActionOf(at)
 		if _, ok := access.ActionByID(need); !ok && need != access.Anyone {
-			t.Errorf("%s needs %q, which is no right: register one", at, need)
+			t.Errorf("%s needs %q, which is no right: list it in the Calls of its domain", at, need)
 		}
 		if need == access.Anyone && !strings.HasPrefix(at, "/argus.access.v1.AccessService/") {
 			t.Errorf("anybody may call %s", at)

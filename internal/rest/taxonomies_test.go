@@ -40,7 +40,7 @@ import (
 // sorts calls TaxonomiesService, reads the answer into out and returns the status.
 func (l client) sorts(method, body string, out proto.Message) int {
 	l.t.Helper()
-	w := l.rpc((&taxonomies.Handler{S: l.d.Taxonomies}).Mount, method, body)
+	w := l.rpc(l.d.Taxonomies.Calls(), method, body)
 	return l.answered(method, w, out)
 }
 

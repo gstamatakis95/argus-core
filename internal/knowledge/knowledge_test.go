@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"slices"
@@ -817,9 +816,7 @@ func TestUndoMergeIsOneMoment(t *testing.T) {
 // client serves the domain and returns a client of it.
 func client(t *testing.T, e *env) knowledgev1connect.KnowledgeServiceClient {
 	srv := rpc.NewServer(nil)
-	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return knowledgev1connect.NewKnowledgeServiceHandler(&Handler{K: e.k}, opts...)
-	})
+	srv.Mount(e.k.Calls()...)
 	ts := httptest.NewServer(srv.Mux)
 	t.Cleanup(ts.Close)
 	return knowledgev1connect.NewKnowledgeServiceClient(ts.Client(), ts.URL)

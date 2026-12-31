@@ -183,7 +183,7 @@ person(async ({ page, here, open, check, snap, press, button, link, field, dialo
   await tree.evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 90))
   await snap("02-subject")
   await node(/Fits nowhere yet/).click()
-  await check("they can be read there", () => one.locator(".tx-doc").first().innerText().then(t => /gift|voucher/i.test(t)))
+  await check("they can be read there", () => one.locator(".tx-doc", { hasText: /gift|voucher/i }).count().then(n => n > 0))
   await press(/^Show in the tree/, side)
   await check("the tree shows what a suggestion would do", () => tree.locator(".tx-node.new").getByText("New").isVisible())
   await tree.evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 90))

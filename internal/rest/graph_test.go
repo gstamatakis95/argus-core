@@ -1235,7 +1235,7 @@ func (l client) live(method, body string) map[string]any {
 // calls is a call that may fail.
 func (l client) calls(method, body string) (int, map[string]any) {
 	l.t.Helper()
-	w := l.rpc((&livedocs.Handler{S: l.d.LiveDocs}).Mount, method, body)
+	w := l.rpc(l.d.LiveDocs.Calls(), method, body)
 	var out map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		l.t.Fatal(err)

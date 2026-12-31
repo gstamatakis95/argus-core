@@ -23,14 +23,12 @@ import (
 	"io"
 	"io/fs"
 	"math"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -226,31 +224,6 @@ var upkeeps = map[pb.Upkeep]string{pb.Upkeep_UPKEEP_AUTO: "auto", pb.Upkeep_UPKE
 // states are the states as rows hold them.
 var states = map[string]pb.State{drafting: pb.State_STATE_DRAFTING, filing: pb.State_STATE_FILING,
 	ready: pb.State_STATE_READY, failed: pb.State_STATE_FAILED}
-
-// The access actions of TaxonomiesService. A taxonomy shows lines of the documents, so it takes the right that
-// reading the documents takes, and its files take the right to export. Changing one is an edit of the
-// ontology's kind: it decides how everybody finds things.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		taxonomiesv1connect.TaxonomiesServiceListTaxonomiesProcedure:      access.OntologyRead,
-		taxonomiesv1connect.TaxonomiesServiceGetTaxonomyProcedure:         access.OntologyRead,
-		taxonomiesv1connect.TaxonomiesServiceGetSubjectProcedure:          access.OntologyRead,
-		taxonomiesv1connect.TaxonomiesServiceGetDocumentSubjectsProcedure: access.OntologyRead,
-		taxonomiesv1connect.TaxonomiesServiceListSuggestionsProcedure:     access.OntologyRead,
-		taxonomiesv1connect.TaxonomiesServiceListChangesProcedure:         access.OntologyRead,
-		taxonomiesv1connect.TaxonomiesServiceExportTaxonomyProcedure:      access.ExportRun,
-		taxonomiesv1connect.TaxonomiesServiceCreateTaxonomyProcedure:      access.OntologyEdit,
-		taxonomiesv1connect.TaxonomiesServiceUpdateTaxonomyProcedure:      access.OntologyEdit,
-		taxonomiesv1connect.TaxonomiesServiceDeleteTaxonomyProcedure:      access.OntologyEdit,
-		taxonomiesv1connect.TaxonomiesServiceChangeTaxonomyProcedure:      access.OntologyEdit,
-		taxonomiesv1connect.TaxonomiesServicePlaceDocumentProcedure:       access.OntologyEdit,
-		taxonomiesv1connect.TaxonomiesServiceDecideSuggestionProcedure:    access.OntologyEdit,
-		taxonomiesv1connect.TaxonomiesServiceAskForChangesProcedure:       access.OntologyEdit,
-		taxonomiesv1connect.TaxonomiesServiceUndoChangeProcedure:          access.OntologyEdit,
-	})
-}
 
 // What a language model adds. The algorithms ask it through Asker, and a person asks it to check a tree, to write
 // better names or to change the tree in the way a request says. What it answers is only ever a suggestion.
@@ -2751,160 +2724,77 @@ func (s *Service) hideAll(ctx context.Context, st *store.Store, tax string) erro
 	return nil
 }
 
-// TaxonomiesService over the domain.
+// The access actions of TaxonomiesService. A taxonomy shows lines of the documents, so it takes the right that
+// reading the documents takes, and its files take the right to export. Changing one is an edit of the
+// ontology's kind: it decides how everybody finds things.
 
-// Handler serves the domain.
-type Handler struct {
-	S *Service
-}
-
-var _ taxonomiesv1connect.TaxonomiesServiceHandler = (*Handler)(nil)
-
-// Mount returns the service's route for rpc.Server.
-func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
-	return taxonomiesv1connect.NewTaxonomiesServiceHandler(h, opts...)
-}
-
-// ListTaxonomies lists the taxonomies.
-func (h *Handler) ListTaxonomies(ctx context.Context, r *connect.Request[pb.ListTaxonomiesRequest]) (
-	*connect.Response[pb.ListTaxonomiesResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.ListTaxonomiesRequest) (*pb.ListTaxonomiesResponse,
-		error) {
-		return h.S.All(ctx, sc)
-	})
-}
-
-// CreateTaxonomy starts a taxonomy.
-func (h *Handler) CreateTaxonomy(ctx context.Context, r *connect.Request[pb.CreateTaxonomyRequest]) (
-	*connect.Response[pb.Taxonomy], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.CreateTaxonomyRequest) (*pb.Taxonomy, error) {
-		return h.S.Create(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
-}
-
-// GetTaxonomy reads a taxonomy.
-func (h *Handler) GetTaxonomy(ctx context.Context, r *connect.Request[pb.GetTaxonomyRequest]) (
-	*connect.Response[pb.Taxonomy], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetTaxonomyRequest) (*pb.Taxonomy, error) {
-		return h.S.One(ctx, sc, m.Id)
-	})
-}
-
-// UpdateTaxonomy changes how a taxonomy is kept.
-func (h *Handler) UpdateTaxonomy(ctx context.Context, r *connect.Request[pb.UpdateTaxonomyRequest]) (
-	*connect.Response[pb.Taxonomy], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.UpdateTaxonomyRequest) (*pb.Taxonomy, error) {
-		return h.S.Update(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
-}
-
-// DeleteTaxonomy removes a taxonomy.
-func (h *Handler) DeleteTaxonomy(ctx context.Context, r *connect.Request[pb.DeleteTaxonomyRequest]) (
-	*connect.Response[pb.DeleteTaxonomyResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.DeleteTaxonomyRequest) (*pb.DeleteTaxonomyResponse,
-		error) {
-		return &pb.DeleteTaxonomyResponse{}, h.S.Delete(ctx, sc, m.Id, rpc.By(ctx, m.Author))
-	})
-}
-
-// GetSubject reads a subject.
-func (h *Handler) GetSubject(ctx context.Context, r *connect.Request[pb.GetSubjectRequest]) (
-	*connect.Response[pb.GetSubjectResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetSubjectRequest) (*pb.GetSubjectResponse,
-		error) {
-		return h.S.Subject(ctx, sc, m)
-	})
-}
-
-// GetDocumentSubjects lists the subjects of a document.
-func (h *Handler) GetDocumentSubjects(ctx context.Context, r *connect.Request[pb.GetDocumentSubjectsRequest]) (
-	*connect.Response[pb.GetDocumentSubjectsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.GetDocumentSubjectsRequest) (*pb.GetDocumentSubjectsResponse, error) {
-		return h.S.OfDocument(ctx, sc, m.DocumentId)
-	})
-}
-
-// ChangeTaxonomy changes a tree.
-func (h *Handler) ChangeTaxonomy(ctx context.Context, r *connect.Request[pb.ChangeTaxonomyRequest]) (
-	*connect.Response[pb.ChangeTaxonomyResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.ChangeTaxonomyRequest) (*pb.ChangeTaxonomyResponse,
-		error) {
-		return h.S.Change(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
-}
-
-// PlaceDocument decides about one document.
-func (h *Handler) PlaceDocument(ctx context.Context, r *connect.Request[pb.PlaceDocumentRequest]) (
-	*connect.Response[pb.PlaceDocumentResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.PlaceDocumentRequest) (*pb.PlaceDocumentResponse,
-		error) {
-		id, err := h.S.Place(ctx, sc, m, rpc.By(ctx, m.Author))
-		return &pb.PlaceDocumentResponse{ChangeId: id}, err
-	})
-}
-
-// ListSuggestions lists suggestions.
-func (h *Handler) ListSuggestions(ctx context.Context, r *connect.Request[pb.ListSuggestionsRequest]) (
-	*connect.Response[pb.ListSuggestionsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.ListSuggestionsRequest) (*pb.ListSuggestionsResponse, error) {
-		got, err := h.S.Suggestions(ctx, sc, m.TaxonomyId, m.Decided)
-		return &pb.ListSuggestionsResponse{Suggestions: got}, err
-	})
-}
-
-// DecideSuggestion makes a suggested change or turns it down.
-func (h *Handler) DecideSuggestion(ctx context.Context, r *connect.Request[pb.DecideSuggestionRequest]) (
-	*connect.Response[pb.DecideSuggestionResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.DecideSuggestionRequest) (*pb.DecideSuggestionResponse, error) {
-		id, err := h.S.Decide(ctx, sc, m.Id, m.Accept, rpc.By(ctx, m.Author))
-		return &pb.DecideSuggestionResponse{ChangeId: id}, err
-	})
-}
-
-// AskForChanges looks for changes now.
-func (h *Handler) AskForChanges(ctx context.Context, r *connect.Request[pb.AskForChangesRequest]) (
-	*connect.Response[pb.ListSuggestionsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.AskForChangesRequest) (*pb.ListSuggestionsResponse,
-		error) {
-		got, err := h.S.Look(ctx, sc, m)
-		return &pb.ListSuggestionsResponse{Suggestions: got}, err
-	})
-}
-
-// ListChanges lists what was done.
-func (h *Handler) ListChanges(ctx context.Context, r *connect.Request[pb.ListChangesRequest]) (
-	*connect.Response[pb.ListChangesResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ListChangesRequest) (*pb.ListChangesResponse,
-		error) {
-		got, err := h.S.Changes(ctx, sc, m.TaxonomyId, int(m.Limit))
-		return &pb.ListChangesResponse{Changes: got}, err
-	})
-}
-
-// UndoChange takes a change back.
-func (h *Handler) UndoChange(ctx context.Context, r *connect.Request[pb.UndoChangeRequest]) (
-	*connect.Response[pb.UndoChangeResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.UndoChangeRequest) (*pb.UndoChangeResponse,
-		error) {
-		return &pb.UndoChangeResponse{}, h.S.Undo(ctx, sc, m.Id, rpc.By(ctx, m.Author))
-	})
-}
-
-// ExportTaxonomy writes a taxonomy as a file.
-func (h *Handler) ExportTaxonomy(ctx context.Context, r *connect.Request[pb.ExportTaxonomyRequest]) (
-	*connect.Response[pb.ExportTaxonomyResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope,
-		m *pb.ExportTaxonomyRequest) (*pb.ExportTaxonomyResponse,
-		error) {
-		return h.S.Export(ctx, sc, m.Id, m.Format)
-	})
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Service) Calls() []rpc.Mount {
+	edit, read := access.OntologyEdit, access.OntologyRead
+	return []rpc.Mount{
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceListTaxonomiesProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, _ *pb.ListTaxonomiesRequest) (
+				*pb.ListTaxonomiesResponse, error) {
+				return s.All(ctx, sc)
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceCreateTaxonomyProcedure, edit, rpc.Signed(s.Create)),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceGetTaxonomyProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.GetTaxonomyRequest) (*pb.Taxonomy, error) {
+				return s.One(ctx, sc, m.Id)
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceUpdateTaxonomyProcedure, edit, rpc.Signed(s.Update)),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceDeleteTaxonomyProcedure, edit,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.DeleteTaxonomyRequest) (
+				*pb.DeleteTaxonomyResponse, error) {
+				return &pb.DeleteTaxonomyResponse{}, s.Delete(ctx, sc, m.Id, rpc.By(ctx, m.Author))
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceGetSubjectProcedure, read, rpc.In(s.Subject)),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceGetDocumentSubjectsProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.GetDocumentSubjectsRequest) (
+				*pb.GetDocumentSubjectsResponse, error) {
+				return s.OfDocument(ctx, sc, m.DocumentId)
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceChangeTaxonomyProcedure, edit, rpc.Signed(s.Change)),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServicePlaceDocumentProcedure, edit,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.PlaceDocumentRequest) (
+				*pb.PlaceDocumentResponse, error) {
+				id, err := s.Place(ctx, sc, m, rpc.By(ctx, m.Author))
+				return &pb.PlaceDocumentResponse{ChangeId: id}, err
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceListSuggestionsProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.ListSuggestionsRequest) (
+				*pb.ListSuggestionsResponse, error) {
+				got, err := s.Suggestions(ctx, sc, m.TaxonomyId, m.Decided)
+				return &pb.ListSuggestionsResponse{Suggestions: got}, err
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceDecideSuggestionProcedure, edit,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.DecideSuggestionRequest) (
+				*pb.DecideSuggestionResponse, error) {
+				id, err := s.Decide(ctx, sc, m.Id, m.Accept, rpc.By(ctx, m.Author))
+				return &pb.DecideSuggestionResponse{ChangeId: id}, err
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceAskForChangesProcedure, edit,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.AskForChangesRequest) (
+				*pb.ListSuggestionsResponse, error) {
+				got, err := s.Look(ctx, sc, m)
+				return &pb.ListSuggestionsResponse{Suggestions: got}, err
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceListChangesProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.ListChangesRequest) (
+				*pb.ListChangesResponse, error) {
+				got, err := s.Changes(ctx, sc, m.TaxonomyId, int(m.Limit))
+				return &pb.ListChangesResponse{Changes: got}, err
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceUndoChangeProcedure, edit,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.UndoChangeRequest) (*pb.UndoChangeResponse, error) {
+				return &pb.UndoChangeResponse{}, s.Undo(ctx, sc, m.Id, rpc.By(ctx, m.Author))
+			})),
+		rpc.Call(taxonomiesv1connect.TaxonomiesServiceExportTaxonomyProcedure, access.ExportRun,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.ExportTaxonomyRequest) (
+				*pb.ExportTaxonomyResponse, error) {
+				return s.Export(ctx, sc, m.Id, m.Format)
+			})),
+	}
 }
 
 // Upkeep: what the documents say about the tree. Ideas come from the stage taxonomy_upkeep. Argus makes a change by

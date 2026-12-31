@@ -194,14 +194,14 @@ func TestSetLimits(t *testing.T) {
 	next := scope.With(context.Background(), scope.Scope{Tenant: "acme", Namespace: "next"})
 	away := scope.With(context.Background(), scope.Scope{Tenant: "other", Namespace: "main"})
 	set := func(ctx context.Context, reach gatewayv1.Reach, limits ...*gatewayv1.Limit) error {
-		_, err := d.Handler.SetLimits(ctx, connect.NewRequest(&gatewayv1.SetLimitsRequest{Reach: reach,
-			Limits: limits}))
+		_, err := d.Handler.SetLimits(ctx, &gatewayv1.SetLimitsRequest{Reach: reach,
+			Limits: limits})
 		return err
 	}
 	count := func(what string, ctx context.Context, want int) {
 		t.Helper()
-		got, err := d.Handler.Limits(ctx, connect.NewRequest(&gatewayv1.LimitsRequest{}))
-		if err != nil || len(got.Msg.GetLimits()) != want {
+		got, err := d.Handler.Limits(ctx, &gatewayv1.LimitsRequest{})
+		if err != nil || len(got.GetLimits()) != want {
 			t.Errorf("%s: %v %v, want %d limits", what, got, err, want)
 		}
 	}
@@ -286,9 +286,7 @@ func domain(t *testing.T, s *llmgateway.Gateway, ledger Ledger,
 	t.Helper()
 	h := &Handler{Gateway: s, Ledger: ledger, Cap: budget}
 	srv := rpc.NewServer(nil)
-	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return llmgatewayv1connect.NewLLMGatewayServiceHandler(h, opts...)
-	})
+	srv.Mount(h.Calls()...)
 	hs := httptest.NewServer(srv.Mux)
 	t.Cleanup(hs.Close)
 	return llmgatewayv1connect.NewLLMGatewayServiceClient(hs.Client(), hs.URL)
@@ -421,7 +419,7 @@ func (echo) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*gatewa
 // TestProviderServerPlugin serves a Go provider as a plug-in and routes generate and stream to it.
 func TestProviderServerPlugin(t *testing.T) {
 	srv := rpc.NewServer(nil)
-	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) { return ProviderHandler(echo{}, opts...) })
+	srv.Mount(ProviderCalls(echo{})...)
 	hs := httptest.NewServer(srv.Mux)
 	t.Cleanup(hs.Close)
 	ctx := context.Background()
@@ -591,9 +589,7 @@ func TestABrokenPluginStream(t *testing.T) {
 		"estimated": {nil, Totals{1, 2, 3, (2*4.0 + 3*20.0) / 1e6}},
 	} {
 		srv := rpc.NewServer(nil)
-		srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
-			return ProviderHandler(cutter{used: c.used}, opts...)
-		})
+		srv.Mount(ProviderCalls(cutter{used: c.used})...)
 		hs := httptest.NewServer(srv.Mux)
 		t.Cleanup(hs.Close)
 		d, err := Build(context.Background(), Options{Models: toEcho})
@@ -1051,7 +1047,7 @@ func choosing(t *testing.T, own *settingsv1.LLM) llmgatewayv1connect.LLMGatewayS
 	})
 	srv := rpc.NewServer(nil)
 	srv.Authorize(asker{})
-	srv.Mount(d.Mount)
+	srv.Mount(d.Handler.Calls()...)
 	hs := httptest.NewServer(srv.Mux)
 	t.Cleanup(hs.Close)
 	return llmgatewayv1connect.NewLLMGatewayServiceClient(hs.Client(), hs.URL, rpc.ClientOptions()...)

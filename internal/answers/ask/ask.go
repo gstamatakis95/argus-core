@@ -20,7 +20,6 @@ import (
 	"log/slog"
 	"maps"
 	"math"
-	"net/http"
 	"regexp"
 	"slices"
 	"sort"
@@ -659,20 +658,6 @@ func endIDs(f Fact) map[string]bool {
 		}
 	}
 	return out
-}
-
-// The access actions of AskService: asking and the starter questions are ask.query, the tool list is
-// workspace.read. CallTool also needs the right of the tool it runs, which it asks for by itself.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		askv1connect.AskServiceAskProcedure:       access.AskQuery,
-		askv1connect.AskServiceFollowProcedure:    access.AskQuery,
-		askv1connect.AskServiceCallToolProcedure:  access.WorkspaceRead,
-		askv1connect.AskServiceSuggestProcedure:   access.AskQuery,
-		askv1connect.AskServiceListToolsProcedure: access.WorkspaceRead,
-	})
 }
 
 // Reading the time a question is about. A question can name a time on either axis: "which plan was Acme on in March" is
@@ -3243,11 +3228,19 @@ type Handler struct {
 	Extra []tool.Set
 }
 
-var _ askv1connect.AskServiceHandler = (*Handler)(nil)
+// The access actions of AskService: asking and the starter questions are ask.query, the tool list is
+// workspace.read. CallTool also needs the right of the tool it runs, which it asks for by itself.
 
-// Mount returns the service's path and handler.
-func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
-	return askv1connect.NewAskServiceHandler(h, opts...)
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (h *Handler) Calls() []rpc.Mount {
+	ask, see := access.AskQuery, access.WorkspaceRead
+	return []rpc.Mount{
+		rpc.Call(askv1connect.AskServiceAskProcedure, ask, h.Ask),
+		rpc.Stream(askv1connect.AskServiceFollowProcedure, ask, h.Follow),
+		rpc.Call(askv1connect.AskServiceCallToolProcedure, see, h.CallTool),
+		rpc.Call(askv1connect.AskServiceSuggestProcedure, ask, h.Suggest),
+		rpc.Call(askv1connect.AskServiceListToolsProcedure, see, h.ListTools),
+	}
 }
 
 // bind returns an asker for the request's scope, else the call's.
@@ -3311,9 +3304,9 @@ func Included(in *askv1.Include) Options {
 }
 
 // Ask answers a question.
-func (h *Handler) Ask(ctx context.Context, r *connect.Request[askv1.AskRequest]) (*connect.Response[askv1.Answer],
+func (h *Handler) Ask(ctx context.Context, m *askv1.AskRequest) (*askv1.Answer,
 	error) {
-	return rpc.As[askv1.Answer](h.answer(ctx, r.Msg, Watch{}))
+	return rpc.As[askv1.Answer](h.answer(ctx, m, Watch{}))
 }
 
 // answer answers a question, watched.
@@ -3334,7 +3327,7 @@ func (h *Handler) answer(ctx context.Context, m *askv1.AskRequest, w Watch) (*An
 }
 
 // Follow answers a question and streams how, each step as soon as it is done.
-func (h *Handler) Follow(ctx context.Context, r *connect.Request[askv1.AskRequest],
+func (h *Handler) Follow(ctx context.Context, m *askv1.AskRequest,
 	st *connect.ServerStream[askv1.AskEvent]) error {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
@@ -3346,7 +3339,7 @@ func (h *Handler) Follow(ctx context.Context, r *connect.Request[askv1.AskReques
 			stop(err)
 		}
 	}
-	out, err := h.answer(ctx, r.Msg, Watch{
+	out, err := h.answer(ctx, m, Watch{
 		Plan: func(it Interpretation) {
 			x, err := rpc.Message[askv1.Interpretation](it)
 			send(&askv1.AskEvent{E: &askv1.AskEvent_Reading{Reading: x}}, err)
@@ -3382,9 +3375,8 @@ func StatementsOf(in []Statement) []*askv1.Statement {
 }
 
 // Suggest writes starter questions that have an answer, and says who can word it.
-func (h *Handler) Suggest(ctx context.Context, r *connect.Request[askv1.SuggestRequest]) (
-	*connect.Response[askv1.SuggestResponse], error) {
-	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
+func (h *Handler) Suggest(ctx context.Context, m *askv1.SuggestRequest) (*askv1.SuggestResponse, error) {
+	ctx, a, err := h.bind(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -3392,18 +3384,17 @@ func (h *Handler) Suggest(ctx context.Context, r *connect.Request[askv1.SuggestR
 	if err != nil {
 		return nil, err
 	}
-	res.Msg.Recipes, res.Msg.Rerankers = search.Rankings()
+	res.Recipes, res.Rerankers = search.Rankings()
 	if why := kset.WhyOff(ctx, "answer"); why != "" {
-		res.Msg.Writer = &askv1.Writer{Why: why + " Answers are written by rules from the facts, at no cost."}
+		res.Writer = &askv1.Writer{Why: why + " Answers are written by rules from the facts, at no cost."}
 	} else {
-		res.Msg.Writer = &askv1.Writer{Available: true, Model: llmgateway.Resolve(ctx, "answer", nil).GetModel()}
+		res.Writer = &askv1.Writer{Available: true, Model: llmgateway.Resolve(ctx, "answer", nil).GetModel()}
 	}
 	return res, nil
 }
 
 // ListTools lists the agent tools with their input schemas.
-func (h *Handler) ListTools(_ context.Context, _ *connect.Request[askv1.ListToolsRequest]) (
-	*connect.Response[askv1.ListToolsResponse], error) {
+func (h *Handler) ListTools(_ context.Context, _ *askv1.ListToolsRequest) (*askv1.ListToolsResponse, error) {
 	out := &askv1.ListToolsResponse{}
 	for _, t := range tool.All(Tools(), h.Extra) {
 		b, err := json.Marshal(t.InputSchema)
@@ -3413,7 +3404,7 @@ func (h *Handler) ListTools(_ context.Context, _ *connect.Request[askv1.ListTool
 		out.Tools = append(out.Tools, &askv1.Tool{Name: t.Name, Description: t.Description,
 			InputSchemaJson: string(b)})
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // allowed refuses a tool that the caller has no right to.
@@ -3422,17 +3413,16 @@ func allowed(ctx context.Context, extra []tool.Set, name string) error {
 }
 
 // CallTool runs one agent tool. A tool that cannot answer as asked says so in its result.
-func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToolRequest]) (
-	*connect.Response[askv1.CallToolResponse], error) {
-	ctx, a, err := h.bind(ctx, r.Msg.GetScope())
+func (h *Handler) CallTool(ctx context.Context, m *askv1.CallToolRequest) (*askv1.CallToolResponse, error) {
+	ctx, a, err := h.bind(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	name, args := r.Msg.GetName(), []byte(r.Msg.GetArgumentsJson())
+	name, args := m.GetName(), []byte(m.GetArgumentsJson())
 	if err := allowed(ctx, h.Extra, name); err != nil {
 		return nil, err
 	}
-	out, err := a.Call(ctx, name, args, r.Msg.GetModels())
+	out, err := a.Call(ctx, name, args, m.GetModels())
 	if errors.Is(err, ErrNoTool) {
 		out, err = tool.CallIn(ctx, h.Extra, name, args)
 	}
@@ -3447,7 +3437,7 @@ func (h *Handler) CallTool(ctx context.Context, r *connect.Request[askv1.CallToo
 	if mm, ok := out.(map[string]any); ok {
 		_, isErr = mm["error"]
 	}
-	return connect.NewResponse(&askv1.CallToolResponse{ResultJson: string(b), IsError: isErr}), nil
+	return &askv1.CallToolResponse{ResultJson: string(b), IsError: isErr}, nil
 }
 
 // The facts an answer is made of: the candidates read for what the question names, narrowed by its property,

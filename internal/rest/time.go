@@ -347,11 +347,8 @@ func (g *API) checkVersions(ctx context.Context, _ *knowledgev1.CheckVersionsReq
 }
 
 // setFactValidity answers SetFactValidity: a person states when a fact held.
-func (g *API) setFactValidity(ctx context.Context, m *knowledgev1.SetFactValidityRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) setFactValidity(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.SetFactValidityRequest) (
+	any, error) {
 	a, err := k.SetValidity(ctx, m.GetId(), m.GetValidFrom(), m.GetValidTo(), m.GetReviewer(),
 		m.GetReason())
 	if err != nil {
@@ -361,11 +358,8 @@ func (g *API) setFactValidity(ctx context.Context, m *knowledgev1.SetFactValidit
 }
 
 // setEntityValidity answers SetEntityValidity: when the entity itself existed in the world.
-func (g *API) setEntityValidity(ctx context.Context, m *knowledgev1.SetEntityValidityRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) setEntityValidity(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.SetEntityValidityRequest) (
+	any, error) {
 	e, err := k.Entity(ctx, m.GetId())
 	if err != nil {
 		return nil, err
@@ -431,11 +425,8 @@ func times(vs ...string) ([]string, error) {
 }
 
 // listDuplicateFacts answers ListDuplicateFacts: groups of near-duplicate facts, survivor first.
-func (g *API) listDuplicateFacts(ctx context.Context, _ *knowledgev1.ListDuplicateFactsRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listDuplicateFacts(ctx context.Context, k *knowledge.Knowledge,
+	_ *knowledgev1.ListDuplicateFactsRequest) (any, error) {
 	lab, err := g.labelsOf(ctx)
 	if err != nil {
 		return nil, err
@@ -459,11 +450,8 @@ func (g *API) listDuplicateFacts(ctx context.Context, _ *knowledgev1.ListDuplica
 }
 
 // mergeDuplicateFacts answers MergeDuplicateFacts.
-func (g *API) mergeDuplicateFacts(ctx context.Context, m *knowledgev1.MergeDuplicateFactsRequest) (any, error) {
-	k, err := g.d.KnowledgeIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) mergeDuplicateFacts(ctx context.Context, k *knowledge.Knowledge,
+	m *knowledgev1.MergeDuplicateFactsRequest) (any, error) {
 	ctx = k.Store().Acting(ctx, "human", m.GetReviewer(), "merge near-duplicate facts", false)
 	n, groups, err := k.MergeDuplicates(ctx, nil, "near-duplicate facts")
 	if err != nil {
@@ -651,11 +639,7 @@ func (g *API) explainSnapshot(ctx context.Context, m *knowledgev1.ExplainSnapsho
 // per property, one bar per fact version.
 
 // getTimeline answers GetTimeline.
-func (g *API) getTimeline(ctx context.Context, m *knowledgev1.GetTimelineRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getTimeline(ctx context.Context, w *wb, m *knowledgev1.GetTimelineRequest) (any, error) {
 	id := m.GetEntityId()
 	txAt := ""
 	if p := store.ViewOf(ctx); p != nil {
@@ -1723,11 +1707,7 @@ type histGroup struct {
 }
 
 // listHistory answers ListHistory.
-func (g *API) listHistory(ctx context.Context, m *workbenchv1.ListHistoryRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listHistory(ctx context.Context, w *wb, m *workbenchv1.ListHistoryRequest) (any, error) {
 	before, err := readPlace(m.GetBefore())
 	if err != nil {
 		return nil, err
@@ -1937,11 +1917,7 @@ var ruleTexts = map[string]string{
 }
 
 // listRules answers ListRules: what the service learned from people, newest first.
-func (g *API) listRules(ctx context.Context, _ *reviewv1.ListRulesRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listRules(ctx context.Context, w *wb, _ *reviewv1.ListRulesRequest) (any, error) {
 	rows, err := w.reviewRows(review.Rules, expr.Eq("active", true), expr.Asc("created_at"), expr.Asc("id"))
 	if err != nil {
 		return nil, err
@@ -2001,11 +1977,8 @@ func payloadText(p map[string]any) string {
 }
 
 // listOntologyVersions answers ListVersions: every version with its change set, newest first.
-func (g *API) listOntologyVersions(ctx context.Context, _ *registryv1.ListVersionsRequest) (any, error) {
-	reg, err := g.d.RegistryIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listOntologyVersions(ctx context.Context, reg *registry.Store, _ *registryv1.ListVersionsRequest) (
+	any, error) {
 	vs, err := reg.Versions(ctx)
 	if err != nil {
 		return nil, err

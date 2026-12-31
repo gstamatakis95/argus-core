@@ -22,14 +22,12 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -159,36 +157,6 @@ func (s *Service) model(ctx context.Context) (docs.Embedder, string, error) {
 		return nil, "", err
 	}
 	return e, e.Name(), nil
-}
-
-// The access actions of ClustersService. Clusters show lines of the documents, so they take the right that reading the
-// documents takes. A call that has a language model answer needs the right to ask as well. Pinning adds
-// a class and an entity, which is an edit of the ontology.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		clustersv1connect.ClustersServiceGetClustersProcedure:        access.OntologyRead,
-		clustersv1connect.ClustersServiceGetClusterProcedure:         access.OntologyRead,
-		clustersv1connect.ClustersServicePinClusterProcedure:         access.OntologyEdit,
-		clustersv1connect.ClustersServiceUnpinClusterProcedure:       access.OntologyEdit,
-		clustersv1connect.ClustersServiceChangePinProcedure:          access.OntologyEdit,
-		clustersv1connect.ClustersServiceReadPatternProcedure:        access.OntologyEdit,
-		clustersv1connect.ClustersServiceFindClustersProcedure:       access.OntologyRead,
-		clustersv1connect.ClustersServiceExplainClusterProcedure:     access.OntologyRead,
-		clustersv1connect.ClustersServiceCheckClustersProcedure:      access.OntologyRead,
-		clustersv1connect.ClustersServiceRegroupClustersProcedure:    access.OntologyRead,
-		clustersv1connect.ClustersServiceGetClusterNewsProcedure:     access.OntologyRead,
-		clustersv1connect.ClustersServiceGetClusterMapProcedure:      access.OntologyRead,
-		clustersv1connect.ClustersServiceGetClusterGrowthProcedure:   access.OntologyRead,
-		clustersv1connect.ClustersServiceGetClusterLevelsProcedure:   access.OntologyRead,
-		clustersv1connect.ClustersServiceListClusterSourcesProcedure: access.OntologyRead,
-		clustersv1connect.ClustersServicePlanLabellingProcedure:      access.OntologyRead,
-		clustersv1connect.ClustersServiceListLabellingsProcedure:     access.OntologyRead,
-		clustersv1connect.ClustersServiceStartLabellingProcedure:     access.OntologyEdit,
-		clustersv1connect.ClustersServiceChangeLabellingProcedure:    access.OntologyEdit,
-		clustersv1connect.ClustersServiceDeleteLabellingProcedure:    access.OntologyEdit,
-	})
 }
 
 // Reading clusters: all of them with their measures, or one with its documents and the places where they differ.
@@ -1677,188 +1645,55 @@ func tallied(at []int64, in []int, starts []time.Time, rows []*pb.Growth, out *p
 	out.Growth = rows
 }
 
-// ClustersService over the domain.
+// The access actions of ClustersService. Clusters show lines of the documents, so they take the right that reading the
+// documents takes. A call that has a language model answer needs the right to ask as well. Pinning adds
+// a class and an entity, which is an edit of the ontology.
 
-// Handler serves the domain.
-type Handler struct {
-	S *Service
-}
-
-var _ clustersv1connect.ClustersServiceHandler = (*Handler)(nil)
-
-// Mount returns the service's route for rpc.Server.
-func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
-	return clustersv1connect.NewClustersServiceHandler(h, opts...)
-}
-
-// GetClusters groups the documents.
-func (h *Handler) GetClusters(ctx context.Context, r *connect.Request[pb.GetClustersRequest]) (
-	*connect.Response[pb.Clusters], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClustersRequest) (*pb.Clusters, error) {
-		return h.S.All(ctx, sc, m.View)
-	})
-}
-
-// GetCluster reads one cluster.
-func (h *Handler) GetCluster(ctx context.Context, r *connect.Request[pb.GetClusterRequest]) (
-	*connect.Response[pb.Cluster], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterRequest) (*pb.Cluster, error) {
-		return h.S.One(ctx, sc, m)
-	})
-}
-
-// PinCluster keeps a cluster in the graph.
-func (h *Handler) PinCluster(ctx context.Context, r *connect.Request[pb.PinClusterRequest]) (
-	*connect.Response[pb.Pin], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.PinClusterRequest) (*pb.Pin, error) {
-		return h.S.Pin(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
-}
-
-// UnpinCluster takes a cluster out of the graph.
-func (h *Handler) UnpinCluster(ctx context.Context, r *connect.Request[pb.UnpinClusterRequest]) (
-	*connect.Response[pb.UnpinClusterResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.UnpinClusterRequest) (
-		*pb.UnpinClusterResponse, error) {
-		kept, err := h.S.Unpin(ctx, sc, m.PinId, rpc.By(ctx, m.Author))
-		return &pb.UnpinClusterResponse{EntityKept: kept}, err
-	})
-}
-
-// ChangePin takes documents out of a pin or puts them back.
-func (h *Handler) ChangePin(ctx context.Context, r *connect.Request[pb.ChangePinRequest]) (*connect.Response[pb.Pin],
-	error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ChangePinRequest) (*pb.Pin, error) {
-		return h.S.Change(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
-}
-
-// ReadPattern makes records of the documents of a pattern.
-func (h *Handler) ReadPattern(ctx context.Context, r *connect.Request[pb.ReadPatternRequest]) (
-	*connect.Response[pb.Pin], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ReadPatternRequest) (*pb.Pin, error) {
-		return h.S.ReadPattern(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
-}
-
-// FindClusters says which patterns documents follow.
-func (h *Handler) FindClusters(ctx context.Context, r *connect.Request[pb.FindClustersRequest]) (
-	*connect.Response[pb.FindClustersResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.FindClustersRequest) (*pb.FindClustersResponse,
-		error) {
-		return h.S.Find(ctx, sc, m)
-	})
-}
-
-// ExplainCluster sums a cluster up.
-func (h *Handler) ExplainCluster(ctx context.Context, r *connect.Request[pb.ExplainClusterRequest]) (
-	*connect.Response[pb.Explanation], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ExplainClusterRequest) (*pb.Explanation, error) {
-		return h.S.Explain(ctx, sc, m)
-	})
-}
-
-// CheckClusters suggests what to change.
-func (h *Handler) CheckClusters(ctx context.Context, r *connect.Request[pb.CheckClustersRequest]) (
-	*connect.Response[pb.CheckClustersResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.CheckClustersRequest) (*pb.CheckClustersResponse,
-		error) {
-		return h.S.Check(ctx, sc, m)
-	})
-}
-
-// RegroupClusters puts topics into groups.
-func (h *Handler) RegroupClusters(ctx context.Context, r *connect.Request[pb.RegroupClustersRequest]) (
-	*connect.Response[pb.RegroupClustersResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.RegroupClustersRequest) (
-		*pb.RegroupClustersResponse, error) {
-		return h.S.Regroup(ctx, sc, m)
-	})
-}
-
-// GetClusterNews says what came.
-func (h *Handler) GetClusterNews(ctx context.Context, r *connect.Request[pb.GetClusterNewsRequest]) (
-	*connect.Response[pb.ClusterNews], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterNewsRequest) (*pb.ClusterNews, error) {
-		return h.S.News(ctx, sc, m)
-	})
-}
-
-// GetClusterMap places clusters on a plane.
-func (h *Handler) GetClusterMap(ctx context.Context, r *connect.Request[pb.GetClusterMapRequest]) (
-	*connect.Response[pb.ClusterMap], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterMapRequest) (*pb.ClusterMap, error) {
-		return h.S.Map(ctx, sc, m)
-	})
-}
-
-// GetClusterGrowth counts documents over time.
-func (h *Handler) GetClusterGrowth(ctx context.Context, r *connect.Request[pb.GetClusterGrowthRequest]) (
-	*connect.Response[pb.ClusterGrowth], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterGrowthRequest) (*pb.ClusterGrowth,
-		error) {
-		return h.S.Growth(ctx, sc, m)
-	})
-}
-
-// ListClusterSources says what documents can be grouped by.
-func (h *Handler) ListClusterSources(ctx context.Context, r *connect.Request[pb.ListClusterSourcesRequest]) (
-	*connect.Response[pb.ListClusterSourcesResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, _ *pb.ListClusterSourcesRequest) (
-		*pb.ListClusterSourcesResponse, error) {
-		return h.S.Sources(ctx, sc)
-	})
-}
-
-// GetClusterLevels compares numbers of topics.
-func (h *Handler) GetClusterLevels(ctx context.Context, r *connect.Request[pb.GetClusterLevelsRequest]) (
-	*connect.Response[pb.ClusterLevels], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetClusterLevelsRequest) (*pb.ClusterLevels,
-		error) {
-		return h.S.Levels(ctx, sc, m)
-	})
-}
-
-// PlanLabelling says how many calls labelling takes.
-func (h *Handler) PlanLabelling(ctx context.Context, r *connect.Request[pb.PlanLabellingRequest]) (
-	*connect.Response[pb.LabellingPlan], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.PlanLabellingRequest) (*pb.LabellingPlan, error) {
-		return h.S.PlanLabels(ctx, sc, m)
-	})
-}
-
-// StartLabelling has a language model label the documents.
-func (h *Handler) StartLabelling(ctx context.Context, r *connect.Request[pb.StartLabellingRequest]) (
-	*connect.Response[pb.Labelling], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.StartLabellingRequest) (*pb.Labelling, error) {
-		return h.S.StartLabels(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
-}
-
-// ChangeLabelling stops a labelling or has it go on.
-func (h *Handler) ChangeLabelling(ctx context.Context, r *connect.Request[pb.ChangeLabellingRequest]) (
-	*connect.Response[pb.Labelling], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.ChangeLabellingRequest) (*pb.Labelling, error) {
-		return h.S.ChangeLabels(ctx, sc, m)
-	})
-}
-
-// DeleteLabelling forgets a labelling.
-func (h *Handler) DeleteLabelling(ctx context.Context, r *connect.Request[pb.DeleteLabellingRequest]) (
-	*connect.Response[pb.DeleteLabellingResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.DeleteLabellingRequest) (
-		*pb.DeleteLabellingResponse, error) {
-		return &pb.DeleteLabellingResponse{}, h.S.DeleteLabels(ctx, sc, m.Id)
-	})
-}
-
-// ListLabellings lists the labellings.
-func (h *Handler) ListLabellings(ctx context.Context, r *connect.Request[pb.ListLabellingsRequest]) (
-	*connect.Response[pb.ListLabellingsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, _ *pb.ListLabellingsRequest) (
-		*pb.ListLabellingsResponse, error) {
-		return h.S.ListLabels(ctx, sc)
-	})
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Service) Calls() []rpc.Mount {
+	edit, read := access.OntologyEdit, access.OntologyRead
+	return []rpc.Mount{
+		rpc.Call(clustersv1connect.ClustersServiceGetClustersProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.GetClustersRequest) (*pb.Clusters, error) {
+				return s.All(ctx, sc, m.View)
+			})),
+		rpc.Call(clustersv1connect.ClustersServiceGetClusterProcedure, read, rpc.In(s.One)),
+		rpc.Call(clustersv1connect.ClustersServicePinClusterProcedure, edit, rpc.Signed(s.Pin)),
+		rpc.Call(clustersv1connect.ClustersServiceUnpinClusterProcedure, edit,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.UnpinClusterRequest) (
+				*pb.UnpinClusterResponse, error) {
+				kept, err := s.Unpin(ctx, sc, m.PinId, rpc.By(ctx, m.Author))
+				return &pb.UnpinClusterResponse{EntityKept: kept}, err
+			})),
+		rpc.Call(clustersv1connect.ClustersServiceChangePinProcedure, edit, rpc.Signed(s.Change)),
+		rpc.Call(clustersv1connect.ClustersServiceReadPatternProcedure, edit, rpc.Signed(s.ReadPattern)),
+		rpc.Call(clustersv1connect.ClustersServiceFindClustersProcedure, read, rpc.In(s.Find)),
+		rpc.Call(clustersv1connect.ClustersServiceExplainClusterProcedure, read, rpc.In(s.Explain)),
+		rpc.Call(clustersv1connect.ClustersServiceCheckClustersProcedure, read, rpc.In(s.Check)),
+		rpc.Call(clustersv1connect.ClustersServiceRegroupClustersProcedure, read, rpc.In(s.Regroup)),
+		rpc.Call(clustersv1connect.ClustersServiceGetClusterNewsProcedure, read, rpc.In(s.News)),
+		rpc.Call(clustersv1connect.ClustersServiceGetClusterMapProcedure, read, rpc.In(s.Map)),
+		rpc.Call(clustersv1connect.ClustersServiceGetClusterGrowthProcedure, read, rpc.In(s.Growth)),
+		rpc.Call(clustersv1connect.ClustersServiceListClusterSourcesProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, _ *pb.ListClusterSourcesRequest) (
+				*pb.ListClusterSourcesResponse, error) {
+				return s.Sources(ctx, sc)
+			})),
+		rpc.Call(clustersv1connect.ClustersServiceGetClusterLevelsProcedure, read, rpc.In(s.Levels)),
+		rpc.Call(clustersv1connect.ClustersServicePlanLabellingProcedure, read, rpc.In(s.PlanLabels)),
+		rpc.Call(clustersv1connect.ClustersServiceStartLabellingProcedure, edit, rpc.Signed(s.StartLabels)),
+		rpc.Call(clustersv1connect.ClustersServiceChangeLabellingProcedure, edit, rpc.In(s.ChangeLabels)),
+		rpc.Call(clustersv1connect.ClustersServiceDeleteLabellingProcedure, edit,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.DeleteLabellingRequest) (
+				*pb.DeleteLabellingResponse, error) {
+				return &pb.DeleteLabellingResponse{}, s.DeleteLabels(ctx, sc, m.Id)
+			})),
+		rpc.Call(clustersv1connect.ClustersServiceListLabellingsProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, _ *pb.ListLabellingsRequest) (
+				*pb.ListLabellingsResponse, error) {
+				return s.ListLabels(ctx, sc)
+			})),
+	}
 }
 
 // What the domain reports about its work, besides the requests, jobs and model calls that are measured elsewhere.

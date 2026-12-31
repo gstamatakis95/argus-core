@@ -16,8 +16,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"connectrpc.com/connect"
-
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
@@ -354,12 +352,12 @@ func TestARejectedElementLetsItsDataGo(t *testing.T) {
 func TestTheRegistryServiceMovesData(t *testing.T) {
 	l := twins(t)
 	by := &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "Ada"}
-	res, err := l.d.Registry.Apply(t.Context(), connect.NewRequest(&registryv1.ApplyRequest{Author: by,
+	res, err := l.d.Registry.Apply(t.Context(), &registryv1.ApplyRequest{Author: by,
 		Ops: []*registryv1.Op{{Op: &registryv1.Op_Merge{Merge: &registryv1.Merge{Source: "cls_client",
-			Target: "cls_account"}}}}}))
+			Target: "cls_account"}}}}})
 	l.want(err == nil && strings.HasPrefix(l.held(), "account=3 client=0"), "merged: %s %v", l.held(), err)
-	_, err = l.d.Registry.Undo(t.Context(), connect.NewRequest(&registryv1.UndoRequest{Author: by,
-		ChangeSetId: res.Msg.GetChangeSet().GetId()}))
+	_, err = l.d.Registry.Undo(t.Context(), &registryv1.UndoRequest{Author: by,
+		ChangeSetId: res.GetChangeSet().GetId()})
 	l.want(err == nil && l.held() == apart, "undone: %s %v", l.held(), err)
 }
 

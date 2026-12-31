@@ -34,7 +34,7 @@ import (
 // recorded calls RecordsService, reads the answer into out and returns the status.
 func (l client) recorded(method, body string, out proto.Message) int {
 	l.t.Helper()
-	w := l.rpc((&records.Handler{S: l.d.Records}).Mount, method, body)
+	w := l.rpc(l.d.Records.Calls(), method, body)
 	return l.answered(method, w, out)
 }
 

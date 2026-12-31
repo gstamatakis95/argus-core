@@ -14,7 +14,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"math"
-	"net/http"
 	"reflect"
 	"regexp"
 	"slices"
@@ -25,7 +24,6 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"connectrpc.com/connect"
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -547,26 +545,6 @@ var (
 	propertyFields = []string{"id", "kind", "label", "domain", "range", "definition", "aliases", "cardinality",
 		"inverse", "enum_values", "unit", "status", "origin", "locked", "merged_into", "valid_from", "valid_to"}
 )
-
-// The access actions of RegistryService: reads are ontology.read, exports are export.run and changes are ontology.edit.
-
-// init registers the actions of the service's procedures.
-func init() {
-	r := access.OntologyRead
-	access.Register(map[string]string{
-		registryv1connect.RegistryServiceGetOntologyProcedure:    r,
-		registryv1connect.RegistryServiceGetElementProcedure:     r,
-		registryv1connect.RegistryServiceFindElementProcedure:    r,
-		registryv1connect.RegistryServiceHierarchyProcedure:      r,
-		registryv1connect.RegistryServiceIsAProcedure:            r,
-		registryv1connect.RegistryServiceListChangeSetsProcedure: r,
-		registryv1connect.RegistryServiceDiffProcedure:           r,
-		registryv1connect.RegistryServiceValidateProcedure:       r,
-		registryv1connect.RegistryServiceExportProcedure:         access.ExportRun,
-		registryv1connect.RegistryServiceApplyProcedure:          access.OntologyEdit,
-		registryv1connect.RegistryServiceUndoProcedure:           access.OntologyEdit,
-	})
-}
 
 // Conversions between the registry's protobuf messages and the op and element shapes the log stores.
 
@@ -3016,17 +2994,28 @@ type Service struct {
 	Edits  Edits
 }
 
-var _ registryv1connect.RegistryServiceHandler = (*Service)(nil)
-
 // NewService makes the handler over a kit store opened with Tables().
 func NewService(st *store.Store) *Service {
 	return &Service{St: st}
 }
 
-// Mount returns the service's route for rpc.Server.
-func (s *Service) Mount() rpc.Mount {
-	return func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return registryv1connect.NewRegistryServiceHandler(s, opts...)
+// The access actions of RegistryService: reads are ontology.read, exports are export.run and changes are ontology.edit.
+
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Service) Calls() []rpc.Mount {
+	edit, export, read := access.OntologyEdit, access.ExportRun, access.OntologyRead
+	return []rpc.Mount{
+		rpc.Call(registryv1connect.RegistryServiceGetOntologyProcedure, read, s.GetOntology),
+		rpc.Call(registryv1connect.RegistryServiceGetElementProcedure, read, s.GetElement),
+		rpc.Call(registryv1connect.RegistryServiceFindElementProcedure, read, s.FindElement),
+		rpc.Call(registryv1connect.RegistryServiceHierarchyProcedure, read, s.Hierarchy),
+		rpc.Call(registryv1connect.RegistryServiceIsAProcedure, read, s.IsA),
+		rpc.Call(registryv1connect.RegistryServiceListChangeSetsProcedure, read, s.ListChangeSets),
+		rpc.Call(registryv1connect.RegistryServiceDiffProcedure, read, s.Diff),
+		rpc.Call(registryv1connect.RegistryServiceValidateProcedure, read, s.Validate),
+		rpc.Call(registryv1connect.RegistryServiceExportProcedure, export, s.Export),
+		rpc.Call(registryv1connect.RegistryServiceApplyProcedure, edit, s.Apply),
+		rpc.Call(registryv1connect.RegistryServiceUndoProcedure, edit, s.Undo),
 	}
 }
 
@@ -3075,9 +3064,8 @@ func (s *Service) tags(ctx context.Context) (map[string]ReviewTag, error) {
 }
 
 // GetOntology returns the ontology, every element sorted by label, with its review tag.
-func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registryv1.GetOntologyRequest]) (
-	*connect.Response[registryv1.GetOntologyResponse], error) {
-	m := req.Msg
+func (s *Service) GetOntology(ctx context.Context, m *registryv1.GetOntologyRequest) (
+	*registryv1.GetOntologyResponse, error) {
 	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), versionOf(m.GetVersion()))
 	if err != nil {
 		return nil, err
@@ -3098,7 +3086,7 @@ func (s *Service) GetOntology(ctx context.Context, req *connect.Request[registry
 			out.Properties = append(out.Properties, propertyMsg(p, tags))
 		}
 	}
-	return connect.NewResponse(&registryv1.GetOntologyResponse{Ontology: out}), nil
+	return &registryv1.GetOntologyResponse{Ontology: out}, nil
 }
 
 // OntologyKeys gives each of some valid times a key. GetOntology answers the same for two times with one key, as long
@@ -3129,9 +3117,8 @@ func elementResponse(el Element, resolved string, tags map[string]ReviewTag) *re
 }
 
 // GetElement returns a class or property by id, following merges to the surviving element.
-func (s *Service) GetElement(ctx context.Context, req *connect.Request[registryv1.GetElementRequest]) (
-	*connect.Response[registryv1.GetElementResponse], error) {
-	m := req.Msg
+func (s *Service) GetElement(ctx context.Context, m *registryv1.GetElementRequest) (
+	*registryv1.GetElementResponse, error) {
 	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
@@ -3145,13 +3132,12 @@ func (s *Service) GetElement(ctx context.Context, req *connect.Request[registryv
 	if err != nil {
 		return nil, asked(err)
 	}
-	return connect.NewResponse(elementResponse(el, id, tags)), nil
+	return elementResponse(el, id, tags), nil
 }
 
 // FindElement finds an active class or property by label or alias.
-func (s *Service) FindElement(ctx context.Context, req *connect.Request[registryv1.FindElementRequest]) (
-	*connect.Response[registryv1.GetElementResponse], error) {
-	m := req.Msg
+func (s *Service) FindElement(ctx context.Context, m *registryv1.FindElementRequest) (
+	*registryv1.GetElementResponse, error) {
 	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
@@ -3178,13 +3164,12 @@ func (s *Service) FindElement(ctx context.Context, req *connect.Request[registry
 	if err != nil {
 		return nil, asked(err)
 	}
-	return connect.NewResponse(elementResponse(el, *el.common().ID, tags)), nil
+	return elementResponse(el, *el.common().ID, tags), nil
 }
 
 // Hierarchy returns the ancestors, children, descendants and depth of a class.
-func (s *Service) Hierarchy(ctx context.Context, req *connect.Request[registryv1.HierarchyRequest]) (
-	*connect.Response[registryv1.HierarchyResponse], error) {
-	m := req.Msg
+func (s *Service) Hierarchy(ctx context.Context, m *registryv1.HierarchyRequest) (
+	*registryv1.HierarchyResponse, error) {
 	_, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
@@ -3193,14 +3178,12 @@ func (s *Service) Hierarchy(ctx context.Context, req *connect.Request[registryv1
 	if _, ok := o.Classes[id]; !ok {
 		return nil, fault.Missing(m.GetId())
 	}
-	return connect.NewResponse(&registryv1.HierarchyResponse{Ancestors: o.Ancestors(id), Children: o.Children(id),
-		Descendants: o.Descendants(id), Depth: int32(o.Depth(id))}), nil
+	return &registryv1.HierarchyResponse{Ancestors: o.Ancestors(id), Children: o.Children(id),
+		Descendants: o.Descendants(id), Depth: int32(o.Depth(id))}, nil
 }
 
 // IsA tells whether a class is another or below it, and gives the lowest common ancestor of common_of.
-func (s *Service) IsA(ctx context.Context, req *connect.Request[registryv1.IsARequest]) (
-	*connect.Response[registryv1.IsAResponse], error) {
-	m := req.Msg
+func (s *Service) IsA(ctx context.Context, m *registryv1.IsARequest) (*registryv1.IsAResponse, error) {
 	_, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), "")
 	if err != nil {
 		return nil, err
@@ -3209,7 +3192,7 @@ func (s *Service) IsA(ctx context.Context, req *connect.Request[registryv1.IsARe
 	if len(m.GetCommonOf()) > 0 {
 		out.LowestCommonAncestor = o.LCA(m.GetCommonOf())
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // authorKind maps an author to the op author kind. An importer writes as the seed does.
@@ -3243,9 +3226,7 @@ func failures(fs []Failed) []*registryv1.OpFailure {
 }
 
 // Apply applies ops as one change set (or, with dry_run, only reports what would happen).
-func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.ApplyRequest]) (
-	*connect.Response[registryv1.ApplyResponse], error) {
-	m := req.Msg
+func (s *Service) Apply(ctx context.Context, m *registryv1.ApplyRequest) (*registryv1.ApplyResponse, error) {
 	st, err := s.storeFor(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
@@ -3265,8 +3246,8 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 		if err != nil {
 			return nil, asked(err)
 		}
-		return connect.NewResponse(&registryv1.ApplyResponse{Version: versionMsg(res.Version),
-			Failures: failures(res.Failed)}), nil
+		return &registryv1.ApplyResponse{Version: versionMsg(res.Version),
+			Failures: failures(res.Failed)}, nil
 	}
 	in, edits := s.edits(ctx, st)
 	res, err := edits.Change(in, ops, kind, authorID(m.GetAuthor(), kind), m.GetReason())
@@ -3277,8 +3258,7 @@ func (s *Service) Apply(ctx context.Context, req *connect.Request[registryv1.App
 }
 
 // applyResponse writes the outcome of a change set.
-func (s *Service) applyResponse(ctx context.Context, st *Store, res *Result) (
-	*connect.Response[registryv1.ApplyResponse], error) {
+func (s *Service) applyResponse(ctx context.Context, st *Store, res *Result) (*registryv1.ApplyResponse, error) {
 	out := &registryv1.ApplyResponse{Version: versionMsg(res.Version), Failures: failures(res.Failed)}
 	if res.ChangesetID != "" {
 		row, err := st.St.Get(ctx, ChangeSets, res.ChangesetID)
@@ -3289,7 +3269,7 @@ func (s *Service) applyResponse(ctx context.Context, st *Store, res *Result) (
 			return nil, asked(err)
 		}
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // changeSetMsg writes a change set row with its ops.
@@ -3320,9 +3300,7 @@ func (s *Service) changeSetMsg(ctx context.Context, st *Store, r store.Row) (*re
 
 // Undo reverts a change set. Later ops that touch the same elements block it unless force is set. They come
 // back as failures with code "conflict" and the op's sequence number as index.
-func (s *Service) Undo(ctx context.Context, req *connect.Request[registryv1.UndoRequest]) (
-	*connect.Response[registryv1.ApplyResponse], error) {
-	m := req.Msg
+func (s *Service) Undo(ctx context.Context, m *registryv1.UndoRequest) (*registryv1.ApplyResponse, error) {
 	st, err := s.storeFor(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
@@ -3339,15 +3317,14 @@ func (s *Service) Undo(ctx context.Context, req *connect.Request[registryv1.Undo
 			out.Failures = append(out.Failures, &registryv1.OpFailure{Index: int32(store.Int(c, "seq")),
 				Code: "conflict", Message: string(b)})
 		}
-		return connect.NewResponse(out), nil
+		return out, nil
 	}
 	return s.applyResponse(ctx, st, res)
 }
 
 // ListChangeSets lists change sets newest first, optionally only those whose ops touch an element.
-func (s *Service) ListChangeSets(ctx context.Context, req *connect.Request[registryv1.ListChangeSetsRequest]) (
-	*connect.Response[registryv1.ListChangeSetsResponse], error) {
-	m := req.Msg
+func (s *Service) ListChangeSets(ctx context.Context, m *registryv1.ListChangeSetsRequest) (
+	*registryv1.ListChangeSetsResponse, error) {
 	st, err := s.storeFor(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
@@ -3377,7 +3354,7 @@ func (s *Service) ListChangeSets(ctx context.Context, req *connect.Request[regis
 	if end < len(sets) {
 		page.Next = strconv.Itoa(end)
 	}
-	return connect.NewResponse(&registryv1.ListChangeSetsResponse{ChangeSets: sets[start:end], Page: page}), nil
+	return &registryv1.ListChangeSetsResponse{ChangeSets: sets[start:end], Page: page}, nil
 }
 
 // touches tells whether a change set's ops touch an element.
@@ -3396,9 +3373,7 @@ func touches(ctx context.Context, st *Store, csID, element string) bool {
 
 // Diff compares two versions element by element. from is required, and to defaults to
 // the latest.
-func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.DiffRequest]) (
-	*connect.Response[registryv1.DiffResponse], error) {
-	m := req.Msg
+func (s *Service) Diff(ctx context.Context, m *registryv1.DiffRequest) (*registryv1.DiffResponse, error) {
 	if m.GetFrom() == nil {
 		return nil, fault.Invalid("from is required")
 	}
@@ -3428,7 +3403,7 @@ func (s *Service) Diff(ctx context.Context, req *connect.Request[registryv1.Diff
 	}
 	out.Removed = changeMsgs(d.Removed)
 	out.Changed = changeMsgs(d.Changed)
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // changeMsgs writes changed elements: the fields that differ, and their values before and after as JSON objects.
@@ -3451,9 +3426,7 @@ func changeMsgs(cs []Change) []*registryv1.ElementChange {
 }
 
 // Validate runs every check. Each violation is an issue of severity violation.
-func (s *Service) Validate(ctx context.Context, req *connect.Request[registryv1.ValidateRequest]) (
-	*connect.Response[registryv1.ValidateResponse], error) {
-	m := req.Msg
+func (s *Service) Validate(ctx context.Context, m *registryv1.ValidateRequest) (*registryv1.ValidateResponse, error) {
 	st, err := s.storeFor(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
@@ -3471,13 +3444,11 @@ func (s *Service) Validate(ctx context.Context, req *connect.Request[registryv1.
 		out.Issues = append(out.Issues, &registryv1.Issue{Check: x.Check,
 			Severity: registryv1.Severity_SEVERITY_VIOLATION, Target: x.Target, Message: x.Detail})
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Export serialises the ontology in a format, as of a version and a time point.
-func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.ExportRequest]) (
-	*connect.Response[registryv1.ExportResponse], error) {
-	m := req.Msg
+func (s *Service) Export(ctx context.Context, m *registryv1.ExportRequest) (*registryv1.ExportResponse, error) {
 	ctx, o, err := s.ontologyAt(ctx, m.GetScope(), m.GetAt(), versionOf(m.GetVersion()))
 	if err != nil {
 		return nil, err
@@ -3489,8 +3460,8 @@ func (s *Service) Export(ctx context.Context, req *connect.Request[registryv1.Ex
 		return nil, asked(err)
 	}
 	format := Formats[m.GetFormat()]
-	return connect.NewResponse(&registryv1.ExportResponse{Filename: format.Filename, MediaType: format.MediaType,
-		Body: []byte(body)}), nil
+	return &registryv1.ExportResponse{Filename: format.Filename, MediaType: format.MediaType,
+		Body: []byte(body)}, nil
 }
 
 // Reading a version without replaying the op log: from the state in memory, else from a stored copy, then only the
