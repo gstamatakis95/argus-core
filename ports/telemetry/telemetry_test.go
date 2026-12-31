@@ -4,6 +4,9 @@ package telemetry
 
 import (
 	"context"
+	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +29,32 @@ func TestCatalogueAndSinks(t *testing.T) {
 		}
 	}()
 	Count("argus.nope", 1, nil)
+}
+
+// TestASinkThatCannotStartSaysSo: a name that nobody registered and a sink that fails are errors with a reason, while
+// the log goes to the telemetry as it does in the program. A sink may ask for the current one while it starts.
+func TestASinkThatCannotStartSaysSo(t *testing.T) {
+	before := slog.Default()
+	slog.SetDefault(slog.New(Logs(slog.NewTextHandler(new(strings.Builder), nil))))
+	defer slog.SetDefault(before)
+	defer Use(Null{})
+	Register("broken", func() (Sink, error) {
+		slog.Info("starting", "on", Enabled())
+		return nil, errors.New("no address")
+	})
+	for name, want := range map[string]string{"otpl": "log, none", "broken": "no address"} {
+		Use(&Memory{})
+		if err := Configure(name); err == nil || !strings.Contains(err.Error(), want) ||
+			!strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if Enabled() {
+			t.Errorf("%s: telemetry is on", name)
+		}
+	}
+	if err := Configure(""); err != nil || Enabled() {
+		t.Errorf("no name: %v, on %v", err, Enabled())
+	}
 }
 
 // TestTagValuesHoldNoSeparators checks that a value cannot start another tag or metric in what a sink writes.

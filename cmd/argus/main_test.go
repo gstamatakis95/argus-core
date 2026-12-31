@@ -6,11 +6,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // TestCommands checks version, help and an unknown command.
@@ -23,6 +26,35 @@ func TestCommands(t *testing.T) {
 	if err := run(context.Background(), []string{"nope"}, &out); err == nil || !bytes.Contains(out.Bytes(),
 		[]byte("commands:")) {
 		t.Fatalf("unknown command: %v", err)
+	}
+}
+
+// TestAWrongTelemetryStopsTheStart: a typo in the settings ends the start with a reason, as every other one does, and a
+// receiver that is away holds up neither the start nor the end.
+func TestAWrongTelemetryStopsTheStart(t *testing.T) {
+	t.Setenv("ARGUS_DATABASE_URL", "memory://"+t.Name())
+	t.Chdir(t.TempDir())
+	defer telemetry.Use(telemetry.Null{})
+	for want, set := range map[string][]string{
+		`there is no "otpl"`:                  {"--set", "telemetry=otpl"},
+		"must start with http:// or https://": {"--set", "telemetry=otlp", "--set", "otlp.url=ftp://x"},
+		"name a host":                         {"--set", "telemetry=otlp", "--set", "otlp.url=notaurl"},
+	} {
+		err := run(t.Context(), append([]string{"serve", "--addr", "127.0.0.1:0"}, set...), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: %v", set, err)
+		}
+	}
+	ctx, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer stop()
+	start := time.Now()
+	err := run(ctx, []string{"serve", "--addr", "127.0.0.1:0", "--set", "no_sample=true", "--set", "telemetry=otlp",
+		"--set", "otlp.url=http://127.0.0.1:1"}, io.Discard)
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("without a receiver: %v", err)
+	}
+	if took := time.Since(start); took > 20*time.Second {
+		t.Errorf("it took %s to stop", took)
 	}
 }
 

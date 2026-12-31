@@ -157,6 +157,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Postgres and OpenSearch report too**: their numbers and logs are on the dashboard of the database.
 - `telemetry.Timed`, `telemetry.Histogram` and `Sink.Metric` take a context, and `telemetry.Linker` has `Continue`. A sink of your own needs both.
 - **The log goes along with `telemetry: otlp`**, each line with its trace, and one line for each request. Set `otlp.skip_log` to keep it on the machine.
+- **A wrong `telemetry` or `otlp.url` stops the start and says why.** Before, the program hung without a word and could only be killed. In Go, `telemetry.Configure` returns the error in place of a line in the log.
 - Metrics go out every 15 seconds, where it was once a minute, with memory and CPU of the process.
 - The number of documents that a population run read was always 0. It is right now.
 - `argus.clusters.duration` is gone, `argus.work.duration` with the feature `clusters` has it. `argus.auth.requests`, `argus.edge.rate_limited` and `argus.tap.last_event_age_seconds` were never sent and are gone.

@@ -17,7 +17,7 @@ otlp:
     authorization: OTLP_AUTHORIZATION
 </code></pre>
 <p>Argus sends OTLP over HTTP as JSON. A service that takes only gRPC or Protobuf needs a Collector in between.</p>
-<p>When nobody takes the data, Argus works on and says so in its log, at most once a minute. It tries again for up to 30 seconds when the receiver is busy or cannot be reached, for example while a Collector restarts. Spans that find no room meanwhile are dropped, and no request ever waits for them. When Argus stops, it takes at most 5 seconds to send the rest.</p>
+<p>A name of <code>telemetry</code> that does not exist and an address that is no <code>http://</code> or <code>https://</code> stop the start with the reason. When nobody takes the data, Argus works on and says so in its log, at most once a minute. It tries again for up to 30 seconds when the receiver is busy or cannot be reached, for example while a Collector restarts. Spans that find no room meanwhile are dropped, and no request ever waits for them. When Argus stops, it takes at most 5 seconds to send the rest.</p>
 <p>Every process sends its name, its version and a random <code>service.instance.id</code>, so several of them can report to one place and their numbers stay apart. Argus does not read the variables of OpenTelemetry, such as <code>OTEL_RESOURCE_ATTRIBUTES</code> or <code>OTEL_TRACES_SAMPLER</code>. To add the environment or the name of a pod, let a Collector do it.</p>
 
 <h2 id="dashboards-on-your-machine">Dashboards on your machine</h2>
@@ -107,7 +107,9 @@ make demo ARGS="--set telemetry=otlp"
 <h2 id="your-own-sink">Your own sink</h2>
 <p>Write a Go type for <code>telemetry.Sink</code>, register it, and name it in <code>telemetry</code>:</p>
 <pre><code class="language-go">telemetry.Register("mine", func() (telemetry.Sink, error) { return newSink() })
-telemetry.Configure(cfg.Telemetry)
+if err := telemetry.Configure(cfg.Telemetry); err != nil {
+	return err // no sink has that name, or it did not start
+}
 </code></pre>
 <p>More interfaces are optional. <code>telemetry.Requests</code> traces requests, <code>telemetry.Tracer</code> hands a trace on to another request, <code>telemetry.Linker</code> has a job go on with the trace of the request that asked for it, and <code>telemetry.Logger</code> takes the lines of the log. A host that wants OpenTelemetry calls <code>otlp.Register</code> from <code>ports/telemetry/otlp</code>.</p>
 <p>To monitor the browser as well, pass the script of your service as <code>server.Options.Head</code>. Core puts it into the head of the workbench page. A host that serves the files itself calls <code>workbench.WithHead</code>. Without <code>Head</code> the page tells the browser to run no script but its own. With it that rule is left out, so pass only scripts you trust.</p>

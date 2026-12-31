@@ -359,8 +359,7 @@ func parse(name string, args []string, extra func(*flag.FlagSet, *setup)) (*setu
 	s.Addr = cmp.Or(addr, s.Addr, "127.0.0.1:8080")
 	otlp.Register(otlp.Options{Version: version, URL: s.OTLP.URL, Headers: s.OTLP.Headers,
 		SkipLog: s.OTLP.SkipLog})
-	telemetry.Configure(s.Telemetry)
-	return s, nil
+	return s, telemetry.Configure(s.Telemetry)
 }
 
 // serving declares the flags of the commands that serve.
