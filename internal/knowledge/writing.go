@@ -26,6 +26,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -470,7 +471,7 @@ func (w *writer) checkValue() {
 	} else if !Compatible(w.p.Range, dtype) {
 		w.violations = append(w.violations, fmt.Sprintf("datatype: expected %s, got %s", w.p.Range, dtype))
 	}
-	if w.p.Range == "enum" && len(w.p.EnumValues) > 0 && !slices.Contains(w.p.EnumValues, w.valueNorm) {
+	if !registry.Allows(w.p.Range, w.p.EnumValues, w.valueNorm) {
 		w.violations = append(w.violations, fmt.Sprintf("enum: '%s' not in %s", w.valueNorm,
 			basic.QuoteList(w.p.EnumValues)))
 	}
@@ -2512,7 +2513,7 @@ func schemaViolations(o Ontology, ents map[string]store.Row, p Property, a store
 	if p.Range != "string" && !Compatible(p.Range, dtype) {
 		v = append(v, fmt.Sprintf("datatype: expected %s, got %s", p.Range, dtype))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, vn) {
+	if !registry.Allows(p.Range, p.EnumValues, vn) {
 		v = append(v, fmt.Sprintf("enum: '%s' not in %s", vn, basic.QuoteList(p.EnumValues)))
 	}
 	upd["value_norm"] = vn

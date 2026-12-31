@@ -49,6 +49,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Accepting facts no longer lowers others.** A fact from a spreadsheet, a record or an agent went from 1.00 to about 0.8 with the first verdicts on other facts. It now stays where its reader put it, until verdicts on facts like it say otherwise.
 - **What waits for a fixed list stays out until a person decides.** A name that is not on the list, or that was rejected, and every fact about it are left out of Ask, search, the graph, paths, the film, summaries, the agent tools and the exports. Before, they came back as if they were true. The search index is built again by itself after the upgrade.
 - **An undo closes a fixed list again.** What had come onto the list only because a merge or a switch had opened it waits again, unless a person decided about it in between.
+- **Allowed values match in any writing.** “High” on the list and “high” in a text are the same value, in every alphabet. A list keeps each value once and no empty ones.
 
 ### Removed
 

@@ -1252,7 +1252,7 @@ func valueChecks(o *registry.Ontology, data *aboxData, f store.Row, p *registry.
 		v = append(v, violation("datatype", id, fmt.Sprintf("%s: %s is not %s", p.Label, basic.Literal(f["value"]),
 			p.Range)))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, store.Str(f, "value_norm")) {
+	if !registry.Allows(p.Range, p.EnumValues, store.Str(f, "value_norm")) {
 		v = append(v, violation("enum", id, fmt.Sprintf("%s: %s not allowed", p.Label,
 			basic.Literal(store.Str(f, "value_norm")))))
 	}

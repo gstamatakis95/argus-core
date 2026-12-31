@@ -439,7 +439,7 @@ func (v *view) setObject(pl map[string]any, p *registry.PropertyDef, object any,
 	if p.Range != "string" && !knowledge.Compatible(p.Range, dtype) {
 		return fault.Invalid("%s takes a value of type %s, and %q is a %s", p.Label, p.Range, text, dtype)
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, norm) {
+	if !registry.Allows(p.Range, p.EnumValues, norm) {
 		return fault.Invalid("%s must be one of %s", p.Label, strings.Join(p.EnumValues, ", "))
 	}
 	pl["value"], pl["value_norm"] = object, norm

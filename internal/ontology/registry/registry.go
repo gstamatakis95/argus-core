@@ -87,6 +87,30 @@ type PropertyDef struct {
 	ValidTo     *string  `json:"valid_to"`
 }
 
+// Allows tells whether a value is on the list of allowed values of a property. A property that has none allows every
+// value. Both sides are compared as any two values are, so capitals, accents and signs do not count in any alphabet.
+func Allows(datatype string, list []string, value string) bool {
+	return datatype != "enum" || len(list) == 0 || slices.ContainsFunc(list, func(v string) bool {
+		return textutil.ValueKey(v) == textutil.ValueKey(value)
+	})
+}
+
+// allowed are the values that an op allows, each once and none empty. The op keeps them as well, for the History.
+func allowed(op Op) []string {
+	out, seen := []string{}, map[string]bool{}
+	for _, v := range strList(op, "enum_values") {
+		v = strings.Join(strings.Fields(v), " ")
+		if key := textutil.ValueKey(v); v != "" && !seen[key] {
+			seen[key] = true
+			out = append(out, v)
+		}
+	}
+	if _, ok := op["enum_values"]; ok {
+		op["enum_values"] = basic.Anys(out)
+	}
+	return out
+}
+
 // Element is a class or a property: the fields both kinds have, by pointer, so ops can change either.
 type Element interface {
 	common() common
@@ -2292,7 +2316,7 @@ func opAddProperty(o *Ontology, c *opCtx) error {
 	o.setProperty(&PropertyDef{ID: id, Kind: pk, Label: label, Domain: domain, Range: str(c.op, "range"),
 		Definition: strOr(c.op, "definition", ""), Aliases: strList(c.op, "aliases"),
 		Cardinality: strOr(c.op, "cardinality", "many"), Inverse: optStr(c.op, "inverse"),
-		EnumValues: strList(c.op, "enum_values"), Unit: optStr(c.op, "unit"), Status: "accepted", Origin: c.author,
+		EnumValues: allowed(c.op), Unit: optStr(c.op, "unit"), Status: "accepted", Origin: c.author,
 		Locked: c.human, ValidFrom: optStr(c.op, "valid_from"), ValidTo: optStr(c.op, "valid_to")})
 	c.added = append(c.added, id)
 	return nil
@@ -2684,7 +2708,7 @@ func opSetDomainRange(o *Ontology, c *opCtx) error {
 		p.Range = str(c.op, "range")
 	}
 	if _, ok := c.op["enum_values"]; ok {
-		p.EnumValues = strList(c.op, "enum_values")
+		p.EnumValues = allowed(c.op)
 	}
 	return nil
 }

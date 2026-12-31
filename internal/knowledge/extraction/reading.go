@@ -1645,7 +1645,7 @@ func checkValue(p *registry.PropertyDef, lit any) (string, []string) {
 	} else if !knowledge.Compatible(p.Range, dtype) {
 		violations = append(violations, fmt.Sprintf("datatype: expected %s, got %s", p.Range, dtype))
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, norm) {
+	if !registry.Allows(p.Range, p.EnumValues, norm) {
 		violations = append(violations, fmt.Sprintf("enum: %s not in %s", basic.Quote(norm),
 			basic.QuoteList(p.EnumValues)))
 	}

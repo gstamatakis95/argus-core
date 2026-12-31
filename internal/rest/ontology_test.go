@@ -984,6 +984,27 @@ func TestAListThatIsOpenedAgain(t *testing.T) {
 	l.want(stateOf(another) == "active", "added: %s", stateOf(another))
 }
 
+// TestAllowedValuesInAnyWriting gives a list of allowed values with capitals, another alphabet, blanks and doubles, and
+// has an agent say some of them.
+func TestAllowedValuesInAnyWriting(t *testing.T) {
+	l, _ := seats(t)
+	id := l.entity("Payments API")
+	l.ops(map[string]any{"op": "add_property", "id": "prp_priority", "label": "priority", "domain": "cls_account",
+		"range": "enum", "kind": "data", "cardinality": "many", "enum_values": []any{"High", " "}})
+	out := l.ops(map[string]any{"op": "set_domain_range", "target": "prp_priority",
+		"enum_values": []any{"High", "high", "", "  ", " Срочно", "In  progress"}})
+	kept := l.wb().o.Properties["prp_priority"].EnumValues
+	l.want(slices.Equal(kept, []string{"High", "Срочно", "In progress"}), "kept: %q", kept)
+	l.want(!strings.Contains(fmt.Sprint(out), "high"), "the change says %v", out)
+	for value, status := range map[string]string{"high": "committed", "HIGH": "committed", "срочно": "committed",
+		"Срочно": "committed", "in progress": "committed", "low": "pending"} {
+		l.want(l.status(l.agentSays(id, "prp_priority", value)) == status, "%s is not %s", value, status)
+	}
+	l.ops(map[string]any{"op": "add_alias", "target": "prp_priority", "alias": "urgency"})
+	broken := fmt.Sprint(l.obj("RegistryService/Validate", nil))
+	l.want(!strings.Contains(broken, "not allowed"), "violations: %v", broken)
+}
+
 // TestAnUndoClosesAListAgain merges a fixed list into an open class, and opens it, and takes both back. What waited
 // waits again, unless a person decided about it in between.
 func TestAnUndoClosesAListAgain(t *testing.T) {
