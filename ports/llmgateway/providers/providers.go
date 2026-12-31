@@ -282,7 +282,8 @@ func Claude() []*gatewayv1.Model {
 }
 
 // Known adds to the Claude models of a registration what it leaves out and everybody knows, such as the price. Which
-// model stands for a size is only taken over when the registration says so of none.
+// model stands for a size is only taken over when the registration says so of none. A gateway or a cloud in between may
+// put something before the id, such as company/claude-opus-5-6 or eu.anthropic.claude-opus-5-6.
 func Known(p *gatewayv1.ProviderInfo) *gatewayv1.ProviderInfo {
 	p = proto.CloneOf(p)
 	if p.GetKind() == config.Anthropic && len(p.Models) == 0 {
@@ -291,7 +292,7 @@ func Known(p *gatewayv1.ProviderInfo) *gatewayv1.ProviderInfo {
 	sized := slices.ContainsFunc(p.Models, func(m *gatewayv1.Model) bool { return len(m.GetStandsFor()) > 0 })
 	for i, m := range p.Models {
 		for _, k := range Claude() {
-			if p.GetKind() == config.Anthropic && strings.HasPrefix(m.GetId(), k.GetId()) {
+			if p.GetKind() == config.Anthropic && strings.HasPrefix(bareID(m.GetId()), k.GetId()) {
 				if sized {
 					k.StandsFor = nil
 				}
@@ -305,6 +306,16 @@ func Known(p *gatewayv1.ProviderInfo) *gatewayv1.ProviderInfo {
 		}
 	}
 	return p
+}
+
+// bareID is the id of a Claude model without what a gateway or a cloud puts before it.
+func bareID(id string) string {
+	id = id[strings.LastIndex(id, "/")+1:]
+	_, bare, found := strings.Cut(id, "anthropic.")
+	if found {
+		return bare
+	}
+	return id
 }
 
 // Writing out-of-process plug-ins in Go: providerServer serves any provider value (the same capability interfaces

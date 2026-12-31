@@ -634,6 +634,11 @@ func TestClaudeModelsAreKnown(t *testing.T) {
 	if m := got[2]; m.OutputUsd != 0 {
 		t.Errorf("nobody knows the third: %v", m)
 	}
+	for _, id := range []string{"argus/claude-opus-5-5", "eu.anthropic.claude-opus-5-5"} {
+		if m := of(config.Anthropic, &gatewayv1.Model{Id: id})[0]; m.Id != id || m.OutputUsd != 20 {
+			t.Errorf("%s behind a gateway: %v", id, m)
+		}
+	}
 	if m := of(config.OpenAI, &gatewayv1.Model{Id: "claude-opus-5-5"})[0]; m.OutputUsd != 0 {
 		t.Errorf("the price of Anthropic for another company: %v", m)
 	}

@@ -7,7 +7,7 @@
 // Needs Node 18+ and Playwright.
 const person = require("./lib/person.js")
 
-person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfold, arrives, pretend, rpc }) => {
+person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfold, escape, arrives, pretend, rpc }) => {
   const pick = (label = "Model", scope = page) => scope.locator("label.model-pick", { hasText: label }).locator("select").first()
   const choose = async (model, label, scope) => {
     const list = pick(label, scope)
@@ -157,6 +157,8 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await press("Limits of this workspace")
   await press("Cancel", dialog)
   await press("Limits of this workspace")
+  await escape()
+  await press("Limits of this workspace")
   await press("Add a limit", dialog)
   await press("Add a limit", dialog)
   await limits.nth(1).getByRole("button", { name: "Remove" }).click()
@@ -182,6 +184,8 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await check("and cannot be changed here", async () => await card("stand-in").getByRole("button").count() === 0)
   await press("Add a provider")
   await press("Cancel", dialog)
+  await press("Add a provider")
+  await escape()
   const add = async (name, key, room) => {
     await press("Add a provider")
     await field("Name", dialog).first().fill(name)
