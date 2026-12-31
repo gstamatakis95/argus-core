@@ -1937,23 +1937,36 @@ func (s *Service) Handle(ctx context.Context, j jobs.Job) (_ json.RawMessage, er
 	got, err := s.settle(ctx, of[0], res.Question, base)
 	if err != nil {
 		if j.Attempts < j.MaxAttempts {
+			res.Error = "the last try did not work, because " + cause(err)
 			return nil, errors.Join(err, charge(hctx, st, res, got.spend))
 		}
 		slog.ErrorContext(ctx, "an answer test could not be run", "run", p.Run, "result", p.Result, "error", err)
 		spend := got.spend
-		got = failed("the question could not be asked, because something failed on our side")
+		got = failed("the question could not be asked, because " + cause(err))
 		got.spend = spend
 	}
 	return nil, closeResult(hctx, st, of[0], res, got)
 }
 
-// charge adds what a failed try cost to an open result, so that the budget of the run counts it.
-func charge(ctx context.Context, st *store.Store, res *pb.Result, spend float64) error {
-	if spend == 0 {
-		return nil
+// cause says in words why a question could not be asked, without what is inside the error.
+func cause(err error) string {
+	if errors.Is(err, port.ErrLimited) {
+		return "too many calls to models were made at the moment"
 	}
-	_, err := st.Update(ctx, results, expr.And(expr.Eq("id", res.Id), expr.Eq("done", false)), "",
-		store.Row{"spend": res.SpendUsd + spend})
+	if _, model := errors.AsType[*port.Transient](err); model {
+		return "the language model did not answer"
+	}
+	return "something failed on our side"
+}
+
+// charge adds what a failed try cost to an open result, so that the budget of the run counts it, and says why.
+func charge(ctx context.Context, st *store.Store, res *pb.Result, spend float64) error {
+	body, err := store.ToJSON(res)
+	if err != nil {
+		return err
+	}
+	_, err = st.Update(ctx, results, expr.And(expr.Eq("id", res.Id), expr.Eq("done", false)), "",
+		store.Row{"spend": res.SpendUsd + spend, "body": body})
 	return err
 }
 
