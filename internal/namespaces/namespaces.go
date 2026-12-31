@@ -17,6 +17,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	namespacesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1"
@@ -136,6 +137,8 @@ type Service struct {
 	Done     func(ctx context.Context, s scope.Scope) error
 	Leaving  func(ctx context.Context, s scope.Scope) error
 	Left     func(ctx context.Context, s scope.Scope) error
+
+	begun sync.Map // when a namespace that was only written into got its first record, by scope
 }
 
 // home is the store that holds a tenant's list.
@@ -205,7 +208,42 @@ func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
 	return ok, err
 }
 
-// List lists a tenant's namespaces, the default one always among them, oldest first.
+// written adds the namespaces of a tenant that somebody made by writing into them, such as with a header that names a
+// new one, so that nobody has to know their names to find them again. One that holds nothing is left out: it may be
+// what a late job left of a namespace that was deleted.
+func (s *Service) written(ctx context.Context, tenant string, all map[string]Namespace) error {
+	if s.Served == nil {
+		return nil
+	}
+	served, err := s.Served(ctx)
+	if err != nil {
+		return err
+	}
+	for _, sc := range served {
+		if _, ok := all[sc.Namespace]; ok || sc.Tenant != tenant {
+			continue
+		}
+		at, ok := s.begun.Load(sc)
+		if !ok {
+			first, err := s.first(ctx, sc)
+			if err != nil {
+				return err
+			}
+			if holds, err := s.used(ctx, sc, nil); err != nil {
+				return err
+			} else if !holds {
+				continue
+			}
+			s.begun.Store(sc, first)
+			at = first
+		}
+		all[sc.Namespace] = Namespace{Name: sc.Namespace, Title: sc.Namespace, CreatedAt: at.(string), State: Ready}
+	}
+	return nil
+}
+
+// List lists a tenant's namespaces, the default one always among them, oldest first. Those that were made by writing
+// into them are there too.
 func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) {
 	st, err := s.home(ctx, tenant)
 	if err != nil {
@@ -218,6 +256,9 @@ func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) 
 	if _, ok := all[scope.DefaultNamespace]; !ok {
 		all[scope.DefaultNamespace] = Namespace{Name: scope.DefaultNamespace, Title: scope.DefaultNamespace,
 			State: Ready}
+	}
+	if err := s.written(store.Live(ctx), tenant, all); err != nil {
+		return nil, err
 	}
 	out := make([]Namespace, 0, len(all))
 	for _, n := range all {
@@ -834,6 +875,7 @@ func (s *Service) EraseAll(ctx context.Context, tenant string) error {
 
 // wipe erases a namespace and tells the others before and after.
 func (s *Service) wipe(ctx context.Context, sc scope.Scope) error {
+	defer s.begun.Delete(sc)
 	for _, step := range []func(context.Context, scope.Scope) error{s.Leaving, s.erase, s.Left} {
 		if step == nil {
 			continue

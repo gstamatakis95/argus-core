@@ -110,6 +110,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
 - A process that Kafka gave up on no longer replaces a newer message with an older one of the same id (Kafka 3.1 or later).
+- **A namespace that was made by writing into it is in the list**, also one from before. A slip in the header `Argus-Namespace` or in `--namespace` used to put data where nobody found it.
 - `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
 - **A stream waits for its workspace.** It takes no message while the workspace was not made yet, is paused or is being deleted.
 - Long numbers in the data of an entry, and long ids in Excel files, keep all of their digits.

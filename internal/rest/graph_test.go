@@ -1207,6 +1207,45 @@ func TestASampleIsNotDeletedUnderItsClone(t *testing.T) {
 	}
 }
 
+// TestANamespaceMadeByWritingIsListed: what somebody writes into a namespace that nobody added can be found again, also
+// when its name was a slip. A look at one leaves nothing, and neither does work that comes after one was deleted.
+func TestANamespaceMadeByWritingIsListed(t *testing.T) {
+	l := newLab(t)
+	if code, v := l.call("OntologyService/GetDocument", "nowhere", nil); code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	code, v := l.call("OntologyService/EditOntology", "defolt", map[string]any{"ops": []map[string]any{
+		{"op": "add_class", "label": "Renewal", "definition": "A contract that was extended."}}})
+	if code != http.StatusOK {
+		t.Fatal(code, v)
+	}
+	ghost := scope.Scope{Tenant: scope.DefaultTenant, Namespace: "ghost"}
+	if err := l.d.Search.Touch(t.Context(), ghost); err != nil {
+		t.Fatal(err)
+	}
+	if n := l.entry("defolt"); n.State != namespaces.Ready || n.Title != "defolt" || n.CreatedAt == "" {
+		t.Errorf("the namespace is listed as %+v", n)
+	}
+	for _, name := range []string{"nowhere", "ghost"} {
+		if n := l.entry(name); n.Name != "" {
+			t.Errorf("%s holds nothing and is listed: %+v", name, n)
+		}
+	}
+	other, err := l.d.Namespaces.List(t.Context(), "acme")
+	if err != nil || len(other) != 1 {
+		t.Errorf("another workspace sees %+v, %v", other, err)
+	}
+	if code, v := l.clones(map[string]any{"name": "defolt"}); code == http.StatusOK {
+		t.Errorf("a clone replaced it: %v", v)
+	}
+	if _, err := l.d.Namespaces.Create(t.Context(), scope.DefaultTenant, "defolt", "Renewals", "Ana"); err != nil {
+		t.Fatal(err)
+	}
+	if n := l.entry("defolt"); n.Title != "Renewals" {
+		t.Errorf("after it was added by name: %+v", n)
+	}
+}
+
 // TestANewWorkspaceHasASample starts a new installation and a used one: only the new one finds the sample, beside an
 // empty default namespace, and one that was deleted does not come back.
 func TestANewWorkspaceHasASample(t *testing.T) {
