@@ -34,6 +34,7 @@ const SUITES = {
   "workbench/connect-agent": { from: "connect/01-choose" },
   "workbench/graph-folded": { from: "graph/graph-folded-panel" },
   "workbench/merge": { from: "merge/02-compare" },
+  "workbench/bring-in": { from: "all-split/bring-in" },
 }
 
 // Writes a screenshot as a picture of a guide, no wider than `wide`.
@@ -123,6 +124,20 @@ const SCENES = {
     await calm()
   },
   "workbench/ontology-map": async ({ open }) => open("ontology/Mission"),
+  "workbench/split": async ({ page, open, call, calm }) => {
+    await page.setViewportSize({ width: 1440, height: 1240 })
+    await open("split/" + (await call("OntologyService/GetGraph")).classes.find(c => c.label === "facility").id)
+    for (const [n, name] of [[0, "test stand"], [1, "high bay"]]) await page.locator(".sp-part input").nth(n).fill(name)
+    await button(page, "Take all suggestions").click()
+    await button(page, "The rest to test stand").click()
+    await calm()
+  },
+  "workbench/split-part": async ({ page, open, calm }) => {
+    await open("split/part")
+    await page.locator(".sp-tree li", { hasText: /^space vehicle / }).locator("input").click()
+    await page.getByPlaceholder("for example: Product usage").fill("Spacecraft")
+    await calm()
+  },
   "workbench/glossary": async ({ open }) => open("glossary"),
   "workbench/source-drawer": async ({ page, open, call, calm }) => {
     await open("entities/" + await thing(call, "Artemis III"))

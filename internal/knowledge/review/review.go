@@ -79,8 +79,9 @@ type Graph interface {
 		evidence []knowledge.Span, reviewer string) (string, error)
 	EndSuggested(ctx context.Context, s knowledge.Suggested, id, endedOn, reviewer string) error
 	MigrateSchema(ctx context.Context, ops []registry.Op, o *registry.Ontology) (Migration, error)
-	UndoMigration(ctx context.Context, ops map[string]registry.Op, was *registry.Ontology, at string) (Migration, error)
+	UndoMigration(ctx context.Context, ops []registry.Op, was *registry.Ontology, at string) (Migration, error)
 	HoldAgain(ctx context.Context, was *registry.Ontology) error
+	Place(ctx context.Context, op registry.Op, o *registry.Ontology, plan *SplitPlan) error
 }
 
 // Source is the text of a source document.
@@ -104,7 +105,7 @@ type Schema interface {
 	Lock(ctx context.Context, target, reviewer string) error
 	DryRun(ctx context.Context, ops []registry.Op) ([]registry.Op, []registry.Failed, error)
 	OpConfidence(ctx context.Context) (map[string]float64, error)
-	Retirements(ctx context.Context, changeset string) (string, map[string]registry.Op, error)
+	Moves(ctx context.Context, changeset string) (string, []registry.Op, error)
 }
 
 // Options are the seams of a Review. A nil port leaves out what needs it.
@@ -594,8 +595,9 @@ func (s RegistrySchema) OpConfidence(ctx context.Context) (map[string]float64, e
 	return out, nil
 }
 
-// Retirements returns when a change set was made, and the newest op that retired each class or property by now.
-func (s RegistrySchema) Retirements(ctx context.Context, changeset string) (string, map[string]registry.Op, error) {
+// Moves returns when a change set was made, and the ops that may have moved data by now: the newest one that retired
+// each class or property, and every split that kept its source.
+func (s RegistrySchema) Moves(ctx context.Context, changeset string) (string, []registry.Op, error) {
 	r, err := s.reg(ctx)
 	if err != nil {
 		return "", nil, err
@@ -604,15 +606,21 @@ func (s RegistrySchema) Retirements(ctx context.Context, changeset string) (stri
 	if err != nil {
 		return "", nil, err
 	}
-	at, out := "", map[string]registry.Op{}
+	at, retired, out := "", map[string]registry.Op{}, []registry.Op{}
 	for _, row := range rows {
 		op := store.Map(row, "op")
 		if at == "" && store.Str(row, "changeset_id") == changeset {
 			at = store.Str(row, "created_at")
 		}
-		if movesData(op) && store.Str(op, "effective") <= bitemporal.Today() {
-			out[retiree(op)] = op
+		switch {
+		case keptSplit(op):
+			out = append(out, op)
+		case movesData(op) && store.Str(op, "effective") <= bitemporal.Today():
+			retired[retiree(op)] = op
 		}
+	}
+	for _, id := range basic.SortedKeys(retired) {
+		out = append(out, retired[id])
 	}
 	return at, out, nil
 }
@@ -2057,6 +2065,82 @@ func (r *Review) afterHumanOps(ctx context.Context, ops []registry.Op, reviewer 
 	return nil
 }
 
+// TakeOver keeps what people decided about elements, entities and facts that came from another scope, and the open
+// questions about facts that wait. ids has the id that each of them has here, and only new ones are looked at.
+func (r *Review) TakeOver(ctx context.Context, tags, items []store.Row, ids map[string]string, by, from string) error {
+	r, err := r.bind(ctx)
+	if err != nil {
+		return err
+	}
+	ctx = r.st.Acting(ctx, "human", by, "merged in from "+from, false)
+	have, err := r.Tags(ctx)
+	if err != nil {
+		return err
+	}
+	var rows []store.Row
+	for _, t := range tags {
+		id := ids[store.Str(t, "target_id")]
+		if _, tagged := have[id]; id == "" || tagged {
+			continue
+		}
+		t = store.Copy(t)
+		t["target_id"] = id
+		have[id] = store.Str(t, "tag")
+		rows = append(rows, t)
+	}
+	if err := r.st.InsertMany(ctx, ReviewTags, rows); err != nil {
+		return err
+	}
+	rows = nil
+	for _, it := range items {
+		if id := ids[store.Str(it, "target_id")]; id != "" {
+			payload := store.MapCopy(it, "payload")
+			if to := ids[store.Str(payload, "property")]; to != "" {
+				payload["property"] = to
+			}
+			rows = append(rows, store.Row{"kind": it["kind"], "target_id": id, "payload": payload, "status": "open",
+				"priority": it["priority"], "confidence": it["confidence"]})
+		}
+	}
+	return r.st.InsertMany(ctx, Items, rows)
+}
+
+// Pack reads what people decided, and the open questions about facts, to take them to another scope.
+func (r *Review) Pack(ctx context.Context) (tags, items []store.Row, err error) {
+	if r, err = r.bind(ctx); err != nil {
+		return nil, nil, err
+	}
+	if tags, err = r.st.Rows(ctx, ReviewTags, store.Query{}); err != nil {
+		return nil, nil, err
+	}
+	items, err = r.st.Rows(ctx, Items, store.Query{Where: expr.And(expr.Eq("status", "open"),
+		expr.In("kind", "violation", "assertion"))})
+	return tags, items, err
+}
+
+// Allow forgets that people retired classes and properties with some labels, now that they are wanted again.
+func (r *Review) Allow(ctx context.Context, labels []string) error {
+	names := map[string]bool{}
+	for _, l := range labels {
+		names[textutil.NormLabel(l)] = true
+	}
+	for _, kind := range []string{"forbid_type", "forbid_property"} {
+		rules, err := r.ActiveRules(ctx, kind)
+		if err != nil {
+			return err
+		}
+		for _, rule := range rules {
+			if !names[textutil.NormLabel(basic.String(rule.Payload["label"]))] {
+				continue
+			}
+			if err := r.DeactivateRule(ctx, rule.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // afterHumanOp tags what one applied edit touched and records the rule it teaches.
 func (r *Review) afterHumanOp(ctx context.Context, op registry.Op, reviewer string) error {
 	o, err := r.schema.Ontology(ctx)
@@ -2065,7 +2149,7 @@ func (r *Review) afterHumanOp(ctx context.Context, op registry.Op, reviewer stri
 	}
 	k := registry.Kind(op)
 	status := "edited"
-	if k == "deprecate" {
+	if k == "deprecate" && store.Str(op, "moved_to") == "" {
 		status = "rejected"
 	}
 	if err := r.tagOp(ctx, o, op, status, reviewer); err != nil {
@@ -2073,6 +2157,12 @@ func (r *Review) afterHumanOp(ctx context.Context, op registry.Op, reviewer stri
 	}
 	target, _ := op["target"].(string)
 	switch {
+	case k == "split":
+		for _, id := range partsOf(op) {
+			if err := r.tagOp(ctx, o, registry.Op{"op": k, "id": id}, status, reviewer); err != nil {
+				return err
+			}
+		}
 	case k == "set_parent" && op["parent"] != nil && op["parent"] != "":
 		parent, _ := op["parent"].(string)
 		_, child, _ := elementOf(o, target)

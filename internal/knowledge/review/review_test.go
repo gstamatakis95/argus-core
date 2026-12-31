@@ -978,6 +978,77 @@ func TestASplitAsksWithAGuess(t *testing.T) {
 	}
 }
 
+// class is the class of an entity now.
+func (e *env) class(name string) string {
+	e.t.Helper()
+	return store.Str(must(e.r.graph.Entity(e.ctx, e.ids[name])), "class_id")
+}
+
+// undo takes a change set back and brings the graph in line.
+func (e *env) undo(cs string) Migration {
+	e.t.Helper()
+	was := must(e.reg.Ontology(e.ctx, ""))
+	must(e.reg.Revert(e.ctx, cs, "Ada", false))
+	return must(e.r.FollowUndo(e.ctx, was, cs, "Ada"))
+}
+
+// into are the parts of a split.
+func into(parts ...map[string]any) []any {
+	out := make([]any, len(parts))
+	for i, p := range parts {
+		out[i] = p
+	}
+	return out
+}
+
+// TestASplitClassMovesItsMembersAndTheUndoReturnsThem splits a class that stays and one that goes, with entities
+// named for one part and a part that takes the rest.
+func TestASplitClassMovesItsMembersAndTheUndoReturnsThem(t *testing.T) {
+	for _, keep := range []bool{true, false} {
+		e := suggestEnv(t)
+		e.entity("Team", "c_plan")
+		named := map[string]any{"id": "c_one", "label": "one", "members": []any{e.ids["Pro"]}}
+		other := map[string]any{"id": "c_two", "label": "two"}
+		if !keep {
+			other["rest"], other["takes"] = true, []any{"p_sub"}
+		}
+		res := must(e.r.HumanOps(e.ctx, []registry.Op{{"op": "split", "source": "c_plan", "keep_source": keep,
+			"into": into(named, other)}}, "Ada", ""))
+		if len(res.Failed) > 0 {
+			t.Fatalf("keep %v: refused %v", keep, res.Failed)
+		}
+		left := map[bool]string{true: "c_plan", false: "c_two"}[keep]
+		failIf(t, e.class("Pro") != "c_one" || e.class("Basic") != left || e.class("Team") != left ||
+			res.Migration.Queued != 0, "keep %v: %s %s, %+v", keep, e.class("Pro"), e.class("Basic"), res.Migration)
+		e.undo(res.ChangesetID)
+		failIf(t, e.class("Pro") != "c_plan" || e.class("Basic") != "c_plan", "keep %v: after the undo %s %s", keep,
+			e.class("Pro"), e.class("Basic"))
+	}
+}
+
+// TestASplitPropertyMovesItsFacts splits a property: a named fact goes to its part, one whose source names a part
+// follows it, and what is left goes to the first part. The undo brings all of them back.
+func TestASplitPropertyMovesItsFacts(t *testing.T) {
+	e := suggestEnv(t)
+	for _, name := range []string{"trial", "Chat"} {
+		e.entity(name, "c_feat")
+	}
+	named, said, left := e.fact("Acme", "p_uses", "Alerts", 0.9), e.fact("Acme", "p_uses", "trial", 0.9),
+		e.fact("Acme", "p_uses", "Chat", 0.9)
+	where := func() [3]string {
+		return [3]string{store.Str(e.row(named), "property_id"), store.Str(e.row(said), "property_id"),
+			store.Str(e.row(left), "property_id")}
+	}
+	res := must(e.r.HumanOps(e.ctx, []registry.Op{{"op": "split", "source": "p_uses", "into": into(
+		map[string]any{"id": "p_pays", "label": "pays for"}, map[string]any{"id": "p_trial", "label": "trial"},
+		map[string]any{"id": "p_was", "label": "looked at", "members": []any{named}})}}, "Ada", ""))
+	failIf(t, len(res.Failed) > 0 || where() != [3]string{"p_was", "p_trial", "p_pays"}, "%v %v", res.Failed, where())
+	failIf(t, res.Migration.Repointed != 3, "%+v", res.Migration)
+	e.undo(res.ChangesetID)
+	failIf(t, where() != [3]string{"p_uses", "p_uses", "p_uses"}, "after the undo %v", where())
+	failIf(t, store.Str(e.row(left), "status") != "committed", "a fact is %v", e.row(left)["status"])
+}
+
 // TestSuggestedEntityIsMadeOnAcceptance suggests a fact about something the graph does not know.
 func TestSuggestedEntityIsMadeOnAcceptance(t *testing.T) {
 	e := suggestEnv(t)

@@ -734,7 +734,7 @@ func (s *Service) Undo(ctx context.Context, sc scope.Scope, id string, by *commo
 			}
 			k := store.Kept{Schema: store.Str(m, "schema"), Kind: store.Str(m, "kind"), ID: store.Str(m, "id"),
 				Was: store.Strings(m, "was"), Own: store.Strings(m, "own"), Gone: store.Bool(m, "gone")}
-			if err := st.Restore(ctx, k, false); err != nil {
+			if err := st.Restore(ctx, []store.Kept{k}, false); err != nil {
 				return err
 			}
 			if err := refsOf(ctx, st, m, refs); err != nil {

@@ -50,6 +50,11 @@ service OntologyService {
   rpc ListDuplicates(ListDuplicatesRequest) returns (google.protobuf.Struct);
   rpc CompareElements(CompareElementsRequest) returns (google.protobuf.Struct);
   rpc KeepApart(KeepApartRequest) returns (google.protobuf.Struct);
+  rpc PlanSplit(PlanSplitRequest) returns (google.protobuf.Struct);
+  rpc CompareOntologies(CompareOntologiesRequest) returns (google.protobuf.Struct);
+  rpc MergeOntology(MergeOntologyRequest) returns (google.protobuf.Struct);
+  rpc PlanOntologySplit(PlanOntologySplitRequest) returns (google.protobuf.Struct);
+  rpc SplitOntology(SplitOntologyRequest) returns (google.protobuf.Struct);
 }
 
 enum Status {
@@ -182,10 +187,15 @@ message SplitPart {
   string id = 1;
   string label = 2;
   string definition = 3;
+  repeated string takes = 4;  // of a class: the properties and subclasses of the source that go to this part
+  repeated string members = 5;  // the entities of a class, or the facts of a property, that go to this part
+  bool rest = 6;  // this part gets every entity or fact that no part names
+  string domain = 7;  // of a property: the class it starts from, that of the source when empty
+  string range = 8;  // of a property: where it points to or what it holds, that of the source when empty
 }
 
 message Split {
-  string source = 1;
+  string source = 1;  // a class or a property
   repeated SplitPart into = 2;
   bool keep_source = 3;
 }
@@ -193,6 +203,7 @@ message Split {
 message Deprecate {
   string target = 1;
   string effective = 2;
+  string moved_to = 3;  // the namespace that has it now, with its entities and facts
 }
 
 message SetValidity {
@@ -480,4 +491,47 @@ message OpDecision {
   string op_id = 4;
   string reason = 5;
   string merge_into = 6;  // with the action merge: the element that takes it over
+}
+message PlanSplitRequest {
+  argus.common.v1.Scope scope = 1;
+  google.protobuf.Struct op = 2;  // the split op as EditOntology takes it
+}
+
+// OntologySource is where another ontology comes from: a namespace of the workspace, or the text of a file.
+message OntologySource {
+  string namespace = 1;
+  string file = 2;  // OWL as Turtle or RDF/XML, or the JSON that GetDocument gives
+  string name = 3;  // the name of the file, for the history
+}
+
+// ElementChoice says what becomes of one class or property of the other ontology.
+message ElementChoice {
+  string id = 1;  // its id there
+  string as = 2;  // the id of the class or property here that it is the same as, "new" or "leave"
+}
+
+message CompareOntologiesRequest {
+  argus.common.v1.Scope scope = 1;
+  OntologySource from = 2;
+  repeated ElementChoice choices = 3;
+  bool schema_only = 4;  // leaves out the entities, the facts and the documents they come from
+}
+message MergeOntologyRequest {
+  argus.common.v1.Scope scope = 1;
+  OntologySource from = 2;
+  repeated ElementChoice choices = 3;
+  bool schema_only = 4;
+  string reviewer = 5;
+}
+message PlanOntologySplitRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string classes = 2;  // everything below a class goes with it
+}
+message SplitOntologyRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string classes = 2;
+  string into = 3;  // the name of the new namespace
+  string title = 4;
+  bool keep = 5;  // copies the part and leaves everything here as it is
+  string reviewer = 6;
 }

@@ -124,6 +124,21 @@ const (
 	// OntologyServiceKeepApartProcedure is the fully-qualified name of the OntologyService's KeepApart
 	// RPC.
 	OntologyServiceKeepApartProcedure = "/argus.registry.v1.OntologyService/KeepApart"
+	// OntologyServicePlanSplitProcedure is the fully-qualified name of the OntologyService's PlanSplit
+	// RPC.
+	OntologyServicePlanSplitProcedure = "/argus.registry.v1.OntologyService/PlanSplit"
+	// OntologyServiceCompareOntologiesProcedure is the fully-qualified name of the OntologyService's
+	// CompareOntologies RPC.
+	OntologyServiceCompareOntologiesProcedure = "/argus.registry.v1.OntologyService/CompareOntologies"
+	// OntologyServiceMergeOntologyProcedure is the fully-qualified name of the OntologyService's
+	// MergeOntology RPC.
+	OntologyServiceMergeOntologyProcedure = "/argus.registry.v1.OntologyService/MergeOntology"
+	// OntologyServicePlanOntologySplitProcedure is the fully-qualified name of the OntologyService's
+	// PlanOntologySplit RPC.
+	OntologyServicePlanOntologySplitProcedure = "/argus.registry.v1.OntologyService/PlanOntologySplit"
+	// OntologyServiceSplitOntologyProcedure is the fully-qualified name of the OntologyService's
+	// SplitOntology RPC.
+	OntologyServiceSplitOntologyProcedure = "/argus.registry.v1.OntologyService/SplitOntology"
 )
 
 // RegistryServiceClient is a client for the argus.registry.v1.RegistryService service.
@@ -475,6 +490,11 @@ type OntologyServiceClient interface {
 	ListDuplicates(context.Context, *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error)
 	CompareElements(context.Context, *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error)
 	KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error)
+	PlanSplit(context.Context, *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error)
+	CompareOntologies(context.Context, *connect.Request[v1.CompareOntologiesRequest]) (*connect.Response[structpb.Struct], error)
+	MergeOntology(context.Context, *connect.Request[v1.MergeOntologyRequest]) (*connect.Response[structpb.Struct], error)
+	PlanOntologySplit(context.Context, *connect.Request[v1.PlanOntologySplitRequest]) (*connect.Response[structpb.Struct], error)
+	SplitOntology(context.Context, *connect.Request[v1.SplitOntologyRequest]) (*connect.Response[structpb.Struct], error)
 }
 
 // NewOntologyServiceClient constructs a client for the argus.registry.v1.OntologyService service.
@@ -590,28 +610,63 @@ func NewOntologyServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(ontologyServiceMethods.ByName("KeepApart")),
 			connect.WithClientOptions(opts...),
 		),
+		planSplit: connect.NewClient[v1.PlanSplitRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServicePlanSplitProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("PlanSplit")),
+			connect.WithClientOptions(opts...),
+		),
+		compareOntologies: connect.NewClient[v1.CompareOntologiesRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceCompareOntologiesProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("CompareOntologies")),
+			connect.WithClientOptions(opts...),
+		),
+		mergeOntology: connect.NewClient[v1.MergeOntologyRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceMergeOntologyProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("MergeOntology")),
+			connect.WithClientOptions(opts...),
+		),
+		planOntologySplit: connect.NewClient[v1.PlanOntologySplitRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServicePlanOntologySplitProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("PlanOntologySplit")),
+			connect.WithClientOptions(opts...),
+		),
+		splitOntology: connect.NewClient[v1.SplitOntologyRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceSplitOntologyProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("SplitOntology")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // ontologyServiceClient implements OntologyServiceClient.
 type ontologyServiceClient struct {
-	getDocument     *connect.Client[v1.GetDocumentRequest, structpb.Struct]
-	getGraph        *connect.Client[v1.GetGraphRequest, structpb.Struct]
-	getPage         *connect.Client[v1.GetPageRequest, structpb.Struct]
-	listVersions    *connect.Client[v1.ListVersionsRequest, v11.Items]
-	compareVersions *connect.Client[v1.CompareVersionsRequest, structpb.Struct]
-	checkOntology   *connect.Client[v1.CheckOntologyRequest, structpb.Struct]
-	editOntology    *connect.Client[v1.EditOntologyRequest, structpb.Struct]
-	pinElement      *connect.Client[v1.PinElementRequest, structpb.Struct]
-	createDraft     *connect.Client[v1.CreateDraftRequest, structpb.Struct]
-	applyDraft      *connect.Client[v1.ApplyDraftRequest, structpb.Struct]
-	listChanges     *connect.Client[v1.ListChangesRequest, v11.Items]
-	getChange       *connect.Client[v1.GetChangeRequest, structpb.Struct]
-	decideChange    *connect.Client[v1.DecideChangeRequest, structpb.Struct]
-	revertChange    *connect.Client[v1.RevertChangeRequest, structpb.Struct]
-	listDuplicates  *connect.Client[v1.ListDuplicatesRequest, structpb.Struct]
-	compareElements *connect.Client[v1.CompareElementsRequest, structpb.Struct]
-	keepApart       *connect.Client[v1.KeepApartRequest, structpb.Struct]
+	getDocument       *connect.Client[v1.GetDocumentRequest, structpb.Struct]
+	getGraph          *connect.Client[v1.GetGraphRequest, structpb.Struct]
+	getPage           *connect.Client[v1.GetPageRequest, structpb.Struct]
+	listVersions      *connect.Client[v1.ListVersionsRequest, v11.Items]
+	compareVersions   *connect.Client[v1.CompareVersionsRequest, structpb.Struct]
+	checkOntology     *connect.Client[v1.CheckOntologyRequest, structpb.Struct]
+	editOntology      *connect.Client[v1.EditOntologyRequest, structpb.Struct]
+	pinElement        *connect.Client[v1.PinElementRequest, structpb.Struct]
+	createDraft       *connect.Client[v1.CreateDraftRequest, structpb.Struct]
+	applyDraft        *connect.Client[v1.ApplyDraftRequest, structpb.Struct]
+	listChanges       *connect.Client[v1.ListChangesRequest, v11.Items]
+	getChange         *connect.Client[v1.GetChangeRequest, structpb.Struct]
+	decideChange      *connect.Client[v1.DecideChangeRequest, structpb.Struct]
+	revertChange      *connect.Client[v1.RevertChangeRequest, structpb.Struct]
+	listDuplicates    *connect.Client[v1.ListDuplicatesRequest, structpb.Struct]
+	compareElements   *connect.Client[v1.CompareElementsRequest, structpb.Struct]
+	keepApart         *connect.Client[v1.KeepApartRequest, structpb.Struct]
+	planSplit         *connect.Client[v1.PlanSplitRequest, structpb.Struct]
+	compareOntologies *connect.Client[v1.CompareOntologiesRequest, structpb.Struct]
+	mergeOntology     *connect.Client[v1.MergeOntologyRequest, structpb.Struct]
+	planOntologySplit *connect.Client[v1.PlanOntologySplitRequest, structpb.Struct]
+	splitOntology     *connect.Client[v1.SplitOntologyRequest, structpb.Struct]
 }
 
 // GetDocument calls argus.registry.v1.OntologyService.GetDocument.
@@ -699,6 +754,31 @@ func (c *ontologyServiceClient) KeepApart(ctx context.Context, req *connect.Requ
 	return c.keepApart.CallUnary(ctx, req)
 }
 
+// PlanSplit calls argus.registry.v1.OntologyService.PlanSplit.
+func (c *ontologyServiceClient) PlanSplit(ctx context.Context, req *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.planSplit.CallUnary(ctx, req)
+}
+
+// CompareOntologies calls argus.registry.v1.OntologyService.CompareOntologies.
+func (c *ontologyServiceClient) CompareOntologies(ctx context.Context, req *connect.Request[v1.CompareOntologiesRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.compareOntologies.CallUnary(ctx, req)
+}
+
+// MergeOntology calls argus.registry.v1.OntologyService.MergeOntology.
+func (c *ontologyServiceClient) MergeOntology(ctx context.Context, req *connect.Request[v1.MergeOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.mergeOntology.CallUnary(ctx, req)
+}
+
+// PlanOntologySplit calls argus.registry.v1.OntologyService.PlanOntologySplit.
+func (c *ontologyServiceClient) PlanOntologySplit(ctx context.Context, req *connect.Request[v1.PlanOntologySplitRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.planOntologySplit.CallUnary(ctx, req)
+}
+
+// SplitOntology calls argus.registry.v1.OntologyService.SplitOntology.
+func (c *ontologyServiceClient) SplitOntology(ctx context.Context, req *connect.Request[v1.SplitOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.splitOntology.CallUnary(ctx, req)
+}
+
 // OntologyServiceHandler is an implementation of the argus.registry.v1.OntologyService service.
 type OntologyServiceHandler interface {
 	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[structpb.Struct], error)
@@ -718,6 +798,11 @@ type OntologyServiceHandler interface {
 	ListDuplicates(context.Context, *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error)
 	CompareElements(context.Context, *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error)
 	KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error)
+	PlanSplit(context.Context, *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error)
+	CompareOntologies(context.Context, *connect.Request[v1.CompareOntologiesRequest]) (*connect.Response[structpb.Struct], error)
+	MergeOntology(context.Context, *connect.Request[v1.MergeOntologyRequest]) (*connect.Response[structpb.Struct], error)
+	PlanOntologySplit(context.Context, *connect.Request[v1.PlanOntologySplitRequest]) (*connect.Response[structpb.Struct], error)
+	SplitOntology(context.Context, *connect.Request[v1.SplitOntologyRequest]) (*connect.Response[structpb.Struct], error)
 }
 
 // NewOntologyServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -829,6 +914,36 @@ func NewOntologyServiceHandler(svc OntologyServiceHandler, opts ...connect.Handl
 		connect.WithSchema(ontologyServiceMethods.ByName("KeepApart")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ontologyServicePlanSplitHandler := connect.NewUnaryHandler(
+		OntologyServicePlanSplitProcedure,
+		svc.PlanSplit,
+		connect.WithSchema(ontologyServiceMethods.ByName("PlanSplit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceCompareOntologiesHandler := connect.NewUnaryHandler(
+		OntologyServiceCompareOntologiesProcedure,
+		svc.CompareOntologies,
+		connect.WithSchema(ontologyServiceMethods.ByName("CompareOntologies")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceMergeOntologyHandler := connect.NewUnaryHandler(
+		OntologyServiceMergeOntologyProcedure,
+		svc.MergeOntology,
+		connect.WithSchema(ontologyServiceMethods.ByName("MergeOntology")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServicePlanOntologySplitHandler := connect.NewUnaryHandler(
+		OntologyServicePlanOntologySplitProcedure,
+		svc.PlanOntologySplit,
+		connect.WithSchema(ontologyServiceMethods.ByName("PlanOntologySplit")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceSplitOntologyHandler := connect.NewUnaryHandler(
+		OntologyServiceSplitOntologyProcedure,
+		svc.SplitOntology,
+		connect.WithSchema(ontologyServiceMethods.ByName("SplitOntology")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.registry.v1.OntologyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OntologyServiceGetDocumentProcedure:
@@ -865,6 +980,16 @@ func NewOntologyServiceHandler(svc OntologyServiceHandler, opts ...connect.Handl
 			ontologyServiceCompareElementsHandler.ServeHTTP(w, r)
 		case OntologyServiceKeepApartProcedure:
 			ontologyServiceKeepApartHandler.ServeHTTP(w, r)
+		case OntologyServicePlanSplitProcedure:
+			ontologyServicePlanSplitHandler.ServeHTTP(w, r)
+		case OntologyServiceCompareOntologiesProcedure:
+			ontologyServiceCompareOntologiesHandler.ServeHTTP(w, r)
+		case OntologyServiceMergeOntologyProcedure:
+			ontologyServiceMergeOntologyHandler.ServeHTTP(w, r)
+		case OntologyServicePlanOntologySplitProcedure:
+			ontologyServicePlanOntologySplitHandler.ServeHTTP(w, r)
+		case OntologyServiceSplitOntologyProcedure:
+			ontologyServiceSplitOntologyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -940,4 +1065,24 @@ func (UnimplementedOntologyServiceHandler) CompareElements(context.Context, *con
 
 func (UnimplementedOntologyServiceHandler) KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.KeepApart is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) PlanSplit(context.Context, *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.PlanSplit is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) CompareOntologies(context.Context, *connect.Request[v1.CompareOntologiesRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.CompareOntologies is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) MergeOntology(context.Context, *connect.Request[v1.MergeOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.MergeOntology is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) PlanOntologySplit(context.Context, *connect.Request[v1.PlanOntologySplitRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.PlanOntologySplit is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) SplitOntology(context.Context, *connect.Request[v1.SplitOntologyRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.SplitOntology is not implemented"))
 }

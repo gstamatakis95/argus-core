@@ -6,6 +6,7 @@ import { PartsView } from "./gallery.js"
 import { OverviewView } from "./overview.js"
 import { OntologyView } from "./ontology.js"
 import { MergeView } from "./merge.js"
+import { SplitView } from "./split.js"
 import { EntitiesView, EntityView } from "./entities.js"
 import { FactsView, FactBody, Triple } from "./facts.js"
 import { SourcesView, DocumentView, SourceDrawer } from "./sources.js"
@@ -191,7 +192,8 @@ const VIEWS = {
   live: ({ id, query }) => html`<${LiveDocsView} id=${id} query=${query}/>`,
   ontology: ({ id, query }, g) => html`<${OntologyView} id=${id} query=${query} graph=${g}/>`,
   glossary: ({ query }) => html`<${GlossaryView} query=${query}/>`,
-  merge: ({ query }, g) => html`<${MergeView} query=${query} graph=${g}/>`,
+  merge: ({ id, query }, g) => html`<${MergeView} id=${id} query=${query} graph=${g}/>`,
+  split: ({ id, query }, g) => html`<${SplitView} id=${id} query=${query} graph=${g}/>`,
   reasoner: ({ id, query }, g) => html`<${ReasonerView} id=${id || ""} query=${query} graph=${g}/>`,
   inbox: () => html`<${InboxView}/>`,
   alerts: ({ id, query }) => html`<${AlertsView} id=${id} query=${query}/>`,

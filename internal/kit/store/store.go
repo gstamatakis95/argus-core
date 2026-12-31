@@ -1236,33 +1236,53 @@ func (m *MovedOn) Error() string {
 // Unwrap is the kind of refusal it is.
 func (m *MovedOn) Unwrap() error { return fault.ErrConflict }
 
-// Restore puts a thing back as it was before a change: the versions that were open then are believed again, and its row
-// says what they say. Nothing is lost, as with every write. It returns MovedOn when somebody else changed the thing
-// since, unless force is set.
-func (s *Store) Restore(ctx context.Context, k Kept, force bool) error {
+// restoreAtOnce is how many things Restore puts back with one read and one write.
+const restoreAtOnce = 400
+
+// Restore puts things of one kind back as they were before a change: the versions that were open then are believed
+// again, and their rows say what they say. Nothing is lost, as with every write. It returns MovedOn when somebody else
+// changed one of them since, unless force is set. No thing may be named twice.
+func (s *Store) Restore(ctx context.Context, ks []Kept, force bool) error {
 	if err := writable(ctx); err != nil {
 		return err
 	}
-	return s.writing(ctx, func(ctx context.Context, tx db.Tx) error {
-		found, err := s.openVersions(ctx, tx, k.Kind, []string{k.ID})
-		if err != nil {
+	for some := range slices.Chunk(ks, restoreAtOnce) {
+		if err := s.writing(ctx, func(ctx context.Context, tx db.Tx) error {
+			return s.restore(ctx, tx, some, force)
+		}); err != nil {
 			return err
 		}
-		opens := found[k.ID]
-		known, err := tx.Select(ctx, Versions.Spec(), Query{Where: expr.In("vid", append(slices.Clone(k.Was),
-			k.Own...)...)})
-		if err != nil {
-			return err
+	}
+	return nil
+}
+
+// restore is Restore for a few things.
+func (s *Store) restore(ctx context.Context, tx db.Tx, ks []Kept, force bool) error {
+	ids, vids := make([]string, len(ks)), []string{}
+	for i, k := range ks {
+		ids[i] = k.ID
+		vids = append(append(vids, k.Was...), k.Own...)
+	}
+	opens, err := s.openVersions(ctx, tx, ks[0].Kind, ids)
+	if err != nil {
+		return err
+	}
+	versions, err := tx.Select(ctx, Versions.Spec(), Query{Where: expr.In("vid", vids...)})
+	if err != nil {
+		return err
+	}
+	known := map[string][]Row{}
+	for _, v := range versions {
+		if Str(v, "kind") == ks[0].Kind {
+			known[Str(v, "id")] = append(known[Str(v, "id")], v)
 		}
-		if by := changedSince(k, opens, known); by != "" && !force {
+	}
+	for _, k := range ks {
+		if by := changedSince(k, opens[k.ID], known[k.ID]); by != "" && !force {
 			return &MovedOn{Kind: k.Kind, ID: k.ID, By: by}
 		}
-		was := slices.DeleteFunc(known, func(v Row) bool { return !slices.Contains(k.Was, Str(v, "vid")) })
-		slices.SortFunc(was, func(a, b Row) int {
-			return cmp.Compare(bitemporal.Lo(Str(a, "valid_from")), bitemporal.Lo(Str(b, "valid_from")))
-		})
-		return s.putBack(ctx, tx, k, opens, was)
-	})
+	}
+	return s.putBack(ctx, tx, ks, ids, opens, known)
 }
 
 // changedSince names who changed a thing after a change, empty when nobody did. known are the versions the change
@@ -1289,19 +1309,46 @@ func changedSince(k Kept, opens, known []Row) string {
 	return ""
 }
 
-// putBack writes the versions and the row of Restore.
-func (s *Store) putBack(ctx context.Context, tx db.Tx, k Kept, opens, was []Row) error {
-	at, err := s.tick(ctx, tx, k.Kind, []string{k.ID})
+// putBack writes the versions and the rows of Restore.
+func (s *Store) putBack(ctx context.Context, tx db.Tx, ks []Kept, ids []string, opens, known map[string][]Row) error {
+	kind := ks[0].Kind
+	at, err := s.tick(ctx, tx, kind, ids)
 	if err != nil {
 		return err
 	}
-	e := emitter{s: s, kind: k.Kind, tx: at, actor: actorOf(ctx), at: bitemporal.Today()}
+	e := emitter{s: s, kind: kind, tx: at, actor: actorOf(ctx), at: bitemporal.Today()}
+	items := make([]Item, len(ks))
+	var gone []string
+	for i, k := range ks {
+		items[i] = e.putBack(ctx, k, opens[k.ID], known[k.ID])
+		if items[i].Data == nil {
+			gone = append(gone, k.ID)
+		} else if err := s.putRow(ctx, tx, s.tables[kind], k.ID, items[i].Data); err != nil {
+			return err
+		}
+	}
+	s.noteChanges(ctx, kind, items, opens)
+	if t := s.tables[kind]; t != nil && len(gone) > 0 {
+		if _, err := tx.Delete(ctx, t.Spec(), expr.In(t.KeyCol(), gone...)); err != nil {
+			return err
+		}
+	}
+	return e.flush(ctx, tx)
+}
+
+// putBack queues the versions that make a thing what it was, and returns it as it was, without data when it was not
+// there.
+func (e *emitter) putBack(ctx context.Context, k Kept, opens, known []Row) Item {
+	was := slices.DeleteFunc(slices.Clone(known), func(v Row) bool { return !slices.Contains(k.Was, Str(v, "vid")) })
+	slices.SortFunc(was, func(a, b Row) int {
+		return cmp.Compare(bitemporal.Lo(Str(a, "valid_from")), bitemporal.Lo(Str(b, "valid_from")))
+	})
 	for _, o := range opens {
 		if !slices.Contains(k.Was, Str(o, "vid")) {
 			e.close = append(e.close, Str(o, "vid"))
 		}
 	}
-	last := pickOpen(opens, e.at)
+	last, wrote := pickOpen(opens, e.at), len(e.add)
 	it := Item{ID: k.ID}
 	for _, w := range was {
 		it.Data = Map(w, "data")
@@ -1309,25 +1356,17 @@ func (s *Store) putBack(ctx context.Context, tx db.Tx, k Kept, opens, was []Row)
 			e.newVersion(ctx, k.ID, it.Data, Str(w, "valid_from"), Str(w, "valid_to"), last)
 		}
 	}
-	s.noteChanges(ctx, k.Kind, []Item{it}, map[string][]Row{k.ID: opens})
-	e.keep(ctx, it, opens, e.add)
-	if err := s.putRow(ctx, tx, s.tables[k.Kind], k.ID, it.Data); err != nil {
-		return err
-	}
-	return e.flush(ctx, tx)
+	e.keep(ctx, it, opens, e.add[wrote:])
+	return it
 }
 
-// putRow makes the row of a thing say what a version says, or takes it out when there is none. What versions leave out,
-// such as the hash of a token, stays as the row has it.
+// putRow makes the row of a thing say what a version says. What versions leave out, such as the hash of a token, stays
+// as the row has it.
 func (s *Store) putRow(ctx context.Context, tx db.Tx, t *Table, id string, data map[string]any) error {
 	if t == nil {
 		return nil
 	}
 	is := expr.Eq(t.KeyCol(), id)
-	if data == nil {
-		_, err := tx.Delete(ctx, t.Spec(), is)
-		return err
-	}
 	row := Copy(data)
 	if err := s.hydrate(ctx, t, []Row{row}); err != nil {
 		return err

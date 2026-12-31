@@ -9,7 +9,7 @@ Every domain in one process. It opens them over one database, hands each the por
 
 | Package | What it does | Service | Tables in |
 | --- | --- | --- | --- |
-| `core` | Opening and wiring, jobs, agent tools, the graph as RDF, clones, samples and `argus load` |  |  |
+| `core` | Opening and wiring, jobs, agent tools, the graph as RDF, clones, merging and splitting whole ontologies, samples and `argus load` |  |  |
 
 ## Rules
 

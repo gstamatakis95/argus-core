@@ -130,7 +130,7 @@ const places = ({ set, run }) => [
   ["one dataset", `tests/${set.id}`, "Who founded nobody?", ["Rename", "Delete", "Run", "Add question", "Import", "Change"]],
   ["the runs on the Overview", "overview", "Check consistency", ["Extract facts from new sources", "Look for new classes and properties"]],
   ["one version", "history", "Compared with", ["Undo this version"]],
-  ["the merges", "merge", "Twin two", ["Undo"]],
+  ["the merges", "merge", "Twin two", ["Undo", "Bring in another ontology"]],
   ["what the agents learned", "guidance", "What the agents have learned", ["Forget", /^For example: rename client/]],
   ["one run", `tests/${set.id}?run=${run.id}`, "Who founded nobody?", [/^It is /, "Why"], ".res-head"],
 ]

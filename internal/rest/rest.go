@@ -777,6 +777,11 @@ func (g *API) ontologyCalls() []rpc.Mount {
 		object(registryv1connect.OntologyServiceListDuplicatesProcedure, read, on(g.load, g.listDuplicates)),
 		object(registryv1connect.OntologyServiceCompareElementsProcedure, read, on(g.load, g.compareElements)),
 		object(registryv1connect.OntologyServiceKeepApartProcedure, edit, g.keepApart),
+		object(registryv1connect.OntologyServicePlanSplitProcedure, read, on(g.d.ReviewIn, g.planSplit)),
+		object(registryv1connect.OntologyServiceCompareOntologiesProcedure, edit, g.compareOntologies),
+		object(registryv1connect.OntologyServiceMergeOntologyProcedure, edit, g.mergeOntology),
+		object(registryv1connect.OntologyServicePlanOntologySplitProcedure, read, g.planOntologySplit),
+		object(registryv1connect.OntologyServiceSplitOntologyProcedure, edit, g.splitOntology),
 	}
 }
 
@@ -1414,7 +1419,6 @@ var templates = map[string]string{
 	"add_alias":        "Added alias “{alias}” to “{t}”",
 	"remove_alias":     "Removed alias “{alias}” from “{t}”",
 	"merge":            "Merged “{@source}” into “{@target}”",
-	"deprecate":        "Retired “{t}”",
 	"set_domain_range": "Changed what “{t}” connects",
 	"set_disjoint":     "Declared “{@a}” and “{@b}” mutually exclusive",
 	"set_key":          "Set the identifying property of “{t}”",
@@ -1439,6 +1443,7 @@ var describers = map[string]func(op map[string]any, t string, lab labeler) strin
 	"add_property":    describeAddProperty,
 	"set_parent":      describeSetParent,
 	"split":           describeSplit,
+	"deprecate":       describeDeprecate,
 	"set_cardinality": describeCardinality,
 	"assert":          describeAssert,
 	"retract":         describeRetract,
@@ -1516,6 +1521,14 @@ func describeSetParent(op map[string]any, t string, lab labeler) string {
 		return "Moved “" + t + "” under “" + lab(p) + "”"
 	}
 	return "Made “" + t + "” a top-level class"
+}
+
+// describeDeprecate words deprecate.
+func describeDeprecate(op map[string]any, t string, _ labeler) string {
+	if to := g(op, "moved_to"); basic.Present(op["moved_to"]) {
+		return "Moved “" + t + "” to the namespace " + to
+	}
+	return "Retired “" + t + "”"
 }
 
 // describeSplit words split.

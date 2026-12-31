@@ -27,7 +27,7 @@ export function choose(name) {
 const pad = n => String(n).padStart(2, "0")
 const minute = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 const moment = v => new Date(v).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-const slug = v => v.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+/, "")
+export const slug = v => v.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+/, "")
 const FILLING = { cloning: "copying", loading: "loading" }
 const busy = list => list.some(n => FILLING[n.state])
 

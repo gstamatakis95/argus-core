@@ -386,6 +386,49 @@ func (s *Service) Follow(ctx context.Context) ([]string, error) {
 	return f.m.waiting(ctx)
 }
 
+// Reads are the marks that say which documents of the context's scope facts were read from.
+func (s *Service) Reads(ctx context.Context) ([]store.Row, error) {
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return b.st.Rows(ctx, docReads, store.Query{Where: expr.Eq("state", stateDone)})
+}
+
+// TakeOver keeps the marks of documents that came from another scope with their facts, so that nobody reads them
+// again. ids has the id of each document here.
+func (s *Service) TakeOver(ctx context.Context, reads []store.Row, ids map[string]string, added []string) error {
+	b, err := s.bind(ctx, nil)
+	if err != nil {
+		return err
+	}
+	known, err := b.st.Rows(ctx, docReads, store.Query{Where: expr.In("id", added...), Cols: []string{"id"}})
+	if err != nil {
+		return err
+	}
+	fresh, had := basic.SetOf(added), map[string]bool{}
+	for _, r := range known {
+		had[store.Str(r, "id")] = true
+	}
+	var rows []store.Row
+	for _, r := range reads {
+		id := ids[store.Str(r, "id")]
+		if !fresh[id] {
+			continue
+		}
+		if r = store.Copy(r); had[id] {
+			delete(r, "id")
+			if err := (marks{st: b.st}).put(ctx, id, r); err != nil {
+				return err
+			}
+			continue
+		}
+		r["id"] = id
+		rows = append(rows, r)
+	}
+	return b.st.InsertMany(ctx, docReads, rows)
+}
+
 // Waiting tells how many documents of the context's scope wait to be read, as far as Follow knows.
 func (s *Service) Waiting(ctx context.Context) (int, error) {
 	b, err := s.bind(ctx, nil)

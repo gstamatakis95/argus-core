@@ -1307,3 +1307,69 @@ func TestExportedShapesAgreeWithPySHACL(t *testing.T) {
 	found, err := checkSHACL(t.Context(), rdf.NewGraph(), exportOntology(t))
 	check(t, err == nil && len(found) == 0, "an empty graph conforms", found)
 }
+
+// TestASplitClassHandsOutWhatItHas gives a property and a subclass to a part, first beside the class that stays and
+// then in place of it, and takes both back.
+func TestASplitClassHandsOutWhatItHas(t *testing.T) {
+	for _, keep := range []bool{true, false} {
+		o := onto(t)
+		must(o.Apply(Op{"op": "add_class", "id": "c_gold", "label": "gold plan", "parent": "c_plan"}, "seed"))
+		must(o.Apply(Op{"op": "add_property", "id": "p_price", "kind": "data", "label": "price", "domain": "c_plan",
+			"range": "money"}, "seed"))
+		must(o.Apply(Op{"op": "add_property", "id": "p_next", "label": "upgrades to", "domain": "c_plan",
+			"range": "c_plan"}, "seed"))
+		must(o.Apply(Op{"op": "set_key", "target": "c_plan", "property": "p_price"}, "seed"))
+		before := o.Copy()
+		op := splitPlan(keep, "x1", "tier", "x2", "bundle")
+		first := op["into"].([]any)[0].(map[string]any)
+		first["takes"] = []any{"c_gold", "p_price", "p_next"}
+		second := op["into"].([]any)[1].(map[string]any)
+		for _, p := range o.PropertyList() {
+			if p.Domain == "c_plan" || p.Range == "c_plan" {
+				if !slices.Contains([]string{"p_price", "p_next"}, p.ID) {
+					second["takes"] = append(strListAny(second["takes"]), p.ID)
+				}
+			}
+		}
+		inv := must(o.Apply(op, "human"))
+		stays := map[bool]string{true: "c_plan", false: "x1"}[keep]
+		check(t, *o.Classes["c_gold"].Parent == "x1" && o.Properties["p_price"].Domain == "x1" &&
+			o.Properties["p_next"].Domain == "x1" && o.Properties["p_next"].Range == stays, "the first part", keep)
+		check(t, basic.Deref(o.Classes["x1"].Key) == "p_price" && o.Classes["c_plan"].Key == nil, "the key", keep)
+		check(t, (o.Classes["c_plan"].Status == "accepted") == keep, "the source", keep)
+		must(o.Apply(inv, "seed"))
+		check(t, sameOntology(before, o), "after the undo", o.ToDict())
+	}
+	o := onto(t)
+	op := splitPlan(true, "x1", "tier", "x2", "bundle")
+	op["into"].([]any)[0].(map[string]any)["takes"] = []any{"c_org"}
+	_, err := o.Apply(op, "human")
+	check(t, err != nil && strings.Contains(err.Error(), "no property or subclass"), "a stranger", err)
+}
+
+// strListAny is the list in a field that may be missing.
+func strListAny(v any) []any {
+	list, _ := v.([]any)
+	return list
+}
+
+// TestASplitPropertyMakesTwoLikeIt splits a property in two, one of them with a kind of value of its own.
+func TestASplitPropertyMakesTwoLikeIt(t *testing.T) {
+	s, ctx := seeded(t)
+	op := Op{"op": "split", "source": "p_seats", "into": []any{map[string]any{"label": "paid seats"},
+		map[string]any{"label": "last count", "range": "date"}}}
+	back := must(opFromProto(opToProto(op)))
+	check(t, basic.String(back["source"]) == "p_seats" && len(back["into"].([]any)) == 2, "over the wire", back)
+	res := must(s.Change(ctx, []Op{op}, "human", "Ada", ""))
+	check(t, len(res.Failed) == 0, "refused", res.Failed)
+	o := must(s.Ontology(ctx, ""))
+	src := o.Properties["p_seats"]
+	parts := []*PropertyDef{}
+	for _, p := range o.ActiveProperties("") {
+		if p.Label == "paid seats" || p.Label == "last count" {
+			parts = append(parts, p)
+			check(t, strings.HasPrefix(p.ID, "prp") && p.Domain == src.Domain, "a part", p)
+		}
+	}
+	check(t, src.Status == "deprecated" && len(parts) == 2, "the source and its parts", parts)
+}
