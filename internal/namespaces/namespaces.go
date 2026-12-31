@@ -97,8 +97,8 @@ const (
 	Deleted State = "deleted"
 )
 
-// ErrGone is the kind of a request in a namespace that was deleted.
-var ErrGone = fmt.Errorf("deleted: %w", fault.ErrNotFound)
+// ErrGone is the kind of a request in a namespace that was deleted, or that is not there for another reason.
+var ErrGone = fmt.Errorf("gone: %w", fault.ErrNotFound)
 
 // filling tells whether a job is still filling the namespace.
 func (s State) filling() bool { return s == Cloning || s == Loading }
@@ -208,7 +208,8 @@ func (s *Service) change(ctx context.Context, tenant, by string, fn func(ctx con
 	})
 }
 
-// Listed tells whether a scope is one of its tenant's namespaces, as the default one always is.
+// Listed tells whether a scope is one of its tenant's namespaces, as the default one always is. One that was deleted,
+// or is being deleted, is refused with ErrGone.
 func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
 	if sc.Namespace == scope.DefaultNamespace {
 		return true, nil
@@ -218,32 +219,35 @@ func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
 		return false, err
 	}
 	all, err := read(store.Live(ctx), st)
+	if err != nil {
+		return false, err
+	}
 	n, ok := all[sc.Namespace]
-	return ok && n.State != Deleted, err
+	switch {
+	case n.State == Deleting && !n.Late:
+		return false, fault.Of(ErrGone, "the namespace %s is being deleted. Choose another one", sc.Namespace)
+	case n.State == Deleting || n.State == Deleted:
+		return false, fault.Of(ErrGone, "the namespace %s was deleted. Choose another one, or make it again by its "+
+			"name", sc.Namespace)
+	}
+	return ok, nil
 }
 
 // Standing refuses a scope that was deleted, or is being deleted. Whoever writes into a namespace asks, so that nothing
 // brings one back but making it by its name.
 func (s *Service) Standing(ctx context.Context, sc scope.Scope) error {
-	if sc.Namespace == scope.DefaultNamespace {
-		return nil
-	}
-	st, err := s.home(ctx, sc.Tenant)
-	if err != nil {
+	_, err := s.Listed(ctx, sc)
+	return err
+}
+
+// Holds refuses with ErrGone a scope that is not on its tenant's list, neither by name nor for what was written into
+// it.
+func (s *Service) Holds(ctx context.Context, sc scope.Scope) error {
+	list, err := s.List(ctx, sc.Tenant)
+	if err != nil || slices.ContainsFunc(list, func(n Namespace) bool { return n.Name == sc.Namespace }) {
 		return err
 	}
-	all, err := read(store.Live(ctx), st)
-	if err != nil {
-		return err
-	}
-	switch n := all[sc.Namespace]; {
-	case n.State == Deleting && !n.Late:
-		return fault.Of(ErrGone, "the namespace %s is being deleted. Choose another one", sc.Namespace)
-	case n.State == Deleting || n.State == Deleted:
-		return fault.Of(ErrGone, "the namespace %s was deleted. Choose another one, or make it again by its name",
-			sc.Namespace)
-	}
-	return nil
+	return fault.Of(ErrGone, "the namespace %s is not here. Choose another one, or make it by its name", sc.Namespace)
 }
 
 // written adds the namespaces of a tenant that somebody made by writing into them, such as with a header that names a

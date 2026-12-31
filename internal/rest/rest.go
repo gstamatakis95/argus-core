@@ -446,14 +446,14 @@ const (
 const nobody = "reviewer"
 
 // aboutNamespaces starts the calls about the list of namespaces, which can also be made from one that was deleted, such
-// as to make it again.
+// as to make it again, and from one that is not there.
 const aboutNamespaces = "/" + namespacesv1connect.NamespacesServiceName + "/"
 
 // Mount serves the domains over their contracts, to those whom the guard lets in.
 func (g *API) Mount(srv *rpc.Server) {
 	srv.Authorize(g.Guard)
 	srv.Interceptor.Entered = func(ctx context.Context, procedure string) (context.Context, error) {
-		in, err := g.d.Enter(ctx, looks(procedure))
+		in, err := g.d.Enter(ctx, looks(procedure), g.Guard.OnlyThere(ctx))
 		if errors.Is(err, namespaces.ErrGone) && strings.HasPrefix(procedure, aboutNamespaces) {
 			return scope.Visit(ctx), nil
 		}
@@ -877,7 +877,7 @@ func (g *API) enter(w http.ResponseWriter, r *http.Request, action string) (*cal
 	if err != nil {
 		return nil, waits(err)
 	}
-	if ctx, err = g.d.Enter(ctx, r.Method == http.MethodGet); err != nil {
+	if ctx, err = g.d.Enter(ctx, r.Method == http.MethodGet, g.Guard.OnlyThere(ctx)); err != nil {
 		return nil, err
 	}
 	limitBody(ctx, w, r)

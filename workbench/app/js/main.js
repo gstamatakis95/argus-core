@@ -313,7 +313,7 @@ function App() {
       setAt("in")
       if (back) ["time", "changed"].forEach(e => bus.emit(e))
     } catch (e) {
-      if (e.code === "unauthenticated") return   // the event below shows the door
+      if (e.code === "unauthenticated" || e.gone) return   // the event below shows the door, and the page moves on by itself
       if (was.current) return startAgain()
       setAt(notIn(e) ? "outside" : "in")
     }

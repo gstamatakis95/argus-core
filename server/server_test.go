@@ -1959,6 +1959,35 @@ func TestReadersLeaveNoScopes(t *testing.T) {
 	}
 }
 
+// TestOnlyWhatIsThere sends the header of the workbench, which lets a request into no namespace that nobody made.
+// Without it a read finds nothing there and a write makes it, and then the header lets everybody in.
+func TestOnlyWhatIsThere(t *testing.T) {
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "root"}).Handler())
+	defer ts.Close()
+	who := crew(t, ts.URL, "root", "default", newcomer{"Vic", "viewer", ""}, newcomer{"Eve", "editor", ""})
+	const read = "/argus.registry.v1.OntologyService/GetDocument"
+	const write = "/argus.registry.v1.OntologyService/EditOntology"
+	const thing = `{"ops": [{"op": "add_class", "label": "Thing"}]}`
+	want := func(name, path, body, there string, code int) {
+		t.Helper()
+		got, b := send(t, ts.URL+path, body, map[string]string{"Authorization": "Bearer " + who[name],
+			"x-argus-namespace": "ghost", "x-argus-only-there": there})
+		if got != code || code == http.StatusNotFound && !strings.Contains(b, "the namespace ghost is not here") {
+			t.Errorf("%s at %s with %q: %d %s", name, path, there, got, b)
+		}
+	}
+	for _, name := range []string{"Vic", "Eve"} {
+		want(name, read, `{}`, "1", http.StatusNotFound)
+		want(name, read, `{}`, "", http.StatusOK)
+		want(name, "/argus.review.v1.TeamService/Pulse", `{"route": "#/overview"}`, "1", http.StatusNotFound)
+		want(name, "/argus.namespaces.v1.NamespacesService/List", `{}`, "1", http.StatusOK)
+	}
+	want("Eve", write, thing, "1", http.StatusNotFound)
+	want("Eve", "/ui/uploads?name=a.md", "Ada runs billing.", "1", http.StatusNotFound)
+	want("Eve", write, thing, "", http.StatusOK)
+	want("Vic", read, `{}`, "1", http.StatusOK)
+}
+
 // TestAViewerMakesNoNamespace says which screen is open, comments and watches in a namespace that nobody made. An
 // editor makes it by writing there, and then the viewer may comment in it.
 func TestAViewerMakesNoNamespace(t *testing.T) {

@@ -1571,10 +1571,15 @@ func ofKnownDocs(at func(context.Context, scope.Scope, string) (map[string]bool,
 // Enter notes that the context's scope is served, before a request does anything in it, and returns the context to go
 // on with. In a namespace that nobody made or filled, one that only reads is a visit, which leaves nothing there. One
 // that writes makes the namespace, which takes the same right as making it by name. One that was deleted lets nobody in
-// (namespaces.ErrGone). Another process may have deleted it a moment ago, so this is asked every time.
-func (d *Domains) Enter(ctx context.Context, reads bool) (context.Context, error) {
+// (namespaces.ErrGone). Another process may have deleted it a moment ago, so this is asked every time. A caller that
+// takes only what is there, such as a screen of the workbench, gets into no namespace that nobody made or filled.
+func (d *Domains) Enter(ctx context.Context, reads, onlyThere bool) (context.Context, error) {
 	sc := scope.Of(ctx)
-	if err := d.Namespaces.Standing(ctx, sc); err != nil || d.Search.Touched(sc) {
+	listed, err := d.Namespaces.Listed(ctx, sc)
+	if err == nil && !listed && onlyThere {
+		err = d.there(ctx, sc)
+	}
+	if err != nil || d.Search.Touched(sc) {
 		return ctx, err
 	}
 	used, err := d.used(ctx, sc)
@@ -1590,6 +1595,20 @@ func (d *Domains) Enter(ctx context.Context, reads bool) (context.Context, error
 		}
 	}
 	return ctx, d.Search.Touch(ctx, sc)
+}
+
+// there refuses a scope that is not on the list and has no documents either. Another document store may hold some for a
+// namespace that nobody listed.
+func (d *Domains) there(ctx context.Context, sc scope.Scope) error {
+	missing := d.Namespaces.Holds(ctx, sc)
+	if !errors.Is(missing, namespaces.ErrGone) {
+		return missing
+	}
+	docs, err := d.Docs.List(ctx, documents.Query{Limit: 1})
+	if err != nil || len(docs) > 0 {
+		return err
+	}
+	return missing
 }
 
 // mayMake refuses whoever may not make a namespace.
@@ -4607,7 +4626,7 @@ func (d *Domains) Tool(ctx context.Context, name string, args []byte) (any, erro
 		if why := all[i].Check(args); why != "" {
 			return map[string]any{"error": why}, nil
 		}
-		if ctx, err = d.Enter(ctx, !all[i].Writes && !all[i].Edits); err != nil {
+		if ctx, err = d.Enter(ctx, !all[i].Writes && !all[i].Edits, false); err != nil {
 			return nil, err
 		}
 		if in, ok := asksForNews(args); ok && name == newsTool {

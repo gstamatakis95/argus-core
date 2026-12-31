@@ -551,12 +551,13 @@ func namespaceOut(n store.Namespace) *accessv1.Namespace {
 // What the rest of the program asks: who makes a request, whether they may do something, and who is on the team of a
 // namespace.
 
-// The headers that name the workspace of a request, as calls and as the workbench write it, and the person somebody who
-// may do everything acts for, escaped as in an address.
+// The headers that name the workspace of a request, as calls and as the workbench write it, the person somebody who may
+// do everything acts for, escaped as in an address, and, with any value, that the namespace has to be there already.
 const (
 	TenantHeader    = "Argus-Tenant"
 	WebTenantHeader = "X-Argus-Tenant"
 	ActorHeader     = "X-Argus-Actor"
+	ThereHeader     = "X-Argus-Only-There"
 )
 
 // tenantOf is the workspace a request names, or "".
@@ -4559,6 +4560,13 @@ func (g *Guard) May(ctx context.Context, action string, s scope.Scope) (bool, st
 		req.known[k] = a
 	}
 	return a.ok, a.why, err
+}
+
+// OnlyThere tells whether the request of a context is for a namespace that is there already. Any other request may name
+// a new one: reading in it finds nothing, and writing makes it.
+func (g *Guard) OnlyThere(ctx context.Context) bool {
+	req := of(ctx)
+	return req != nil && req.header.Get(ThereHeader) != ""
 }
 
 // Enter lets the request of a context into a namespace of its workspace, when it may take an action there. What is

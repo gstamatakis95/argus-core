@@ -114,6 +114,18 @@ async function sessionEnds(admin) {
   await soon("and it can be saved now", () => admin.locator(".insp-title", { hasText: "Delivery slot" }).count())
 }
 
+// ---- an old browser in front of a new Argus ----
+async function oldBrowser(browser) {
+  const page = await person(browser, base)
+  await page.context().addCookies([{ name: "argus_ns", value: "ghost-123", url: base }])
+  await page.reload()
+  await page.signIn("admin", "admin")
+  await page.waitForSelector(".toast:has-text('There is no namespace ghost-123 here. You are in default now.')")
+  check("a browser that remembers a namespace from elsewhere lands in the default one", await page.inputValue("#ns-select") === "default")
+  await page.snap("03-not-here")
+  await page.context().close()
+}
+
 async function main() {
   const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP argus.internal 127.0.0.1, MAP argus.test 127.0.0.1"] })
 
@@ -132,6 +144,7 @@ async function main() {
   await admin.waitForSelector(".rail .ident")
   check("admin owns the workspace", (await admin.textContent(".rail .ident")).includes("Owner"), await admin.textContent(".rail .ident"))
   check("nobody is warned on their own machine", !await admin.locator("[data-testid=standard-password]").count())
+  await oldBrowser(browser)
   await ownThings(admin)
   await twoTabs(admin)
   await sessionEnds(admin)

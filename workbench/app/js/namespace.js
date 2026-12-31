@@ -3,7 +3,7 @@
 // tab that is open already therefore stays in its namespace when another tab chooses one. On the hosted service the tenant comes from sign-in. Here it is always the default one. A namespace
 // can be cloned from here, and a sample opened (samples.js), as it is now or as it was known at earlier moments, one clone per moment. An
 // owner deletes one from here. Whoever stands in a namespace that is gone lands in another one, with a word about it.
-import { html, useState, useEffect, useRef, toast, timeView, plural, bus, Modal, namespace, cookieNamespace, forget, can, spaceCall, historyCall, service, setTenant, chosenTenant, chosenLast } from "./ui.js"
+import { html, useState, useEffect, useRef, toast, timeView, plural, bus, Modal, GONE, namespace, cookieNamespace, forget, can, spaceCall, historyCall, service, setTenant, chosenTenant, chosenLast } from "./ui.js"
 import { askText } from "./parts.js"
 
 const COOKIE = "argus_ns"
@@ -18,6 +18,7 @@ const openFirst = e => {
   e.target.showPicker()
 }
 
+let leaving = false   // the page is about to load again
 const remember = name => { document.cookie = `${COOKIE}=${encodeURIComponent(name)}; path=/; SameSite=Lax; max-age=31536000` }
 const startOver = () => {
   forget()
@@ -26,31 +27,30 @@ const startOver = () => {
 }
 
 export function choose(name) {
+  leaving = true
   remember(name)
   setTenant(chosenTenant())   // the cookie is about a namespace of this workspace, whatever another tab chose
   startOver()
 }
 
-// The page loads again outside the namespace it was in, and then says why. The cookie is left alone when another tab has
-// chosen a namespace since, or a workspace, so nobody else is moved. The first answer that tells of it counts.
-const NOTE = "argus.gone"
-let leaving = false
-function leave() {
+// The page loads again in the default namespace, and then says why. The cookie is left alone when another tab has chosen
+// a namespace since, or a workspace, so nobody else is moved. The first answer that tells of it counts.
+function leave(why) {
   if (leaving) return
   leaving = true
-  sessionStorage.setItem(NOTE, namespace)
+  sessionStorage.setItem(GONE, why)
   sessionStorage.setItem("argus.namespace", "default")
   if (chosenTenant() === chosenLast() && cookieNamespace() === namespace) remember("default")
   startOver()
 }
 bus.on("gone", leave)
 
-// Says once, after the page loaded again, that the namespace somebody was in is gone.
+// Says once, after the page loaded again, why it is not in the namespace that somebody was in.
 export function tellGone() {
-  const gone = sessionStorage.getItem(NOTE)
-  if (!gone) return
-  sessionStorage.removeItem(NOTE)
-  toast(`The namespace ${gone} was deleted. You are in ${namespace} now.`)
+  const why = sessionStorage.getItem(GONE)
+  if (!why || leaving) return
+  sessionStorage.removeItem(GONE)
+  toast(`${why} You are in ${namespace} now.`)
 }
 
 // What is in the namespace now, whatever moment the screens look at. Without an answer the question comes without it.
@@ -65,7 +65,7 @@ async function remove({ name, title }) {
   if (!typed) return
   try {
     await spaceCall("Delete", { name, confirm: typed })
-    leave()
+    leave(`The namespace ${name} was deleted.`)
   } catch (x) { toast(x.message, true) }
 }
 
@@ -200,7 +200,7 @@ export function NamespacePicker() {
   }
   const here = data.namespaces.find(n => n.name === data.current)
   const shown = data.namespaces.filter(n => n.state !== "failed" || n === here)
-  if (!here) shown.push({ name: data.current, title: data.current })   // never listed, or deleted by somebody else
+  if (!here) shown.push({ name: data.current, title: data.current })   // its documents are in a store of their own
   return html`<div class="ns-picker" data-testid="namespace-picker">
     <label for="ns-select">Namespace</label>
     ${adding

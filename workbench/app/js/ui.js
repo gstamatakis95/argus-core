@@ -54,12 +54,14 @@ export const setTenant = v => {
 export const chosenTenant = () => tenant
 // The namespace this page was opened in. The cookie belongs to all tabs, so another tab may have changed it since. When
 // that one went to another workspace, the cookie is about a namespace there, and this tab keeps the one it had.
+// A page that was just moved out of a namespace that is gone is in the default one, whatever the cookie says.
+export const GONE = "argus.gone"
 export const cookieNamespace = () => decoded((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
-export const namespace = tenant !== chosenLast() && sessionStorage.getItem("argus.namespace") || cookieNamespace()
+export const namespace = sessionStorage.getItem(GONE) ? "default" : tenant !== chosenLast() && sessionStorage.getItem("argus.namespace") || cookieNamespace()
 sessionStorage.setItem("argus.tenant", tenant)
 sessionStorage.setItem("argus.namespace", namespace)
 export const baseHeaders = () => {
-  const h = { "x-argus-namespace": namespace }
+  const h = { "x-argus-namespace": namespace, "x-argus-only-there": "1" }   // a screen makes no namespace by writing
   if (saysName()) h["x-argus-actor"] = encodeURIComponent(reviewer())
   if (token()) h.authorization = "Bearer " + token()
   if (tenant) h["x-argus-tenant"] = tenant
@@ -106,8 +108,13 @@ export const inWords = text => {
 // The same for one change of the ontology, which starts with the kind of the error.
 export const opInWords = text => inWords(text.replace(/^\w+: /, ""))
 
-// Whether the service said that the namespace of this page was deleted, which ends everything in it.
-const gone = said => [`the namespace ${namespace} was deleted`, `the namespace ${namespace} is being deleted`].some(s => String(said).startsWith(s))
+// Whether the service said that the namespace of this page was deleted, or is not there, which ends everything in it.
+// Then the page moves to another one (namespace.js), with a word about it.
+export function noticeGone(said) {
+  const of = `the namespace ${namespace} `, how = String(said).startsWith(of) && /^(was|is being) deleted|^is not here/.exec(String(said).slice(of.length))
+  if (how) bus.emit("gone", how[0] === "is not here" ? `There is no namespace ${namespace} here.` : `The namespace ${namespace} was deleted.`)
+  return !!how
+}
 
 // A request to the service. `reads` says that it changes nothing.
 async function api(url, { body, force, reads, headers: more }) {
@@ -136,7 +143,7 @@ async function api(url, { body, force, reads, headers: more }) {
       ended = true
       bus.emit("auth")
     }
-    if (data.code === "not_found" && gone(data.message)) bus.emit("gone")
+    const gone = noticeGone(data.message)
     const conflict = data.conflict || JSON.parse(decodeURIComponent(res.headers.get("x-argus-conflict") || "null"))
     if (res.status === 409 && conflict && !force)   // someone else got there first: let the person decide
       return new Promise((resolve, reject) => bus.emit("conflict", { conflict,
@@ -147,7 +154,7 @@ async function api(url, { body, force, reads, headers: more }) {
         } }))
     if (res.status === 403 && more?.["argus-settings"]) forgetPicks()   // the next try goes to the standard model
     const d = data.detail || data.message
-    throw Object.assign(new Error(typeof d === "string" ? inWords(d) : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`), { code: data.code })
+    throw Object.assign(new Error(typeof d === "string" ? inWords(d) : Array.isArray(d) ? d.map(x => x.msg).join(", ") : `Request failed (${res.status})`), { code: data.code, gone })
   }
   const change = res.headers.get("x-argus-undo")
   if (change && data && typeof data === "object") undoOf.set(data, change)
@@ -219,7 +226,10 @@ export const rows = async call => {
 export async function exported(path, params) {
   const q = new URLSearchParams(Object.entries({ ...timeView.get(), ...params }).filter(([, v]) => v !== "" && v != null))
   const res = await fetch(q.size ? `${path}?${q}` : path, { headers: baseHeaders() })
-  if (!res.ok) throw new Error(`The export failed (${res.status})`)
+  if (!res.ok) {
+    noticeGone((await res.json().catch(() => ({}))).detail)
+    throw new Error(`The export failed (${res.status})`)
+  }
   return res
 }
 // Fetch a file and hand it to the browser as a download.
