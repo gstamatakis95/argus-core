@@ -3,8 +3,9 @@
 //
 // Records with about the same fields are of one kind. A kind says what of its records belongs in the graph: which
 // fields name things (a host, a user, a rule) and which are facts about the record or about one of those things. Argus
-// proposes that from the fields it sees, and people correct it. It is then applied to every record of the kind, old
-// and new. All other fields stay on the record. A record that fits no kind is searched and filtered all the same.
+// proposes that from the fields it sees, and people correct it. The objects of a list can be things of their own: a
+// vulnerability that affects two packages has each package with its own fixed version. A kind is applied to every record
+// of it, old and new. All other fields stay on the record. A record that fits no kind is searched and filtered all the same.
 //
 // A field can also hold the id of a record of another kind, such as the customer_id of a ticket. The two records are
 // then linked in the graph.
@@ -19,7 +20,8 @@ import "argus/common/v1/common.proto";
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1;recordsv1";
 
 service RecordsService {
-  // FindRecords filters the current records of a namespace by any of their fields.
+  // FindRecords filters the current records of a namespace by any of their fields. Filters on fields of one list hold
+  // for the same item of it.
   rpc FindRecords(FindRecordsRequest) returns (FindRecordsResponse);
   // GetFields says which fields the records have, how many records have each, and what is in them.
   rpc GetFields(GetFieldsRequest) returns (GetFieldsResponse);
@@ -68,7 +70,9 @@ message Record {
 
 message FindRecordsRequest {
   argus.common.v1.Scope scope = 1;
-  repeated Filter filters = 2;  // all of them have to hold
+  // All of them have to hold. Those on fields of one list, such as affected[].name and affected[].fixed, hold for the
+  // same item. Several that compare one field with a value, other than from and up to, may hold for different items.
+  repeated Filter filters = 2;
   string kind_id = 3;           // only of this kind, "none" for the records that fit none
   repeated string columns = 4;  // the fields to return, the first ones of each record when empty
   argus.common.v1.PageRequest page = 5;
@@ -126,13 +130,18 @@ enum Goes {
   GOES_UNSPECIFIED = 0;
   GOES_THING = 1;  // it names a thing, which is linked to the record
   GOES_FACT = 2;   // it is a fact
+  // Each object of a list, such as affected[], is a thing of its own, linked to the record. The things and facts of the
+  // fields in it then belong to it, so that values that stand together stay together.
+  GOES_ITEM = 3;
 }
 
 message Rule {
   string field = 1;
   Goes goes = 2;
-  string name = 3;    // the class of the thing, or what the fact is called
-  string about = 4;   // for a fact: the field that names the thing it is about, empty for the record itself
+  string name = 3;    // the class of the thing or of the items, or what the fact is called
+  // For a fact: the field that names the thing it is about. Empty for the record itself, or for the item that the field
+  // lies in when there is a rule for its list.
+  string about = 4;
   bool people = 5;    // somebody set this rule, else argus proposed it
   // For a thing that is a record itself: the id of its kind, and the field of that kind that has the same value. A
   // ticket with the customer_id C-100 leads to the customer whose id is C-100. The name is then that of the kind. Leave

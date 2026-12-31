@@ -3,8 +3,9 @@
 //
 // Records with about the same fields are of one kind. A kind says what of its records belongs in the graph: which
 // fields name things (a host, a user, a rule) and which are facts about the record or about one of those things. Argus
-// proposes that from the fields it sees, and people correct it. It is then applied to every record of the kind, old
-// and new. All other fields stay on the record. A record that fits no kind is searched and filtered all the same.
+// proposes that from the fields it sees, and people correct it. The objects of a list can be things of their own: a
+// vulnerability that affects two packages has each package with its own fixed version. A kind is applied to every record
+// of it, old and new. All other fields stay on the record. A record that fits no kind is searched and filtered all the same.
 //
 // A field can also hold the id of a record of another kind, such as the customer_id of a ticket. The two records are
 // then linked in the graph.
@@ -166,6 +167,9 @@ const (
 	Goes_GOES_UNSPECIFIED Goes = 0
 	Goes_GOES_THING       Goes = 1 // it names a thing, which is linked to the record
 	Goes_GOES_FACT        Goes = 2 // it is a fact
+	// Each object of a list, such as affected[], is a thing of its own, linked to the record. The things and facts of the
+	// fields in it then belong to it, so that values that stand together stay together.
+	Goes_GOES_ITEM Goes = 3
 )
 
 // Enum value maps for Goes.
@@ -174,11 +178,13 @@ var (
 		0: "GOES_UNSPECIFIED",
 		1: "GOES_THING",
 		2: "GOES_FACT",
+		3: "GOES_ITEM",
 	}
 	Goes_value = map[string]int32{
 		"GOES_UNSPECIFIED": 0,
 		"GOES_THING":       1,
 		"GOES_FACT":        2,
+		"GOES_ITEM":        3,
 	}
 )
 
@@ -416,12 +422,14 @@ func (x *Record) GetFields() int32 {
 }
 
 type FindRecordsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Filters       []*Filter              `protobuf:"bytes,2,rep,name=filters,proto3" json:"filters,omitempty"`             // all of them have to hold
-	KindId        string                 `protobuf:"bytes,3,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"` // only of this kind, "none" for the records that fit none
-	Columns       []string               `protobuf:"bytes,4,rep,name=columns,proto3" json:"columns,omitempty"`             // the fields to return, the first ones of each record when empty
-	Page          *v1.PageRequest        `protobuf:"bytes,5,opt,name=page,proto3" json:"page,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Scope *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	// All of them have to hold. Those on fields of one list, such as affected[].name and affected[].fixed, hold for the
+	// same item. Several that compare one field with a value, other than from and up to, may hold for different items.
+	Filters       []*Filter       `protobuf:"bytes,2,rep,name=filters,proto3" json:"filters,omitempty"`
+	KindId        string          `protobuf:"bytes,3,opt,name=kind_id,json=kindId,proto3" json:"kind_id,omitempty"` // only of this kind, "none" for the records that fit none
+	Columns       []string        `protobuf:"bytes,4,rep,name=columns,proto3" json:"columns,omitempty"`             // the fields to return, the first ones of each record when empty
+	Page          *v1.PageRequest `protobuf:"bytes,5,opt,name=page,proto3" json:"page,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -853,12 +861,14 @@ func (x *GetRecordRequest) GetId() string {
 }
 
 type Rule struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Field  string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
-	Goes   Goes                   `protobuf:"varint,2,opt,name=goes,proto3,enum=argus.records.v1.Goes" json:"goes,omitempty"`
-	Name   string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`      // the class of the thing, or what the fact is called
-	About  string                 `protobuf:"bytes,4,opt,name=about,proto3" json:"about,omitempty"`    // for a fact: the field that names the thing it is about, empty for the record itself
-	People bool                   `protobuf:"varint,5,opt,name=people,proto3" json:"people,omitempty"` // somebody set this rule, else argus proposed it
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Field string                 `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
+	Goes  Goes                   `protobuf:"varint,2,opt,name=goes,proto3,enum=argus.records.v1.Goes" json:"goes,omitempty"`
+	Name  string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"` // the class of the thing or of the items, or what the fact is called
+	// For a fact: the field that names the thing it is about. Empty for the record itself, or for the item that the field
+	// lies in when there is a rule for its list.
+	About  string `protobuf:"bytes,4,opt,name=about,proto3" json:"about,omitempty"`
+	People bool   `protobuf:"varint,5,opt,name=people,proto3" json:"people,omitempty"` // somebody set this rule, else argus proposed it
 	// For a thing that is a record itself: the id of its kind, and the field of that kind that has the same value. A
 	// ticket with the customer_id C-100 leads to the customer whose id is C-100. The name is then that of the kind. Leave
 	// record_field empty when you set a rule, and argus finds the field.
@@ -1392,12 +1402,13 @@ const file_argus_records_v1_records_proto_rawDesc = "" +
 	"\n" +
 	"SHAPE_DATE\x10\x03\x12\x10\n" +
 	"\fSHAPE_YES_NO\x10\x04\x12\x0f\n" +
-	"\vSHAPE_PROSE\x10\x05*;\n" +
+	"\vSHAPE_PROSE\x10\x05*J\n" +
 	"\x04Goes\x12\x14\n" +
 	"\x10GOES_UNSPECIFIED\x10\x00\x12\x0e\n" +
 	"\n" +
 	"GOES_THING\x10\x01\x12\r\n" +
-	"\tGOES_FACT\x10\x022\xb3\x03\n" +
+	"\tGOES_FACT\x10\x02\x12\r\n" +
+	"\tGOES_ITEM\x10\x032\xb3\x03\n" +
 	"\x0eRecordsService\x12Z\n" +
 	"\vFindRecords\x12$.argus.records.v1.FindRecordsRequest\x1a%.argus.records.v1.FindRecordsResponse\x12T\n" +
 	"\tGetFields\x12\".argus.records.v1.GetFieldsRequest\x1a#.argus.records.v1.GetFieldsResponse\x12I\n" +

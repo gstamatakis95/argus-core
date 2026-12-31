@@ -233,6 +233,8 @@ func words(e expr.Expr) string {
 	case expr.Listed:
 		return fmt.Sprintf("%s %s %v", strings.TrimSuffix(x.Col+"."+x.Name, "."),
 			[]string{"is set", "is", "contains", "from", "up to"}[x.Test], x.Vals)
+	case expr.Within:
+		return fmt.Sprintf("one of %s.%s has %s", x.Col, x.Name, words(x.Where))
 	case expr.Junction:
 		op := " and "
 		if x.Any {

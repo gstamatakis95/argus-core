@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -3685,23 +3686,39 @@ func (g recordGraph) Words(ctx context.Context, s records.Spec) (records.Spec, e
 	if err != nil || s.Out {
 		return s, err
 	}
-	thingOf := map[string]records.Rule{}
-	for i := range s.Rules {
-		if r := &s.Rules[i]; r.Thing() {
-			if err := w.thing(ctx, s, r); err != nil {
-				return s, err
-			}
-			thingOf[r.Field] = *r
+	of := map[string]records.Rule{"": {Class: s.Class}}
+	for _, r := range inOrder(s.Rules) {
+		if r.Fact() {
+			err = w.fact(ctx, r, of[cmp.Or(r.About, r.In)])
+		} else {
+			err = w.thing(ctx, s, r, of[r.In])
+			of[r.Field] = *r
 		}
-	}
-	for i := range s.Rules {
-		if r := &s.Rules[i]; !r.Thing() {
-			if err := w.fact(ctx, s, r, thingOf[r.About]); err != nil {
-				return s, err
-			}
+		if err != nil {
+			return s, err
 		}
 	}
 	return s, nil
+}
+
+// inOrder are the rules with those that others need before them: the lists from the outside in, then the things, then
+// the facts.
+func inOrder(rules []records.Rule) []*records.Rule {
+	out := make([]*records.Rule, len(rules))
+	for i := range rules {
+		out[i] = &rules[i]
+	}
+	rank := func(r *records.Rule) int {
+		switch {
+		case r.Item():
+			return len(r.Field) - math.MaxInt32
+		case r.Thing():
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(out, func(a, b *records.Rule) int { return cmp.Compare(rank(a), rank(b)) })
+	return out
 }
 
 // class finds or adds a class. It is out when it was known and is no longer in the ontology.
@@ -3774,38 +3791,38 @@ func (w *wording) leads(label, domain string) bool {
 	})
 }
 
-// thing finds the class of a thing and the property that links records to it.
-func (w *wording) thing(ctx context.Context, s records.Spec, r *records.Rule) error {
+// thing finds the class of a thing or of the items of a list, and the property that links it to the record or to the
+// item that it belongs to. What belongs to an item that people took out is out too.
+func (w *wording) thing(ctx context.Context, s records.Spec, r *records.Rule, of records.Rule) error {
+	if r.Out = of.Out; r.Out {
+		return nil
+	}
 	var err error
 	r.Class, r.Out, err = w.class(ctx, r.Class, r.Name, "Named in the field "+r.Field+" of "+s.Name)
 	if err != nil || r.Out {
 		return err
 	}
 	r.Property, r.Out, err = w.property(ctx, r.Property, registry.Op{"op": "add_property", "kind": "object",
-		"label": r.Link, "definition": "The field " + r.Field + " of the record", "domain": s.Class,
-		"range": r.Class, "cardinality": oneOrMany(r.Field)})
+		"label": r.Link, "definition": "The field " + r.Field + " of the record", "domain": of.Class,
+		"range": r.Class, "cardinality": oneOrMany(r)})
 	return err
 }
 
-// fact finds the property of a fact about the record, or about one of its things.
-func (w *wording) fact(ctx context.Context, s records.Spec, r *records.Rule, about records.Rule) error {
-	domain := s.Class
-	if r.About != "" {
-		if r.Out = about.Out; r.Out {
-			return nil
-		}
-		domain = about.Class
+// fact finds the property of a fact about the record, about one of its things or about one of its items.
+func (w *wording) fact(ctx context.Context, r *records.Rule, about records.Rule) error {
+	if r.Out = about.Out; r.Out {
+		return nil
 	}
 	var err error
 	r.Property, r.Out, err = w.property(ctx, r.Property, registry.Op{"op": "add_property", "kind": "data",
-		"label": r.Name, "definition": "The field " + r.Field + " of the record", "domain": domain, "range": r.Range,
-		"cardinality": oneOrMany(r.Field)})
+		"label": r.Name, "definition": "The field " + r.Field + " of the record", "domain": about.Class,
+		"range": r.Range, "cardinality": oneOrMany(r)})
 	return err
 }
 
-// oneOrMany is how many values a field has in one record.
-func oneOrMany(field string) string {
-	if strings.Contains(field, "[]") {
+// oneOrMany is how many values a field has in one record, or in one item when it belongs to that.
+func oneOrMany(r *records.Rule) string {
+	if strings.Contains(strings.TrimPrefix(r.Field, r.In), "[]") {
 		return "many"
 	}
 	return "one"
@@ -3850,10 +3867,9 @@ func (g recordGraph) Write(ctx context.Context, e records.Entry) (string, json.R
 		in.Source = &e.Doc
 	}
 	for i, t := range e.Things {
-		in.Things = append(in.Things, knowledge.RecordThing{ClassID: t.Rule.Class, Name: t.Line.Value,
-			At: valueSpan(e.Doc, t.Line), Entity: t.Entity, Self: t.Self})
-		in.Facts = append(in.Facts, knowledge.RecordFact{PropertyID: t.Rule.Property, Subject: knowledge.Itself,
-			Object: i, At: lineSpan(e.Doc, t.Line)})
+		in.Things = append(in.Things, thingIn(e.Doc, t))
+		in.Facts = append(in.Facts, knowledge.RecordFact{PropertyID: t.Rule.Property, Subject: t.In, Object: i,
+			At: lineSpan(e.Doc, t.Line)})
 	}
 	for _, f := range e.Facts {
 		in.Facts = append(in.Facts, knowledge.RecordFact{PropertyID: f.Rule.Property, Subject: f.About,
@@ -3865,6 +3881,16 @@ func (g recordGraph) Write(ctx context.Context, e records.Entry) (string, json.R
 	}
 	raw, err := json.Marshal(out)
 	return out.Entity, raw, err
+}
+
+// thingIn is a thing of a record, or an item of one of its lists, as the graph takes it.
+func thingIn(d documents.Document, t records.Named) knowledge.RecordThing {
+	out := knowledge.RecordThing{ClassID: t.Rule.Class, Name: t.Line.Value, At: valueSpan(d, t.Line), Entity: t.Entity,
+		Self: t.Self}
+	if t.Rule.Item() {
+		out.Name, out.At, out.Item, out.In = t.Label, lineSpan(d, t.Line), t.Key, t.In
+	}
+	return out
 }
 
 // lineSpan is a line of a record as evidence.
