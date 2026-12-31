@@ -353,6 +353,41 @@ func TestAKindWaitsForAPerson(t *testing.T) {
 	l.want(set.Kind.Records == 2 && set.Kind.NameField == "name" && l.kinds().Unsorted == 0, "kind: %v", set.Kind)
 }
 
+// midway is a graph where something happens while the rules of a kind get their places, once.
+type midway struct {
+	records.Graph
+	then func()
+}
+
+// Words has it happen after the answer.
+func (g *midway) Words(ctx context.Context, s records.Spec) (records.Spec, error) {
+	out, err := g.Graph.Words(ctx, s)
+	if then := g.then; then != nil {
+		g.then = nil
+		then()
+	}
+	return out, err
+}
+
+// TestAJobSeesThatItsKindChanged takes a kind out of the graph while a job that read it before is about to write its
+// records. The job goes by what the person said last. It used to write them all the same, and the job of the second
+// change took them out again, for as long as the first one went on.
+func TestAJobSeesThatItsKindChanged(t *testing.T) {
+	d, srv := serve(t, &settingsv1.Settings{Extraction: &settingsv1.Extraction{ReadNew: proto.String("none")}})
+	l := client{t: t, d: d, srv: srv}
+	l.drop("alerts.jsonl", someAlerts(6)...)
+	k := l.kinds().Kinds[0]
+	k.Active = true
+	d.Records.Graph = &midway{Graph: d.Records.Graph, then: func() {
+		off := l.kinds().Kinds[0]
+		off.Active = false
+		l.setKind(off)
+	}}
+	l.setKind(k)
+	k = l.kinds().Kinds[0]
+	l.want(!k.Active && k.Waiting == 0 && len(l.stated()) == 0, "%d wait, the graph says %v", k.Waiting, l.stated())
+}
+
 // told is a source of entries with fields.
 type told []documents.Entry
 
