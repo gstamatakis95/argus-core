@@ -238,7 +238,8 @@ function Shell({ away, onOutside }) {
     loadTeam()
     restoreUploads()
   }, [])
-  usePulse(location.hash.split("?")[0] || "#/overview")
+  const left = error => { if (notIn(error)) onOutside() }   // the workspace was erased, or they were taken out of it
+  usePulse(location.hash.split("?")[0] || "#/overview", left)
   const graph = useData(() => ontologyCall("GetGraph"), [])
   const summary = useData(() => benchCall("GetOverview"), [])
   useEffect(() => { window.scrollTo(0, 0) }, [route.view, route.id])
@@ -249,7 +250,7 @@ function Shell({ away, onOutside }) {
   const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0
   const unread = team.unread + alerts.unread
   useEffect(() => { document.title = [titleOf(route.view), NAME].filter(Boolean).join(" · ") }, [route.view])
-  useEffect(() => { if (!g && notIn(graph.error)) onOutside() }, [graph.error])   // it was erased, or they were taken out of it
+  useEffect(() => left(graph.error), [graph.error])
   let view
   if (!g) view = graph.error ? html`<${Empty} title="Could not reach the service" bad>${graph.error.message}<//>` : html`<${Skeleton}/>`
   else view = html`<${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/><${Screen} route=${route} graph=${g}/>`

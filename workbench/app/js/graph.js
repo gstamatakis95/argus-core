@@ -114,6 +114,25 @@ function engine(canvas, tip, on) {
     run()
   }
 
+  // Pushes a node off a link of others. On top of it, it would hide the link and take the clicks meant for it.
+  function clear(a, e) {
+    const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y, t = ((a.x - e.s.x) * dx + (a.y - e.s.y) * dy) / (dx * dx + dy * dy || 1)
+    if (t <= 0 || t >= 1) return
+    const px = a.x - e.s.x - t * dx, py = a.y - e.s.y - t * dy, d = Math.hypot(px, py) || 1, room = rr(a) * 1.2 + 20 / view.k
+    if (d >= room) return
+    const f = (room - d) / d * 0.6 * alpha
+    a.vx += px * f
+    a.vy += py * f
+    for (const b of [e.s, e.t]) {
+      b.vx -= px * f * 0.3
+      b.vy -= py * f * 0.3
+    }
+  }
+  function clearLinks() {
+    if (edges.length * nodes.length > 60000) return   // too many to look at in every frame, and too full to have room
+    for (const e of edges) for (const a of nodes) if (a !== e.s && a !== e.t) clear(a, e)
+  }
+
   function tick() {
     const n = nodes.length
     for (let i = 0; i < n; i++) {
@@ -142,6 +161,7 @@ function engine(canvas, tip, on) {
       e.t.vx -= fx
       e.t.vy -= fy
     }
+    clearLinks()
     for (const a of nodes) {
       a.vx -= a.x * 0.014 * alpha
       a.vy -= a.y * 0.014 * alpha

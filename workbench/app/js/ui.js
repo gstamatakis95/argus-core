@@ -93,7 +93,6 @@ export const PAST = "You are looking at another point in time. Go back to now (t
 // What the service refuses, without its ids and the names of its fields. The address of a provider that does not answer
 // is for whoever manages the settings.
 const WORDS = [
-  [/label '(.+)' already used by \S+/, "“$1” is already the name of something else"],
   [/\b(cls|prp)_\w+ is deprecated/, "it was retired in the meantime"],
   [/There is no subject sbj_\w+ in this taxonomy/i, "This subject is not in the taxonomy any more. Somebody may have removed it"],
   [/^not found: 'doc_\w+'$/, "This source was removed."],

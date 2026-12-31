@@ -7,6 +7,7 @@
 //     --set 'sign_in.creators=[dana@example.org]' &
 //   node tests/ui/all-signin.js http://127.0.0.1:8766 [screenshot-dir]
 const person = require("./lib/person.js")
+const calls = require("./lib/calls.js")
 
 async function signIn({ page, base, link }, name) {
   await link(/^Sign in with/).click()
@@ -161,6 +162,23 @@ async function outside({ page, base, open, press, dialog, says, check, arrives }
   await carl.page.goto(`${base}/?once-more`)
   await carl.press("Sign out")
   await check("and Sign out leads out", () => carl.link(/^Sign in with/).isVisible())
+
+  // he is at work when somebody takes him out, and the workbench notices by itself
+  await signIn({ ...carl, base }, "Carl")
+  await carl.press("Open", welcome)
+  await carl.page.locator(".rail .ident").waitFor()
+  await carl.open("facts")
+  const access = async (p, call, data) => {
+    const r = await p.request.post(base + calls.address(`AccessService/${call}`), { data })
+    await check(`${call} answers`, r.ok(), await r.text())
+    return r.json()
+  }
+  const { user, workspaces: [{ id: tenant }] } = await access(carl.page, "Me", {})
+  await access(page, "RemoveMember", { tenant, user_id: user.id })
+  await welcome.waitFor({ timeout: 20000 }).catch(() => {})   // it asks every few seconds
+  await check("whoever is taken out of the workspace sees the welcome screen", () => welcome.isVisible(), carl.here())
+  await check("and nothing of the workspace", async () => !await carl.page.locator(".rail").count())
+  await check("nor a way back into it", async () => /in no workspace yet/.test(await welcome.innerText()) && !await carl.button("Open", welcome).count())
 
   // the workspace goes, with its id typed
   await open("people/workspaces")
