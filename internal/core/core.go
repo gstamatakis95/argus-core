@@ -616,7 +616,7 @@ func (d *Domains) Together(ctx context.Context, fn func(ctx context.Context) err
 
 // TryChange runs a change, says what it would touch and takes it back.
 func (d *Domains) TryChange(ctx context.Context, sc scope.Scope, run func(ctx context.Context)) (*Summary, error) {
-	sts, err := d.changeable(ctx, sc)
+	sts, err := d.movable(ctx, sc)
 	if err != nil {
 		return nil, err
 	}
@@ -793,7 +793,7 @@ func (d *Domains) Undo(ctx context.Context, c *AgentChange, by string, force boo
 	if err != nil {
 		return err
 	}
-	return within(ctx, sts, (*store.Store).InTx, func(ctx context.Context) error {
+	if err := within(ctx, sts, (*store.Store).InTx, func(ctx context.Context) error {
 		gone, err := d.undoOntology(ctx, c, by, force)
 		if err != nil {
 			return err
@@ -817,7 +817,10 @@ func (d *Domains) Undo(ctx context.Context, c *AgentChange, by string, force boo
 			err = fmt.Errorf("%s was undone meanwhile", c.ID)
 		}
 		return err
-	})
+	}); err != nil {
+		return err
+	}
+	return d.dropAdded(ctx, c, by)
 }
 
 // addedEntities are the ids of the entities that a change added.
@@ -860,19 +863,26 @@ func restore(ctx context.Context, sts []*store.Store, c *AgentChange, by string,
 	for _, st := range sts {
 		at[st.DB().Schema()] = st
 	}
-	for _, k := range slices.Backward(c.kept()) {
+	ks := slices.DeleteFunc(c.kept(), func(k store.Kept) bool {
 		st := at[k.Schema]
-		if st == nil || st.Table(k.Kind) == nil || k.Schema == registry.Schema && !ownSets(k) {
-			continue
+		return st == nil || st.Table(k.Kind) == nil || k.Schema == registry.Schema && !ownSets(k)
+	})
+	slices.Reverse(ks)
+	for len(ks) > 0 {
+		n := 1
+		for n < len(ks) && ks[n].Schema == ks[0].Schema && ks[n].Kind == ks[0].Kind {
+			n++
 		}
-		ctx := st.Acting(ctx, "human", by, "undo "+c.ID, true)
-		err := st.Restore(ctx, k, force || k.Schema == registry.Schema)
+		st := at[ks[0].Schema]
+		err := st.Restore(st.Acting(ctx, "human", by, "undo "+c.ID, true), ks[:n],
+			force || ks[0].Schema == registry.Schema)
 		if later, ok := errors.AsType[*store.MovedOn](err); ok {
 			later.Kind = cmp.Or(shownKinds[later.Kind], later.Kind)
 		}
 		if err != nil {
 			return err
 		}
+		ks = ks[n:]
 	}
 	return nil
 }
@@ -4148,9 +4158,52 @@ func (s schemaEdits) Revert(ctx context.Context, csID, reviewer string, force bo
 	return res, err
 }
 
-// RevertChangeSet undoes a change set, and what it had moved goes back with it. All of it is refused with a
-// store.MovedOn when a fact or an entity still needs a class or property that would go, unless force is set. The result
-// has no change set when later changes stand in the way, which it lists.
+// versionNow is the version of the ontology of the context.
+func (d *Domains) versionNow(ctx context.Context) (string, error) {
+	reg, err := d.RegistryIn(ctx)
+	if err != nil {
+		return "", err
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	return o.VersionString(), nil
+}
+
+// wholeChange is the kept change that a change set is a part of, such as the merge of an ontology with its entities and
+// documents. It is nil when there is none, or it was undone. A change is kept right after it was made.
+func (d *Domains) wholeChange(ctx context.Context, set string) (*AgentChange, error) {
+	made, err := d.RegStore.For(ctx, scope.Of(ctx))
+	if err != nil {
+		return nil, err
+	}
+	row, err := made.Get(ctx, registry.ChangeSets, set)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	r, err := d.ReviewIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	near, err := r.Store().Rows(ctx, review.AgentChanges, store.Query{Where: expr.And(expr.IsNull("undone_at"),
+		expr.Ge("created_at", row["created_at"])), Order: []expr.Order{expr.Asc("created_at")}, Limit: 5})
+	if err != nil {
+		return nil, err
+	}
+	for _, x := range near {
+		c := changeOf(x)
+		if slices.ContainsFunc(c.kept(), func(k store.Kept) bool { return k.Kind == changeSets && k.ID == set }) {
+			return c, nil
+		}
+	}
+	return nil, nil
+}
+
+// RevertChangeSet undoes a change set, and what it had moved goes back with it. When it came with entities, such as a
+// merge of an ontology, all of that change is undone. It is refused with a store.MovedOn when a fact or an entity still
+// needs a class or property that would go, unless force is set. The result has no change set when later changes stand
+// in the way, which it lists.
 func (d *Domains) RevertChangeSet(ctx context.Context, id, by string, force bool) (*registry.Result, review.Migration,
 	error) {
 	var res *registry.Result
@@ -4176,6 +4229,15 @@ func (d *Domains) RevertChangeSet(ctx context.Context, id, by string, force bool
 		}
 		return d.Unused(ctx, res.Removed(), force)
 	})
+	if later, ok := errors.AsType[*store.MovedOn](err); ok && later.UsedBy != "" {
+		c, lost := d.wholeChange(ctx, id)
+		if lost != nil || c == nil {
+			return nil, back, cmp.Or(lost, err)
+		}
+		if err = d.Undo(ctx, c, by, false); err == nil {
+			res.Version, err = d.versionNow(ctx)
+		}
+	}
 	if err != nil {
 		return nil, back, err
 	}

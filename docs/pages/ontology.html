@@ -34,12 +34,43 @@
 <tr><td>Say which values it may have</td><td>For a property whose value is one of a list. A fact with another value waits until a person looks at it. Once you allow that value, the facts that waited for it count</td></tr>
 <tr><td>Make a class a fixed list</td><td>Agents link to what is in it and add nothing, see <a href="#fixed-lists">fixed lists</a></td></tr>
 <tr><td>Merge into another</td><td>Entities and facts move over, see <a href="review.html#merging-classes-and-properties">merging</a></td></tr>
+<tr><td>Split</td><td>Its entities or facts are shared out between the parts, see <a href="review.html#splitting-a-class-or-property">splitting</a></td></tr>
 <tr><td>Retire</td><td>It stays in the history, and agents do not propose it again</td></tr>
 <tr><td>Lock or unlock</td><td>Agents cannot change what is locked. Whatever you edit is locked by itself</td></tr>
 </tbody>
 </table>
 <p><strong>In plain words.</strong> Under <strong>Prompts and guidance</strong>, or in a proposal, write "merge client into account, then rename region to territory". You see what it would do before you apply it.</p>
 <p><strong>As a proposal.</strong> For a change that deserves a second opinion, press <strong>Propose a change</strong>. The page shows how many entities and facts it touches, people vote and discuss, and somebody who may edit the ontology applies or declines it.</p>
+
+<h2 id="merge-and-split-whole-ontologies">Merge and split whole ontologies</h2>
+<p>One namespace has one ontology. Two teams that worked apart can join theirs, and one that grew too wide can hand a part over.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/whole-ontologies-phone.svg">
+<img src="../diagrams/whole-ontologies.svg" alt="Another namespace or a file is matched class by class and comes in. A part you choose moves out into a new namespace. Each can bring back what the other did."></picture>
+<h3 id="bring-one-in">Bring one in</h3>
+<p>Under <strong>Merge</strong>, press <strong>Bring in another ontology</strong>. Choose a namespace of your workspace, or a file: OWL as Turtle or RDF/XML, or the JSON that Argus exports.</p>
+<img src="../img/workbench/bring-in.png" alt="Each class of the other ontology with what becomes of it here, and the numbers of what comes in on the right">
+<table>
+<thead><tr><th>In the other one</th><th>Here</th></tr></thead>
+<tbody>
+<tr><td>A class or property of the same id or the same name</td><td>They are one. What you wrote stays, and the other names are added</td></tr>
+<tr><td>One that nothing here is like</td><td>It is added</td></tr>
+<tr><td>One with nearly the name of another</td><td>It is added too, and listed under <strong>To look at</strong>. Say <strong>They are the same</strong> if they are</td></tr>
+<tr><td>An entity of the same name and class</td><td>They are one, with the names of both</td></tr>
+<tr><td>A fact that is known here</td><td>It is there once, with the quotes of both</td></tr>
+<tr><td>A document</td><td>It comes along and is not read again. A document with the same text is there once</td></tr>
+</tbody>
+</table>
+<p>You choose for each class and property: the same as one here, new, or left out. A file brings classes and properties only, and so does a namespace when you tick <strong>Only the classes and properties</strong>. The other namespace stays as it is. <strong>Undo</strong> takes out everything that came in, from the message or later under <strong>History</strong>.</p>
+<h3 id="split-a-part-off">Split a part off</h3>
+<p>Under <strong>Split</strong>, press <strong>Choose the classes</strong>. A class takes everything below it along, with its properties, entities, facts, quotes and documents.</p>
+<img src="../img/workbench/split-part.png" alt="The tree of classes with one of them ticked, and on the right what goes and what is on both sides afterwards">
+<ul>
+<li>The new namespace gets the settings and roles of this one. The part leaves here only once it is complete there.</li>
+<li>Some classes are on both sides afterwards: those the part refers to, and those that something here still points to. The screen names each with the reason.</li>
+<li>With <strong>It stays too</strong> you get a copy, and nothing changes here.</li>
+<li><strong>Undo</strong> brings the part back here and leaves the new namespace as it is. To bring back what was added there since, merge the new namespace in.</li>
+</ul>
+<p>Agents use <code>compare_ontologies</code>, <code>merge_ontology</code>, <code>plan_ontology_split</code> and <code>split_ontology</code>. Both need the right to edit the ontology, and a split also needs the right to make a namespace. A file may have up to 32 MB. A graph of 4,000 entities and 12,000 facts takes a few seconds to merge, and about ten to split or to undo.</p>
 
 <h2 id="fixed-lists">Fixed lists</h2>
 <p>Some things you already know in full: your services, your customers, your offices. Add them, or let a spreadsheet do it, and then choose <strong>Fixed list</strong> on the class. From then on agents link what they read to the names and other names on the list, and never add to it.</p>

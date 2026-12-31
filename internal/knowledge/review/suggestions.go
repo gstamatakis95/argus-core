@@ -2590,12 +2590,13 @@ func (f *pairFinder) pairs() []SchemaPair {
 // retracts its facts. When a change is undone, what it moved goes back.
 
 // Migration counts what bringing the graph in line with the ontology changed. Restored counts the facts and entities
-// that an undo brought back to life.
+// that an undo brought back to life, and Moved the entities that went to another namespace.
 type Migration struct {
 	Retyped   int `json:"retyped"`
 	Repointed int `json:"repointed"`
 	Queued    int `json:"queued"`
 	Retracted int `json:"retracted"`
+	Moved     int `json:"moved,omitempty"`
 	Restored  int `json:"restored,omitempty"`
 }
 
@@ -2623,6 +2624,11 @@ func partsOf(op registry.Op) []string {
 	return out
 }
 
+// keptSplit tells whether an op is a split that leaves its source in use.
+func keptSplit(op registry.Op) bool {
+	return registry.Kind(op) == "split" && store.Bool(op, "keep_source")
+}
+
 // inUse tells whether an element is accepted. It is false for one that does not exist.
 func inUse(o *registry.Ontology, id string) bool {
 	switch el := o.Get(id).(type) {
@@ -2644,7 +2650,7 @@ type migrator struct {
 }
 
 // MigrateSchema brings entities and facts in line with applied ops. What an op did not retire yet, because it is
-// planned or because a split kept its source, keeps its data.
+// planned, keeps its data. A split that keeps its source moves what its parts name.
 func (g KnowledgeGraph) MigrateSchema(ctx context.Context, ops []registry.Op, o *registry.Ontology) (Migration, error) {
 	k, err := g.k(ctx)
 	if err != nil {
@@ -2653,7 +2659,7 @@ func (g KnowledgeGraph) MigrateSchema(ctx context.Context, ops []registry.Op, o 
 	m := &migrator{k: k, o: o}
 	for _, op := range ops {
 		id := retiree(op)
-		if !movesData(op) || o.Get(id) == nil || inUse(o, id) {
+		if !movesData(op) || o.Get(id) == nil || inUse(o, id) && !keptSplit(op) {
 			continue
 		}
 		if err := m.migrate(ctx, id, op); err != nil {
@@ -2676,18 +2682,126 @@ func (m *migrator) migrate(ctx context.Context, id string, op registry.Op) (err 
 	case merge:
 		return m.set(ctx, knowledge.Assertions, expr.Eq("property_id", id), store.Row{"property_id": op["target"]},
 			&m.out.Repointed)
+	case registry.Kind(op) == "split":
+		return m.split(ctx, op, id, isClass)
 	case !isClass:
-		return m.set(ctx, knowledge.Assertions, expr.And(expr.Eq("property_id", id),
-			expr.In("status", "committed", "pending")), store.Row{"status": "retracted"}, &m.out.Retracted)
+		return m.retract(ctx, expr.Eq("property_id", id))
+	case store.Str(op, "moved_to") != "":
+		return m.leave(ctx, id)
 	}
-	ents, err := m.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", id),
+	return m.retypeAll(ctx, c, nil)
+}
+
+// retract takes back the facts that a filter matches, as far as they count or wait.
+func (m *migrator) retract(ctx context.Context, where expr.Expr) error {
+	return m.set(ctx, knowledge.Assertions, expr.And(where, expr.In("status", "committed", "pending")),
+		store.Row{"status": "retracted"}, &m.out.Retracted)
+}
+
+// leave sets aside the entities of a class that another namespace has now, with what is said about them.
+func (m *migrator) leave(ctx context.Context, class string) error {
+	ents, err := m.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", class),
+		knowledge.Present), Cols: []string{"id"}})
+	if err != nil {
+		return err
+	}
+	for some := range slices.Chunk(ents, 500) {
+		ids := make([]string, len(some))
+		for i, e := range some {
+			ids[i] = store.Str(e, "id")
+		}
+		if err := m.retract(ctx, expr.Or(expr.In("subject_id", ids...), expr.In("object_id", ids...))); err != nil {
+			return err
+		}
+		if err := m.set(ctx, knowledge.Entities, expr.In("id", ids...), store.Row{"status": knowledge.Orphaned},
+			&m.out.Moved); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// retypeAll gives every entity of a retired class its new one, or asks.
+func (m *migrator) retypeAll(ctx context.Context, c *registry.ClassDef, g *guesser) error {
+	ents, err := m.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", c.ID),
 		knowledge.Present)})
 	if err != nil {
 		return err
 	}
-	for _, e := range ents {
-		if err := m.retype(ctx, c, e, partsOf(op)); err != nil {
+	guesses := map[string]Guess{}
+	if g != nil {
+		if guesses, err = g.entities(ctx, ents); err != nil {
 			return err
+		}
+	}
+	for _, e := range ents {
+		if err := m.retype(ctx, c, e, g, guesses[store.Str(e, "id")].Part); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// split files the entities of a split class, or the facts of a split property, under the parts. What a part names goes
+// first, then everything else goes to the part that takes the rest. Without such a part what is left of a class that
+// is retired is asked about, with a guess, and what is left of a retired property goes where the guess points, or else
+// to the first part.
+func (m *migrator) split(ctx context.Context, op registry.Op, id string, isClass bool) error {
+	t, col, count := knowledge.Assertions, "property_id", &m.out.Repointed
+	if isClass {
+		t, col, count = knowledge.Entities, "class_id", &m.out.Retyped
+	}
+	rest := ""
+	for _, p := range store.List(op, "into") {
+		part, _ := p.(map[string]any)
+		if store.Bool(part, "rest") {
+			rest = store.Str(part, "id")
+		}
+		for some := range slices.Chunk(basic.Strings(part["members"]), 500) {
+			if err := m.set(ctx, t, expr.And(expr.Eq(col, id), expr.In("id", some...)),
+				store.Row{col: store.Str(part, "id")}, count); err != nil {
+				return err
+			}
+		}
+	}
+	if rest == "" && keptSplit(op) {
+		return nil
+	}
+	g := &guesser{k: m.k, o: m.o, op: op}
+	if rest == "" && isClass {
+		return m.retypeAll(ctx, m.o.Classes[id], g)
+	}
+	if rest == "" {
+		if err := m.repointGuessed(ctx, g, id); err != nil {
+			return err
+		}
+		rest = partsOf(op)[0]
+	}
+	return m.set(ctx, t, expr.Eq(col, id), store.Row{col: rest}, count)
+}
+
+// repointGuessed files the facts of a retired property under the parts that they seem to be about.
+func (m *migrator) repointGuessed(ctx context.Context, g *guesser, id string) error {
+	facts, err := m.k.Store().Rows(ctx, knowledge.Assertions, store.Query{Where: expr.Eq("property_id", id)})
+	if err != nil {
+		return err
+	}
+	guesses, err := g.facts(ctx, facts)
+	if err != nil {
+		return err
+	}
+	byPart := map[string][]string{}
+	for _, f := range facts {
+		if part := guesses[store.Str(f, "id")].Part; part != "" {
+			byPart[part] = append(byPart[part], store.Str(f, "id"))
+		}
+	}
+	for _, part := range basic.SortedKeys(byPart) {
+		for some := range slices.Chunk(byPart[part], 500) {
+			if err := m.set(ctx, knowledge.Assertions, expr.In("id", some...), store.Row{"property_id": part},
+				&m.out.Repointed); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -2700,80 +2814,402 @@ func (m *migrator) set(ctx context.Context, t *store.Table, where expr.Expr, val
 	return err
 }
 
-// retype gives an entity of a retired class its new one when that is clear, else asks a person.
-func (m *migrator) retype(ctx context.Context, c *registry.ClassDef, e store.Row, parts []string) error {
-	guess := basic.Deref(c.Parent)
-	if len(parts) > 0 {
-		var err error
-		if guess, err = m.guessPart(ctx, e, parts); err != nil {
-			return err
-		}
-	}
-	it := expr.Eq("id", store.Str(e, "id"))
-	if guess != "" && len(parts) <= 1 {
+// retype gives an entity of a retired class its new one when that is clear, else asks a person. After a split g has the
+// parts, and guess is the one that seems right.
+func (m *migrator) retype(ctx context.Context, c *registry.ClassDef, e store.Row, g *guesser, guess string) error {
+	it, parts := expr.Eq("id", store.Str(e, "id")), []string{}
+	if g != nil {
+		parts = partsOf(g.op)
+	} else if guess = basic.Deref(c.Parent); guess != "" {
 		return m.set(ctx, knowledge.Entities, it, store.Row{"class_id": guess}, &m.out.Retyped)
-	}
-	if len(parts) == 0 {
-		if _, err := m.k.Store().Update(ctx, knowledge.Entities, it, "", store.Row{"status": "untyped"}); err != nil {
-			return err
-		}
+	} else if _, err := m.k.Store().Update(ctx, knowledge.Entities, it, "",
+		store.Row{"status": "untyped"}); err != nil {
+		return err
 	}
 	m.out.Queued++
 	_, err := m.k.Review().AddItem(ctx, knowledge.Item{Kind: "retype", TargetID: store.Str(e, "id"), Status: "open",
-		Priority: 0.8, Payload: map[string]any{"candidates": append([]string{}, parts...),
-			"suggested": basic.OrNil(guess), "from": c.ID}})
+		Priority: 0.8, Payload: map[string]any{"candidates": parts, "suggested": basic.OrNil(guess), "from": c.ID}})
 	return err
 }
 
-// guessPart suggests the part of a split from the evidence quotes about the entity: the one part they name.
-func (m *migrator) guessPart(ctx context.Context, e store.Row, parts []string) (string, error) {
-	st := m.k.Store()
-	facts, err := st.Rows(ctx, knowledge.Assertions, store.Query{Where: expr.Eq("subject_id", store.Str(e, "id")),
-		Limit: 20})
-	if err != nil || len(facts) == 0 {
-		return "", err
+// Guess is the part of a split that an entity or a fact seems to belong to, and why. Both are empty when nothing
+// points to one part alone.
+type Guess struct {
+	Part string `json:"part"`
+	Why  string `json:"why"`
+}
+
+// guesser finds out which part of a split the entities or facts of its source are about, without a model: from the
+// properties that went to one part, from what a property may start from and point to, and from the words of sources.
+type guesser struct {
+	k  *knowledge.Knowledge
+	o  *registry.Ontology // after the split
+	op registry.Op
+}
+
+// quoteReach is how many rows one read of facts or passages asks for.
+const quoteReach = 500
+
+// entities guesses the part of each entity of a split class.
+func (g *guesser) entities(ctx context.Context, ents []store.Row) (map[string]Guess, error) {
+	takes, _ := given(g.op, "takes")
+	pointed, _ := given(g.op, "pointed_to")
+	maps.Copy(takes, pointed)
+	parts, out := partsOf(g.op), map[string]Guess{}
+	for some := range slices.Chunk(ents, quoteReach) {
+		ids := make([]string, len(some))
+		for i, e := range some {
+			ids[i] = store.Str(e, "id")
+		}
+		facts, err := g.k.Store().Rows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
+			expr.Or(expr.In("subject_id", ids...), expr.In("object_id", ids...)),
+			expr.Not(expr.Eq("status", "rejected")))})
+		if err != nil {
+			return nil, err
+		}
+		about, uses := map[string][]string{}, map[string]map[string]string{}
+		for _, id := range ids {
+			uses[id] = map[string]string{}
+		}
+		for _, f := range facts {
+			pid := store.Str(f, "property_id")
+			for col, class := range g.ends(pid) {
+				who := store.Str(f, col)
+				about[store.Str(f, "id")] = append(about[store.Str(f, "id")], who)
+				if takes[pid] != "" && slices.Contains(parts, class) && uses[who] != nil {
+					uses[who][class] = g.use(pid, col)
+				}
+			}
+		}
+		if err := g.read(ctx, about, out); err != nil {
+			return nil, err
+		}
+		for _, e := range some {
+			g.byName(e, out)
+		}
+		g.byUse(uses, out)
 	}
-	ids := make([]string, len(facts))
-	for i, f := range facts {
-		ids[i] = store.Str(f, "id")
+	return out, nil
+}
+
+// byUse guesses the part of an entity from the properties it has, when all of them belong to one part. uses has the
+// parts of each entity, with why it may be each one.
+func (g *guesser) byUse(uses map[string]map[string]string, out map[string]Guess) {
+	for who, parts := range uses {
+		for part, why := range parts {
+			if len(parts) == 1 {
+				out[who] = Guess{Part: part, Why: why}
+			} else {
+				delete(out, who)
+			}
+		}
 	}
-	evs, err := st.Rows(ctx, knowledge.Evidence, store.Query{Where: expr.In("target_id", ids...)})
-	if err != nil {
-		return "", err
+}
+
+// use says how an entity uses a property, from the column of the fact that holds it.
+func (g *guesser) use(property, col string) string {
+	label := "“" + g.o.LabelOf(property) + "”"
+	if col == "object_id" {
+		return label + " points to it."
 	}
-	quotes := make([]string, len(evs))
-	for i, ev := range evs {
-		quotes[i] = store.Str(ev, "quote")
+	return "It has " + label + "."
+}
+
+// given tells which part of a split was given each id of a list such as takes or members, and which part gets the rest.
+func given(op registry.Op, list string) (map[string]string, string) {
+	named, rest := map[string]string{}, ""
+	for _, p := range store.List(op, "into") {
+		part, _ := p.(map[string]any)
+		for _, id := range basic.Strings(part[list]) {
+			named[id] = store.Str(part, "id")
+		}
+		if store.Bool(part, "rest") {
+			rest = store.Str(part, "id")
+		}
 	}
-	text := textutil.NormLabel(strings.ToLower(strings.Join(quotes, " ")))
-	hits := slices.DeleteFunc(slices.Clone(parts), func(id string) bool { return !named(m.o.Classes[id], text) })
+	return named, rest
+}
+
+// ends are the classes at both ends of a property, by the column of a fact that holds the entity there.
+func (g *guesser) ends(property string) map[string]string {
+	p := g.o.Properties[property]
+	if p == nil {
+		return map[string]string{"subject_id": ""}
+	}
+	out := map[string]string{"subject_id": p.Domain}
+	if p.Kind == "object" {
+		out["object_id"] = p.Range
+	}
+	return out
+}
+
+// facts guesses the part of each fact of a split property.
+func (g *guesser) facts(ctx context.Context, facts []store.Row) (map[string]Guess, error) {
+	out := map[string]Guess{}
+	for some := range slices.Chunk(facts, quoteReach) {
+		about := map[string][]string{}
+		var ends []string
+		for _, f := range some {
+			about[store.Str(f, "id")] = []string{store.Str(f, "id")}
+			ends = append(ends, store.Str(f, "subject_id"), store.Str(f, "object_id"))
+		}
+		if err := g.read(ctx, about, out); err != nil {
+			return nil, err
+		}
+		ents, err := g.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.In("id", ends...)})
+		if err != nil {
+			return nil, err
+		}
+		class := map[string]string{}
+		for _, e := range ents {
+			class[store.Str(e, "id")] = store.Str(e, "class_id")
+		}
+		for _, f := range some {
+			g.byEnds(f, class, out)
+		}
+	}
+	return out, nil
+}
+
+// byEnds guesses the part of a fact from the classes of what it joins, when only one part allows them.
+func (g *guesser) byEnds(f store.Row, class map[string]string, out map[string]Guess) {
+	var fits []string
+	parts := partsOf(g.op)
+	for _, id := range parts {
+		p := g.o.Properties[id]
+		if p != nil && g.o.IsA(class[store.Str(f, "subject_id")], p.Domain) &&
+			(p.Kind != "object" || g.o.IsA(class[store.Str(f, "object_id")], p.Range)) {
+			fits = append(fits, id)
+		}
+	}
+	id := store.Str(f, "id")
+	if len(fits) == 1 && len(parts) > 1 {
+		out[id] = Guess{Part: fits[0], Why: "Only this part allows what it joins."}
+	} else if was, ok := out[id]; ok && !slices.Contains(fits, was.Part) {
+		delete(out, id)
+	}
+}
+
+// read guesses from the passages behind some facts: a passage that names one part speaks for it. about has what each
+// fact says something about.
+func (g *guesser) read(ctx context.Context, about map[string][]string, out map[string]Guess) error {
+	texts := map[string][]string{}
+	for some := range slices.Chunk(basic.SortedKeys(about), quoteReach) {
+		evs, err := g.k.Store().Rows(ctx, knowledge.Evidence, store.Query{Where: expr.And(
+			expr.Eq("target_kind", "assertion"), expr.In("target_id", some...))})
+		if err != nil {
+			return err
+		}
+		for _, ev := range evs {
+			for _, id := range about[store.Str(ev, "target_id")] {
+				texts[id] = append(texts[id], store.Str(ev, "quote"))
+			}
+		}
+	}
+	for id, quotes := range texts {
+		text := textutil.NormLabel(strings.ToLower(strings.Join(quotes, " ")))
+		hits := slices.DeleteFunc(partsOf(g.op), func(part string) bool { return !g.named(part, text) })
+		if len(hits) == 1 {
+			out[id] = Guess{Part: hits[0], Why: "Its source says “" + g.label(hits[0]) + "”."}
+		}
+	}
+	return nil
+}
+
+// named tells whether a text has the label or an alias of a part.
+func (g *guesser) named(part, text string) bool {
+	names := []string{g.label(part)}
+	if c := g.o.Classes[part]; c != nil {
+		names = append(names, c.Aliases...)
+	}
+	return slices.ContainsFunc(names, func(l string) bool { return strings.Contains(text, textutil.NormLabel(l)) })
+}
+
+// label is the name of a part, also of one that the ontology does not have because the split would be refused.
+func (g *guesser) label(part string) string {
+	for _, p := range store.List(g.op, "into") {
+		if m, _ := p.(map[string]any); m != nil && store.Str(m, "id") == part && store.Str(m, "label") != "" {
+			return store.Str(m, "label")
+		}
+	}
+	return g.o.LabelOf(part)
+}
+
+// byName guesses the part of an entity from its own names, which say more than the passages about it.
+func (g *guesser) byName(e store.Row, out map[string]Guess) {
+	text := textutil.NormLabel(strings.Join(append(store.Strings(e, "aliases"), store.Str(e, "name")), " "))
+	hits := slices.DeleteFunc(partsOf(g.op), func(part string) bool { return !g.named(part, text) })
 	if len(hits) == 1 {
-		return hits[0], nil
+		out[store.Str(e, "id")] = Guess{Part: hits[0], Why: "Its name says “" + g.label(hits[0]) + "”."}
 	}
-	return "", nil
 }
 
-// named tells whether a text has the label or an alias of a class.
-func named(c *registry.ClassDef, text string) bool {
-	return c != nil && slices.ContainsFunc(append([]string{c.Label}, c.Aliases...),
-		func(l string) bool { return strings.Contains(text, textutil.NormLabel(l)) })
+// Placing is where a split puts one entity or fact. Goes is the id of a part, empty when it stays with the source, and
+// "ask" when a person is asked. Part and Why are what seems right.
+type Placing struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Goes  string `json:"goes"`
+	Part  string `json:"part"`
+	Why   string `json:"why"`
+	Class string `json:"class,omitempty"` // of the entity a fact is about
 }
 
-// UndoMigration puts back what retiring some elements at a time moved, now that they are in use again. ops has the op
-// that retired each, and was is the ontology before the undo. What somebody moved elsewhere since stays there, and what
-// lost its only source since stays away.
-func (g KnowledgeGraph) UndoMigration(ctx context.Context, ops map[string]registry.Op, was *registry.Ontology,
+// mostPlacings is the most entities or facts that a plan lists. Count has all of them.
+const mostPlacings = 2000
+
+// SplitPlan says where a split of a class or property puts what is filed under it, and why it would be refused.
+type SplitPlan struct {
+	Kind    string         `json:"kind"`
+	Problem string         `json:"problem"`
+	Into    []any          `json:"into"` // the parts, with the ids they were given for the plan
+	Items   []Placing      `json:"items"`
+	Total   int            `json:"total"`
+	Count   map[string]int `json:"count"` // by where they go
+}
+
+// PlanSplit says what a split would do and changes nothing. When the split would be refused it still says which part
+// each entity or fact seems to belong to.
+func (r *Review) PlanSplit(ctx context.Context, op registry.Op) (*SplitPlan, error) {
+	if err := r.needGraph(); err != nil {
+		return nil, err
+	}
+	o, err := r.schema.Ontology(ctx)
+	if err != nil {
+		return nil, err
+	}
+	kind, label, ok := elementOf(o, store.Str(op, "source"))
+	if registry.Kind(op) != "split" || !ok {
+		return nil, fault.Invalid("name the class or property to split")
+	}
+	if !inUse(o, store.Str(op, "source")) {
+		return nil, fault.Invalid("“%s” is retired", label)
+	}
+	out := &SplitPlan{Kind: kind, Into: []any{}, Items: []Placing{}, Count: map[string]int{}}
+	for i, p := range store.List(op, "into") {
+		if part, ok := p.(map[string]any); ok && store.Str(part, "id") == "" {
+			part["id"] = fmt.Sprintf("part-%d", i+1)
+		}
+		out.Into = append(out.Into, p)
+	}
+	after := o.Copy()
+	if _, err := after.Apply(op, "seed"); err != nil {
+		out.Problem = err.Error()
+		if bad, ok := errors.AsType[*registry.OpError](err); ok {
+			out.Problem = bad.Msg
+		}
+	}
+	return out, r.graph.Place(ctx, op, after, out)
+}
+
+// Place fills a plan with the entities of a class or the facts of a property. o is the ontology after the split.
+func (g KnowledgeGraph) Place(ctx context.Context, op registry.Op, o *registry.Ontology, plan *SplitPlan) error {
+	k, err := g.k(ctx)
+	if err != nil {
+		return err
+	}
+	x := &guesser{k: k, o: o, op: op}
+	rows, guesses, err := x.filed(ctx, plan.Kind)
+	if err != nil {
+		return err
+	}
+	ends, err := x.names(ctx, plan.Kind, rows)
+	if err != nil {
+		return err
+	}
+	named, rest := given(op, "members")
+	plan.Total = len(rows)
+	for _, e := range rows {
+		p := Placing{ID: store.Str(e, "id"), Name: store.Str(e, "name")}
+		guess := guesses[p.ID]
+		p.Part, p.Why, p.Goes = guess.Part, guess.Why, cmp.Or(named[p.ID], rest)
+		if plan.Kind == "property" {
+			subject, object := ends[store.Str(e, "subject_id")], ends[store.Str(e, "object_id")]
+			p.Name = store.Str(subject, "name") + " → " +
+				cmp.Or(store.Str(object, "name"), basic.Show(knowledge.FactValue(e)))
+			p.Class = store.Str(subject, "class_id")
+		}
+		if p.Goes == "" && !keptSplit(op) {
+			p.Goes = x.unnamed(plan.Kind, guess)
+		}
+		plan.Count[p.Goes]++
+		if len(plan.Items) < mostPlacings {
+			plan.Items = append(plan.Items, p)
+		}
+	}
+	return nil
+}
+
+// filed reads the entities or facts that the source of a split has, with a guess for each one where there is one.
+func (g *guesser) filed(ctx context.Context, kind string) ([]store.Row, map[string]Guess, error) {
+	id := store.Str(g.op, "source")
+	if kind == "class" {
+		rows, err := g.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.And(expr.Eq("class_id", id),
+			knowledge.Present), Order: []expr.Order{expr.Asc("name"), expr.Asc("id")}})
+		if err != nil {
+			return nil, nil, err
+		}
+		guesses, err := g.entities(ctx, rows)
+		return rows, guesses, err
+	}
+	rows, err := g.k.Store().Rows(ctx, knowledge.Assertions, store.Query{Where: expr.And(expr.Eq("property_id", id),
+		expr.In("status", knowledge.LiveFactStates...)), Order: []expr.Order{expr.Asc("subject_id"), expr.Asc("id")}})
+	if err != nil {
+		return nil, nil, err
+	}
+	guesses, err := g.facts(ctx, rows)
+	return rows, guesses, err
+}
+
+// unnamed is where something goes that nobody named, when the source goes away: a person is asked about an entity, and
+// a fact goes to the part that seems right, else to the first.
+func (g *guesser) unnamed(kind string, guess Guess) string {
+	if kind == "class" {
+		return "ask"
+	}
+	if parts := partsOf(g.op); guess.Part == "" && len(parts) > 0 {
+		return parts[0]
+	}
+	return guess.Part
+}
+
+// names reads the entities at the ends of some facts, by id.
+func (g *guesser) names(ctx context.Context, kind string, facts []store.Row) (map[string]store.Row, error) {
+	out := map[string]store.Row{}
+	if kind == "class" {
+		return out, nil
+	}
+	for some := range slices.Chunk(facts, quoteReach) {
+		var ids []string
+		for _, f := range some {
+			ids = append(ids, store.Str(f, "subject_id"), store.Str(f, "object_id"))
+		}
+		rows, err := g.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.In("id", ids...)})
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range rows {
+			out[store.Str(e, "id")] = e
+		}
+	}
+	return out, nil
+}
+
+// UndoMigration puts back what some ops moved at a time, now that they are undone. was is the ontology before the undo.
+// What somebody moved elsewhere since stays there, and what lost its only source since stays away.
+func (g KnowledgeGraph) UndoMigration(ctx context.Context, ops []registry.Op, was *registry.Ontology,
 	at string) (Migration, error) {
 	k, err := g.k(ctx)
 	if err != nil {
 		return Migration{}, err
 	}
 	m := &migrator{k: k, o: was}
-	for _, id := range basic.SortedKeys(ops) {
+	for _, op := range ops {
+		id := retiree(op)
 		if _, ok := was.Classes[id]; ok {
-			err = m.returnEntities(ctx, id, ops[id], at)
+			err = m.returnEntities(ctx, id, op, at)
 		} else {
-			err = m.returnFacts(ctx, id, at)
+			err = m.returnFacts(ctx, id, op, at)
 		}
 		if err != nil {
 			return m.out, err
@@ -2814,8 +3250,38 @@ func (m *migrator) returnEntities(ctx context.Context, id string, op registry.Op
 			continue
 		}
 		m.back = append(m.back, ids...)
-		if err := m.set(ctx, knowledge.Entities, expr.And(mine, expr.Eq("class_id", id), expr.Eq("status", "untyped")),
-			store.Row{"status": status}, &m.out.Restored); err != nil {
+		waits := expr.And(mine, expr.Eq("class_id", id), expr.In("status", "untyped", knowledge.Orphaned))
+		if err := m.set(ctx, knowledge.Entities, waits, store.Row{"status": status}, &m.out.Restored); err != nil {
+			return err
+		}
+	}
+	return m.returnSaid(ctx, slices.Concat(had["active"], had[knowledge.Waiting]), at)
+}
+
+// returnSaid brings back what was said about some entities at a time and was retracted with them.
+func (m *migrator) returnSaid(ctx context.Context, ids []string, at string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	gone, err := m.k.Store().Rows(ctx, knowledge.Assertions, store.Query{Cols: []string{"id"},
+		Where: expr.And(expr.Or(expr.In("subject_id", ids...), expr.In("object_id", ids...)),
+			expr.Eq("status", "retracted"))})
+	if err != nil || len(gone) == 0 {
+		return err
+	}
+	for _, status := range []string{"committed", "pending"} {
+		had, err := m.filed(ctx, knowledge.Assertions, "status", status, at)
+		if err != nil {
+			return err
+		}
+		then := basic.SetOf(had[status])
+		var back []string
+		for _, a := range gone {
+			if id := store.Str(a, "id"); then[id] {
+				back = append(back, id)
+			}
+		}
+		if err := m.revive(ctx, back, expr.In("id", back...), status); err != nil {
 			return err
 		}
 	}
@@ -2824,18 +3290,22 @@ func (m *migrator) returnEntities(ctx context.Context, id string, op registry.Op
 
 // returnFacts gives a property the facts back that it had at a time: those that the change moved to another property,
 // and those that it retracted and that did not lose their source since.
-func (m *migrator) returnFacts(ctx context.Context, id, at string) error {
+func (m *migrator) returnFacts(ctx context.Context, id string, op registry.Op, at string) error {
 	had, err := m.filed(ctx, knowledge.Assertions, "property_id", id, at)
 	if err != nil {
 		return err
 	}
-	into := m.o.Resolve(id)
+	moved := partsOf(op)
+	if into := m.o.Resolve(id); into != id {
+		moved = []string{into}
+	}
 	for status, ids := range had {
-		mine := expr.And(expr.In("id", ids...), expr.Eq("property_id", into))
-		if into != id {
-			err = m.set(ctx, knowledge.Assertions, mine, store.Row{"property_id": id}, &m.out.Repointed)
+		mine := expr.In("id", ids...)
+		if len(moved) > 0 {
+			err = m.set(ctx, knowledge.Assertions, expr.And(mine, expr.In("property_id", moved...)),
+				store.Row{"property_id": id}, &m.out.Repointed)
 		} else if status == "committed" || status == "pending" {
-			err = m.revive(ctx, ids, expr.And(mine, expr.Eq("status", "retracted")), status)
+			err = m.revive(ctx, ids, expr.And(mine, expr.Eq("property_id", id), expr.Eq("status", "retracted")), status)
 		}
 		if err != nil {
 			return err
@@ -2899,17 +3369,17 @@ func (r *Review) FollowUndo(ctx context.Context, was *registry.Ontology, changes
 	if err != nil {
 		return Migration{}, err
 	}
-	at, retired, err := r.schema.Retirements(ctx, changeset)
+	at, moved, err := r.schema.Moves(ctx, changeset)
 	if err != nil {
 		return Migration{}, err
 	}
-	back, again := map[string]registry.Op{}, []registry.Op{}
-	for _, id := range basic.SortedKeys(retired) {
-		switch {
-		case was.Get(id) != nil && !inUse(was, id) && inUse(now, id):
-			back[id] = retired[id]
-		case inUse(was, id) && now.Get(id) != nil && !inUse(now, id):
-			again = append(again, retired[id])
+	var back, again []registry.Op
+	for _, op := range moved {
+		switch before, after := moves(was, op), moves(now, op); {
+		case before && !after:
+			back = append(back, op)
+		case after && !before:
+			again = append(again, op)
 		}
 	}
 	out, err := r.moveBack(ctx, back, again, was, now, at)
@@ -2923,9 +3393,18 @@ func (r *Review) FollowUndo(ctx context.Context, was *registry.Ontology, changes
 	return out, err
 }
 
+// moves tells whether an op that moves data stands in an ontology: its source is retired, or its parts are there when
+// it is a split that kept the source.
+func moves(o *registry.Ontology, op registry.Op) bool {
+	if keptSplit(op) {
+		return slices.ContainsFunc(partsOf(op), func(id string) bool { return o.Get(id) != nil })
+	}
+	return o.Get(retiree(op)) != nil && !inUse(o, retiree(op))
+}
+
 // moveBack moves the entities and facts of the elements that an undo brought back or retired again.
-func (r *Review) moveBack(ctx context.Context, back map[string]registry.Op, again []registry.Op,
-	was, now *registry.Ontology, at string) (Migration, error) {
+func (r *Review) moveBack(ctx context.Context, back, again []registry.Op, was, now *registry.Ontology,
+	at string) (Migration, error) {
 	out, err := r.graph.MigrateSchema(ctx, again, now)
 	if err != nil || len(back) == 0 {
 		return out, err
@@ -2940,14 +3419,15 @@ func (r *Review) moveBack(ctx context.Context, back map[string]registry.Op, agai
 }
 
 // closeRetypes closes the open questions about the entities of classes that are in use again.
-func (r *Review) closeRetypes(ctx context.Context, back map[string]registry.Op) error {
+func (r *Review) closeRetypes(ctx context.Context, back []registry.Op) error {
 	open, err := r.rows(ctx, Items, expr.And(expr.Eq("kind", "retype"), expr.Eq("status", "open")))
 	if err != nil {
 		return err
 	}
 	var done []string
 	for _, it := range open {
-		if _, ok := back[store.Str(store.Map(it, "payload"), "from")]; ok {
+		from := store.Str(store.Map(it, "payload"), "from")
+		if slices.ContainsFunc(back, func(op registry.Op) bool { return retiree(op) == from }) {
 			done = append(done, store.Str(it, "id"))
 		}
 	}
@@ -2977,7 +3457,7 @@ func partOfOps(ops []registry.Op, o *registry.Ontology) knowledge.Part {
 		for _, key := range []string{"source", "target"} {
 			id := store.Str(op, key)
 			if kind, _, ok := elementOf(o, id); ok && kind == "property" {
-				p.Properties = append(p.Properties, id)
+				p.Properties = append(append(p.Properties, id), partsOf(op)...)
 			} else if id != "" {
 				return knowledge.Part{}
 			}

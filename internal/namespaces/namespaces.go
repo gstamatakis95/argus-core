@@ -9,6 +9,7 @@
 package namespaces
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -332,6 +333,35 @@ func (s *Service) Create(ctx context.Context, tenant, name, title, by string) (N
 		return nil
 	})
 	return out, err
+}
+
+// Make adds a namespace and fills it at once. Nothing is left of it when that fails.
+func (s *Service) Make(ctx context.Context, sc scope.Scope, title, by string, fill func(context.Context) error) (
+	Namespace, error) {
+	name, title, err := clean(sc.Tenant, sc.Namespace, title)
+	if err != nil {
+		return Namespace{}, err
+	}
+	ctx, sc.Namespace = store.Live(ctx), name
+	if listed, err := s.Listed(ctx, sc); err != nil || listed {
+		return Namespace{}, cmp.Or(err, fault.Conflict("%s exists already: choose a new name", name))
+	}
+	if err := s.unused(ctx, sc); err != nil {
+		return Namespace{}, err
+	}
+	n, err := s.Create(ctx, sc.Tenant, name, title, by)
+	if err != nil {
+		return n, err
+	}
+	if err = fill(scope.With(ctx, sc)); err == nil {
+		return n, nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	return n, errors.Join(err, s.wipe(ctx, sc), s.change(ctx, sc.Tenant, by,
+		func(_ context.Context, all map[string]Namespace) error {
+			delete(all, name)
+			return nil
+		}))
 }
 
 // Clone starts copying a namespace into every target and returns the entries. All targets are accepted or none.

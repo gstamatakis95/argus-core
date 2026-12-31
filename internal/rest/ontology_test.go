@@ -729,7 +729,9 @@ func (l client) changes(token, call string, body any) string {
 		l.t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	req.Header.Set(undoHeader, "1")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -1126,4 +1128,295 @@ func TestAPersonAddsWhatWaits(t *testing.T) {
 	id, fact := found("Globex")
 	l.want(l.entity("globex") == id && stateOf(id) == "active" && l.status(fact) == "committed", "%s %s", stateOf(id),
 		l.status(fact))
+}
+
+// Tests of merging and splitting whole ontologies.
+
+// in is the context of a namespace of the default workspace.
+func in(namespace string) context.Context {
+	return scope.With(context.Background(), scope.Scope{Tenant: scope.DefaultTenant, Namespace: namespace})
+}
+
+// told is what a namespace says, in words that do not depend on ids: its classes and properties, and each entity and
+// fact that counts with the passages behind it.
+func (l client) told(namespace string) []string {
+	l.t.Helper()
+	w, err := New(l.d, Options{}).load(in(namespace))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	quotes := map[string][]string{}
+	evidence, err := w.rows(knowledge.Evidence, nil)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	for _, e := range evidence {
+		at := store.Str(e, "target_id")
+		quotes[at] = append(quotes[at], store.Str(e, "quote"))
+	}
+	var out []string
+	for _, c := range w.o.ActiveClasses() {
+		out = append(out, "class "+c.Label+" below "+w.label(basic.Deref(c.Parent)))
+	}
+	for _, p := range w.o.ActiveProperties("") {
+		out = append(out, "property "+p.Label+" from "+w.label(p.Domain)+" to "+w.label(p.Range))
+	}
+	for _, e := range w.ents {
+		if store.Str(e, "status") == "active" {
+			out = append(out, "entity "+store.Str(e, "name")+" of "+w.label(e["class_id"]))
+		}
+	}
+	facts, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	for _, f := range facts {
+		said := quotes[store.Str(f, "id")]
+		slices.Sort(said)
+		out = append(out, fmt.Sprintf("fact %s %s %s%s %s %q", w.label(f["subject_id"]), w.label(f["property_id"]),
+			w.label(f["object_id"]), basic.Show(f["value"]), f["status"], said))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// lacks lists what is in one list and not in another.
+func lacks(have, want []string) []string {
+	return slices.DeleteFunc(slices.Clone(want), func(s string) bool { return slices.Contains(have, s) })
+}
+
+// classNamed is the id of a class of a namespace.
+func (l client) classNamed(namespace, label string) string {
+	l.t.Helper()
+	reg, err := l.d.RegistryIn(in(namespace))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	o, err := reg.Ontology(in(namespace), "")
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	c := o.FindClass(label)
+	if c == nil {
+		l.t.Fatalf("%s has no class %s", namespace, label)
+	}
+	return c.ID
+}
+
+// TestASplitOffPartComesBack moves the accounts into a namespace of their own and merges them back: everything is as it
+// was, with its passages, and nothing is there twice.
+func TestASplitOffPartComesBack(t *testing.T) {
+	l := loaded(t)
+	before := l.told("default")
+	plan := l.obj("OntologyService/PlanOntologySplit",
+		map[string]any{"classes": []any{l.classNamed("default", "account")}})
+	l.want(plan["entities"].(float64) == 4 && plan["facts"].(float64) > 8 && plan["documents"].(float64) == 4,
+		"plan %v", plan)
+	l.want(slices.Equal(l.told("default"), before), "a plan changed something")
+	out := l.obj("OntologyService/SplitOntology", map[string]any{"classes": []any{l.classNamed("default", "account")},
+		"into": "accounts", "title": "Accounts"})
+	l.want(out["changeset_id"] != "", "split: %v", out)
+	here, there := l.told("default"), l.told("accounts")
+	for _, s := range here {
+		l.want(!strings.Contains(s, "account") && !strings.Contains(s, "Acme"), "still here: %s", s)
+	}
+	for _, s := range before {
+		l.want(slices.Contains(here, s) || slices.Contains(there, s), "in neither: %s", s)
+	}
+	l.do(400, "OntologyService/SplitOntology", map[string]any{"classes": []any{l.classNamed("default", "feature")},
+		"into": "accounts"})
+	out = l.obj("OntologyService/MergeOntology", map[string]any{"from": map[string]any{"namespace": "accounts"}})
+	after := l.told("default")
+	l.want(slices.Equal(after, before), "lost %q, new %q", lacks(after, before), lacks(before, after))
+	l.want(out["documents"].(float64) == 0, "the documents were there: %v", out["documents"])
+	out = l.obj("OntologyService/MergeOntology", map[string]any{"from": map[string]any{"namespace": "accounts"}})
+	l.want(slices.Equal(l.told("default"), before) && out["changeset_id"] == "", "the second merge does nothing: %v",
+		out)
+}
+
+// TestASplitIsUndoneInTheHistory takes back the change that a split made here.
+func TestASplitIsUndoneInTheHistory(t *testing.T) {
+	l := loaded(t)
+	before := l.told("default")
+	out := l.obj("OntologyService/SplitOntology", map[string]any{"classes": []any{l.classNamed("default", "account")},
+		"into": "accounts"})
+	l.do(200, "OntologyService/RevertChange", map[string]any{"id": out["changeset_id"]})
+	after := l.told("default")
+	l.want(slices.Equal(after, before), "lost %q, new %q", lacks(after, before), lacks(before, after))
+}
+
+// TestWhatIsPointedToStays splits off the features, which accounts rely on: they are on both sides afterwards. A copy
+// changes nothing here at all.
+func TestWhatIsPointedToStays(t *testing.T) {
+	l := loaded(t)
+	before := l.told("default")
+	feature := l.classNamed("default", "feature")
+	l.obj("OntologyService/SplitOntology", map[string]any{"classes": []any{feature}, "into": "copy", "keep": true})
+	l.want(slices.Equal(l.told("default"), before), "a copy changed something")
+	out := l.obj("OntologyService/SplitOntology", map[string]any{"classes": []any{feature}, "into": "features"})
+	l.want(slices.Equal(l.told("default"), before), "what accounts rely on is gone")
+	l.want(strings.Contains(fmt.Sprint(out["plan"].(map[string]any)["both"]), "still points to it"), "%v", out["plan"])
+	l.want(slices.Equal(l.told("copy"), l.told("features")), "a move and a copy differ")
+}
+
+// TestAMergedNamespaceIsUndone merges a namespace that has an account of the same name and one of its own, looks at it
+// first, and takes the merge back.
+func TestAMergedNamespaceIsUndone(t *testing.T) {
+	l := loaded(t)
+	other := in("sales")
+	r, err := l.d.ReviewIn(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.HumanOps(other, []registry.Op{{"op": "add_class", "id": "cls_a", "label": "Account"},
+		{"op": "add_class", "id": "cls_r", "label": "region"}, {"op": "add_property", "id": "prp_in", "label": "is in",
+			"domain": "cls_a", "range": "cls_r"}}, "Ann", ""); err != nil {
+		t.Fatal(err)
+	}
+	k, err := l.d.KnowledgeIn(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for name, class := range map[string]string{"Acme Corp": "cls_a", "Nordic": "cls_r", "Zeta": "cls_a"} {
+		ids[name], err = k.AddEntity(other, knowledge.NewEntity{ClassID: class, Name: name, Origin: "human"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := l.d.Search.Touch(other, scope.Of(other)); err != nil {
+		t.Fatal(err)
+	}
+	before, theirs := l.told("default"), l.told("sales")
+	from := map[string]any{"from": map[string]any{"namespace": "sales"}}
+	seen := l.obj("OntologyService/CompareOntologies", from)
+	l.want(slices.Equal(l.told("default"), before), "looking changed something")
+	known := seen["knowledge"].(map[string]any)
+	l.want(known["entities"].(float64) == 2 && known["joined"].(float64) == 1, "%v", known)
+	undo := l.changes("", "OntologyService/MergeOntology", from)
+	now := l.told("default")
+	l.want(slices.Contains(now, "entity Zeta of account") &&
+		slices.Contains(now, "property is in from account to region"),
+		"merged: %q", lacks(before, now))
+	l.want(slices.Equal(l.told("sales"), theirs), "the other namespace changed")
+	l.do(200, undoing, json.RawMessage(undo))
+	after := l.told("default")
+	l.want(slices.Equal(after, before), "lost %q, new %q", lacks(after, before), lacks(before, after))
+	l.changes("", "OntologyService/MergeOntology", from)
+	version := l.obj("OntologyService/ListVersions", nil)["items"].([]any)[0].(map[string]any)
+	l.do(200, "OntologyService/RevertChange", map[string]any{"id": version["changeset_id"]})
+	after = l.told("default")
+	l.want(slices.Equal(after, before), "in the history: lost %q, new %q", lacks(after, before), lacks(before, after))
+	from["choices"] = []any{map[string]any{"id": "cls_a", "as": "new"}, map[string]any{"id": "cls_r", "as": "leave"}}
+	l.do(200, "OntologyService/MergeOntology", from)
+	now = l.told("default")
+	l.want(slices.Contains(now, "entity Zeta of Account (sales)") &&
+		!strings.Contains(strings.Join(now, "\n"), "region"),
+		"chosen: %q", lacks(before, now))
+	l.do(404, "OntologyService/MergeOntology", map[string]any{"from": map[string]any{"namespace": "nowhere"}})
+	l.do(400, "OntologyService/MergeOntology", map[string]any{"from": map[string]any{"namespace": "default"}})
+}
+
+// TestAnExportedOntologyIsMergedIn merges the OWL and the JSON that argus writes, and OWL that another tool wrote.
+func TestAnExportedOntologyIsMergedIn(t *testing.T) {
+	l := loaded(t)
+	schema := func(ns string) []string {
+		return slices.DeleteFunc(l.told(ns), func(s string) bool {
+			return !strings.HasPrefix(s, "class ") && !strings.HasPrefix(s, "property ")
+		})
+	}
+	doc, err := json.Marshal(l.obj("OntologyService/GetDocument", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"owl": l.file("/ontology/export?format=owl"), "json": string(doc)} {
+		if _, err := l.d.MergeOntology(in(name), core.Merging{From: core.Source{File: text, Name: name}}); err != nil {
+			t.Fatal(err)
+		}
+		l.want(slices.Equal(schema(name), schema("default")), "%s lost %q, new %q", name,
+			lacks(schema(name), schema("default")), lacks(schema("default"), schema(name)))
+	}
+	out := l.obj("OntologyService/MergeOntology", map[string]any{"from": map[string]any{"name": "zoo.ttl", "file": `
+@prefix ex: <http://zoo.example/#> . @prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> . @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+ex:Animal a owl:Class . ex:SeaLion a owl:Class ; rdfs:subClassOf ex:Animal ; rdfs:comment "Swims." .
+ex:Account a owl:Class .
+ex:bornOn a owl:DatatypeProperty, owl:FunctionalProperty ; rdfs:domain ex:Animal ; rdfs:range xsd:dateTime .
+ex:eats a owl:ObjectProperty ; rdfs:domain ex:Animal .`}})
+	now := l.told("default")
+	l.want(slices.Contains(now, "class sea lion below animal") && slices.Contains(now,
+		"property born on from animal to date"), "zoo: %q", now)
+	l.want(strings.Contains(fmt.Sprint(out["notes"]), "“eats” is left out"), "notes %v", out["notes"])
+	l.do(400, "OntologyService/MergeOntology", map[string]any{"from": map[string]any{"file": "no ontology at all"}})
+}
+
+// TestAnUndoneMergeTakesItsDocumentsAlong merges the calls into an empty namespace, undoes it, and does it again.
+func TestAnUndoneMergeTakesItsDocumentsAlong(t *testing.T) {
+	l := loaded(t)
+	ctx := in("team")
+	documents := func() int {
+		b, err := l.d.IngestIn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all, err := b.Pack(ctx, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all.Len()
+	}
+	m := core.Merging{From: core.Source{Namespace: "default"}, By: "Ann"}
+	if _, err := l.d.CompareOntologies(ctx, m); err != nil {
+		t.Fatal(err)
+	}
+	l.want(len(l.told("team")) == 0 && documents() == 0, "looking left something behind: %q", l.told("team"))
+	merge := func() string {
+		id, err := l.d.KeepChange(ctx, scope.Of(ctx), core.ByPerson, "Ann", func(ctx context.Context) {
+			if _, err := l.d.MergeOntology(ctx, m); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	id := merge()
+	l.want(slices.Equal(l.told("team"), l.told("default")) && documents() == 4, "merged: lost %q, %d documents",
+		lacks(l.told("team"), l.told("default")), documents())
+	change, err := l.d.AgentChange(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.d.Undo(ctx, change, "Ann", false); err != nil {
+		t.Fatal(err)
+	}
+	l.want(len(l.told("team")) == 0 && documents() == 0, "undone: %q, %d documents", l.told("team"), documents())
+	merge()
+	l.want(slices.Equal(l.told("team"), l.told("default")) && documents() == 4, "merged again: lost %q",
+		lacks(l.told("team"), l.told("default")))
+}
+
+// TestPlanSplitSaysWhereThingsGo plans a split of the accounts by what the facts say, and makes it.
+func TestPlanSplitSaysWhereThingsGo(t *testing.T) {
+	l := twins(t)
+	op := map[string]any{"op": "split", "source": "cls_client", "keep_source": true, "into": []any{
+		map[string]any{"label": "paying client", "takes": []any{"prp_places"}}, map[string]any{"label": "lead"}}}
+	plan := l.obj("OntologyService/PlanSplit", map[string]any{"op": op})
+	items := plan["items"].([]any)
+	l.want(plan["problem"] == "" && len(items) == 2, "plan %v", plan)
+	var ids []any
+	for _, x := range items {
+		it := x.(map[string]any)
+		l.want(it["part"] == "part-1" && strings.Contains(it["why"].(string), "places"), "placed: %v", it)
+		ids = append(ids, it["id"])
+	}
+	op["into"].([]any)[0].(map[string]any)["members"] = ids
+	out := l.ops(op)
+	l.want(out["migration"].(map[string]any)["retyped"] == 2.0, "split: %v", out)
+	l.want(len(l.wb().membersOf("cls_client")) == 0, "still there: %v", l.wb().membersOf("cls_client"))
+	l.obj("OntologyService/RevertChange", map[string]any{"id": out["changeset_id"]})
+	l.want(l.held() == apart, "undone: %s", l.held())
+	op["into"].([]any)[1].(map[string]any)["label"] = "account"
+	l.want(l.obj("OntologyService/PlanSplit", map[string]any{"op": op})["problem"] != "", "a taken name")
 }

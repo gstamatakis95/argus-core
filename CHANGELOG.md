@@ -4,6 +4,15 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Merge and split ontologies
+
+- **Bring another ontology into yours**, under Ontology, Merge. It comes from a namespace, with its entities, facts, quotes and documents, or from a file in OWL or JSON. Each class and property is the same as one here, new, or left out, and you see it all before anything changes. [The guide](docs/pages/ontology.html#merge-and-split-whole-ontologies)
+- **Move a part of the ontology into a namespace of its own**, or copy it, under the new tab Split. Everything known about the part goes with it.
+- **Split a class or property that covers two things**, the reverse of a merge. Argus suggests which part each entity or fact belongs to, without a model. [The guide](docs/pages/review.html#splitting-a-class-or-property)
+- **All three can be undone**, also later under History. An undo of a large change takes seconds where it took minutes.
+- New calls of `OntologyService`: `PlanSplit`, `CompareOntologies`, `MergeOntology`, `PlanOntologySplit` and `SplitOntology`. The op `split` of `EditOntology` now takes properties too, and each part can say what it `takes`, its `members`, and whether it gets the `rest`.
+- `EditOntology` refuses a new property whose kind is neither `object` nor `data`. It took any word, and the values of such a property were lost.
+
 ### Models
 
 - **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Models a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).

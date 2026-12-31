@@ -13,7 +13,7 @@ export const MENU = [
 // A place with several screens shows them as tabs. The key is its link in the menu. A tab is a screen, a label, and
 // the query when several tabs are one screen.
 export const TABS = {
-  ontology: [["ontology", "Map"], ["glossary", "Glossary"], ["merge", "Merge"], ["reasoner", "Reasoner"]],
+  ontology: [["ontology", "Map"], ["glossary", "Glossary"], ["merge", "Merge"], ["split", "Split"], ["reasoner", "Reasoner"]],
   sources: [["sources", "Documents"], ["records", "Records"]],
   inbox: [["inbox", "For you"], ["alerts", "Alerts"], ["discussions", "Discussions"]],
   review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Conflicts", { tab: "conflicts" }],

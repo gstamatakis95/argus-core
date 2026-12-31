@@ -117,6 +117,11 @@ type Element interface {
 	isClass() bool
 }
 
+// OriginOf is who an element comes from: an agent, a person or the seed.
+func OriginOf(el Element) string {
+	return *el.common().Origin
+}
+
 // common points at the fields classes and properties share.
 type common struct {
 	ID         *string
@@ -551,6 +556,9 @@ func FromDict(b []byte) (*Ontology, error) {
 		return nil, err
 	}
 	o.Version, o.Seq = v, d.Seq
+	if slices.Contains(d.Classes, nil) || slices.Contains(d.Properties, nil) {
+		return nil, errors.New("a class or property is empty")
+	}
 	for _, c := range d.Classes {
 		c.normalize()
 		o.setClass(c)
@@ -708,6 +716,7 @@ func structuralOp(m *registryv1.Op) (Op, error) {
 		return splitOp(x.Split), nil
 	case *registryv1.Op_Deprecate:
 		op := Op{"op": "deprecate", "target": x.Deprecate.GetTarget()}
+		setStr(op, "moved_to", x.Deprecate.GetMovedTo())
 		setStr(op, "effective", x.Deprecate.GetEffective())
 		return op, nil
 	case *registryv1.Op_Restore:
@@ -748,6 +757,14 @@ func splitOp(s *registryv1.Split) Op {
 		part := map[string]any{"label": p.GetLabel()}
 		setStr(part, "id", p.GetId())
 		setStr(part, "definition", p.GetDefinition())
+		setList(part, "takes", p.GetTakes())
+		setList(part, "pointed_to", p.GetPointedTo())
+		setList(part, "members", p.GetMembers())
+		setStr(part, "domain", p.GetDomain())
+		setStr(part, "range", p.GetRange())
+		if p.GetRest() {
+			part["rest"] = true
+		}
 		parts[i] = part
 	}
 	op := Op{"op": "split", "source": s.GetSource(), "into": parts}
@@ -911,7 +928,9 @@ func splitMsg(op Op, m *registryv1.Op) {
 	for _, p := range parts {
 		pm, _ := p.(map[string]any)
 		s.Into = append(s.Into, &registryv1.SplitPart{Id: str(pm, "id"), Label: str(pm, "label"),
-			Definition: str(pm, "definition")})
+			Definition: str(pm, "definition"), Takes: strList(pm, "takes"), Members: strList(pm, "members"),
+			Rest: truthy(pm, "rest"), Domain: str(pm, "domain"), Range: str(pm, "range"),
+			PointedTo: strList(pm, "pointed_to")})
 	}
 	m.Op = &registryv1.Op_Split{Split: s}
 }
@@ -919,7 +938,7 @@ func splitMsg(op Op, m *registryv1.Op) {
 // deprecateMsg converts a deprecate op.
 func deprecateMsg(op Op, m *registryv1.Op) {
 	m.Op = &registryv1.Op_Deprecate{Deprecate: &registryv1.Deprecate{Target: str(op, "target"),
-		Effective: str(op, "effective")}}
+		Effective: str(op, "effective"), MovedTo: str(op, "moved_to")}}
 }
 
 // domainRangeMsg converts a set_domain_range op.
@@ -2307,6 +2326,9 @@ func opAddProperty(o *Ontology, c *opCtx) error {
 		return opErr("duplicate", "id %s exists", id)
 	}
 	pk := strOr(c.op, "kind", "object")
+	if pk != "object" && pk != "data" {
+		return opErr("invalid", "a property is of kind object, a link, or data, a value, not %s", pk)
+	}
 	dom, err := need(c.op, "domain")
 	if err != nil {
 		return err
@@ -2553,38 +2575,161 @@ func (o *Ontology) dropContradictions(pairs [][2]string) {
 	}
 }
 
-// opSplit splits a class into parts, keeping the source as their parent or retiring it.
+// opSplit splits a class or a property into parts, keeping the source beside them or retiring it.
 func opSplit(o *Ontology, c *opCtx) error {
-	src, err := o.needClass(c.op["source"])
+	el, err := o.needEl(c.op["source"], "any", true)
 	if err != nil {
 		return err
 	}
-	raw, err := need(c.op, "into")
+	parts, err := splitInto(c.op)
 	if err != nil {
 		return err
 	}
-	parts, _ := raw.([]any)
-	if len(parts) < 2 {
-		return opErr("invalid", "split needs at least two parts")
+	if src, ok := el.(*PropertyDef); ok {
+		return o.splitProperty(c, src, parts)
 	}
-	keep := truthy(c.op, "keep_source")
-	for _, part := range parts {
-		pm, _ := part.(map[string]any)
-		if err := o.addPart(c, src, pm, keep); err != nil {
-			return err
+	return o.splitClass(c, el.(*ClassDef), parts)
+}
+
+// splitInto reads the parts of a split. At most one of them takes the rest.
+func splitInto(op Op) ([]map[string]any, error) {
+	raw, err := need(op, "into")
+	if err != nil {
+		return nil, err
+	}
+	list, _ := raw.([]any)
+	parts, rest := make([]map[string]any, len(list)), 0
+	for i, p := range list {
+		parts[i], _ = p.(map[string]any)
+		if truthy(parts[i], "rest") {
+			rest++
 		}
 	}
-	if keep {
-		return nil
+	switch {
+	case len(parts) < 2 && (len(parts) == 0 || !truthy(op, "keep_source")):
+		return nil, opErr("invalid", "split needs at least two parts, or one when the source is kept")
+	case rest > 1:
+		return nil, opErr("invalid", "only one part can take the rest")
+	}
+	return parts, nil
+}
+
+// splitClass makes the parts of a class and hands them the properties and subclasses they take. When the class is
+// retired, its other subclasses go to the first part and its other properties to the class above it.
+func (o *Ontology) splitClass(c *opCtx, src *ClassDef, parts []map[string]any) error {
+	keep, taken, loops := truthy(c.op, "keep_source"), map[string]bool{}, map[string]bool{}
+	for _, p := range o.ActiveProperties("object") {
+		loops[p.ID] = p.Domain == src.ID && p.Range == src.ID
+	}
+	for _, part := range parts {
+		if err := o.addPart(c, src, part, keep); err != nil {
+			return err
+		}
+		for _, id := range strList(part, "takes") {
+			if taken[id] {
+				return opErr("invalid", "%s can go to one part only", o.LabelOf(id))
+			}
+			taken[id] = true
+			if err := o.take(src, o.Classes[str(part, "id")], id, keep); err != nil {
+				return err
+			}
+		}
+	}
+	if err := o.pointAt(parts, loops); err != nil || keep {
+		return err
 	}
 	src.Status = "deprecated"
-	first := str(parts[0].(map[string]any), "id")
 	for _, ch := range o.ClassList() {
 		if ch.Parent != nil && *ch.Parent == src.ID {
-			ch.Parent = new(first)
+			ch.Parent = new(str(parts[0], "id"))
 		}
 	}
 	return o.repointToParent(src)
+}
+
+// pointAt lets properties from a split class to itself point to the parts that name them. "works for" can so start from
+// an employee and point to an employer. loops has the ids of those properties, and one that was named is taken out.
+func (o *Ontology) pointAt(parts []map[string]any, loops map[string]bool) error {
+	for _, part := range parts {
+		for _, id := range strList(part, "pointed_to") {
+			if !loops[id] {
+				return opErr("invalid", "%s can point to one part only, and only when it joins the class with itself",
+					o.LabelOf(id))
+			}
+			loops[id] = false
+			o.Properties[id].Range = str(part, "id")
+		}
+	}
+	return nil
+}
+
+// take gives a part of a split class one property or subclass of it. A property from the class to itself starts from
+// the part, and still points to the class when that is kept or to the class above it.
+func (o *Ontology) take(src, part *ClassDef, id string, keep bool) error {
+	if ch := o.Classes[id]; ch != nil && basic.Deref(ch.Parent) == src.ID && id != part.ID {
+		ch.Parent = new(part.ID)
+		return nil
+	}
+	p := o.Properties[id]
+	if p == nil || p.Status != "accepted" || !slices.Contains(o.ends(p), src.ID) {
+		return opErr("invalid", "%s is no property or subclass of %s", o.LabelOf(id), src.Label)
+	}
+	if p.Kind == "object" && p.Range == src.ID && (p.Domain != p.Range || !keep && src.Parent == nil) {
+		p.Range = part.ID
+	}
+	if p.Domain == src.ID {
+		p.Domain = part.ID
+		if basic.Deref(src.Key) == id {
+			part.Key, src.Key = new(id), nil
+		}
+	}
+	return nil
+}
+
+// splitProperty makes the parts of a property. They are like it but for what they say themselves.
+func (o *Ontology) splitProperty(c *opCtx, src *PropertyDef, parts []map[string]any) error {
+	if !truthy(c.op, "keep_source") {
+		src.Status = "deprecated"
+		o.rekey(src.ID, nil)
+		for _, p := range o.PropertyList() {
+			if basic.Deref(p.Inverse) == src.ID {
+				p.Inverse = nil
+			}
+		}
+	}
+	for _, part := range parts {
+		if len(strList(part, "takes"))+len(strList(part, "pointed_to")) > 0 {
+			return opErr("invalid", "%s is a property, so its parts take facts and nothing else", src.Label)
+		}
+		op := Op{"kind": src.Kind, "domain": src.Domain, "range": src.Range, "cardinality": src.Cardinality}
+		if src.Range == "enum" {
+			op["enum_values"] = basic.Anys(src.EnumValues)
+		}
+		if src.Unit != nil {
+			op["unit"] = *src.Unit
+		}
+		for _, k := range []string{"id", "label", "definition", "domain", "range"} {
+			setStr(op, k, str(part, k))
+		}
+		if str(op, "range") != src.Range {
+			delete(op, "unit")
+			delete(op, "enum_values")
+		}
+		run := &opCtx{op: op, author: c.author, human: c.human}
+		if err := opAddProperty(o, run); err != nil {
+			return err
+		}
+		c.added = append(c.added, run.added...)
+	}
+	return nil
+}
+
+// LabelOf is the label of an element, or the id when there is none.
+func (o *Ontology) LabelOf(id string) string {
+	if el := o.Get(id); el != nil {
+		return *el.common().Label
+	}
+	return id
 }
 
 // addPart adds one part of a split.
@@ -4573,7 +4718,7 @@ type Result struct {
 }
 
 // fillIDs gives new classes, properties and split parts an id.
-func fillIDs(ctx context.Context, ops []Op) {
+func fillIDs(ctx context.Context, o *Ontology, ops []Op) {
 	for _, op := range ops {
 		k := Kind(op)
 		if _, ok := op["id"]; !ok && (k == "add_class" || k == "add_property") {
@@ -4583,11 +4728,15 @@ func fillIDs(ctx context.Context, ops []Op) {
 			}
 			op["id"] = textutil.NewIDIn(ctx, prefix)
 		}
+		prefix := "cls"
+		if o.Properties[str(op, "source")] != nil {
+			prefix = "prp"
+		}
 		parts, _ := op["into"].([]any)
 		for _, part := range parts {
 			if pm, ok := part.(map[string]any); ok {
 				if _, has := pm["id"]; !has {
-					pm["id"] = textutil.NewIDIn(ctx, "cls")
+					pm["id"] = textutil.NewIDIn(ctx, prefix)
 				}
 			}
 		}
@@ -4629,7 +4778,7 @@ func (s *Store) change(ctx context.Context, ops []Op, authorKind, author, ration
 	if err != nil {
 		return nil, err
 	}
-	fillIDs(ctx, ops)
+	fillIDs(ctx, base, ops)
 	kind := authorKind
 	cs, err := s.St.Insert(ctx, ChangeSets, store.Row{"status": "accepted", "kind": kind, "author": author,
 		"base_version": base.VersionString(), "rationale": rationale, "decided_at": store.Now()})
@@ -4682,7 +4831,7 @@ func (s *Store) DryRun(ctx context.Context, ops []Op, authorKind string) (*Resul
 	if err != nil {
 		return nil, nil, err
 	}
-	fillIDs(ctx, ops)
+	fillIDs(ctx, o, ops)
 	authorKind = access.HandOf(ctx, authorKind)
 	plan, err := s.agenda(ctx)
 	if err != nil {
