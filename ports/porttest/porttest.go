@@ -14,8 +14,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -1051,4 +1054,153 @@ func Used(err error) *gatewayv1.Usage {
 		return nil
 	}
 	return broken.Usage
+}
+
+// Model asks a model provider what every one has to answer alike, for each capability it has. It makes about ten small
+// calls, so give it a stand-in of the upstream or a model that costs nothing. The provider needs no more than a name
+// and one capability.
+func Model(t *testing.T, p llmgateway.Provider) {
+	t.Helper()
+	can := func(c gatewayv1.Capability) bool { return llmgateway.Supports(p, c) }
+	t.Run("info", func(t *testing.T) { modelInfo(t, p) })
+	if g, ok := p.(llmgateway.Generator); ok && can(gatewayv1.Capability_CAPABILITY_GENERATE) {
+		t.Run("generate", func(t *testing.T) { modelText(t, p.Info().GetName(), g) })
+		if st, ok := p.(llmgateway.Streamer); ok {
+			t.Run("stream", func(t *testing.T) { modelStream(t, st) })
+		}
+	}
+	if e, ok := p.(llmgateway.Embedder); ok && can(gatewayv1.Capability_CAPABILITY_EMBED) {
+		t.Run("embed", func(t *testing.T) { modelVectors(t, e) })
+	}
+	if d, ok := p.(llmgateway.Decider); ok && can(gatewayv1.Capability_CAPABILITY_DECIDE) {
+		t.Run("decide", func(t *testing.T) { modelChoice(t, d) })
+	}
+}
+
+// modelInfo wants a name that stays and at least one capability, and none that is only claimed.
+func modelInfo(t *testing.T, p llmgateway.Provider) {
+	info := p.Info()
+	if info.GetName() == "" || info.GetName() != p.Info().GetName() {
+		t.Errorf("the name is %q and then %q", info.GetName(), p.Info().GetName())
+	}
+	for _, c := range info.GetCapabilities() {
+		if !llmgateway.Supports(p, c) {
+			t.Errorf("it names %v and does not have it", c)
+		}
+	}
+	for _, m := range info.GetModels() {
+		if m.GetId() == "" || m.GetContextTokens() < 0 || m.GetAnswerTokens() < 0 || m.GetInputUsd() < 0 ||
+			m.GetOutputUsd() < 0 {
+			t.Errorf("not a model: %v", m)
+		}
+	}
+	if !slices.ContainsFunc([]gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
+		gatewayv1.Capability_CAPABILITY_EMBED, gatewayv1.Capability_CAPABILITY_DECIDE},
+		func(c gatewayv1.Capability) bool { return llmgateway.Supports(p, c) }) {
+		t.Error("it can do nothing")
+	}
+}
+
+// greeting is a small request.
+func greeting() *gatewayv1.GenerateRequest {
+	return &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer"}, System: "Be brief.",
+		MaxTokens: 100, Messages: []*gatewayv1.Message{{Role: "user",
+			Content: []*gatewayv1.ContentPart{llmgateway.TextPart("Say hello.")}}}}
+}
+
+// modelText wants an answer with its usage and the name of the provider, one in a given form when that is asked for,
+// and the request left as it was. Calls at the same time do not disturb each other.
+func modelText(t *testing.T, name string, g llmgateway.Generator) {
+	var all sync.WaitGroup
+	for range 3 {
+		all.Go(func() {
+			req := greeting()
+			got, err := g.Generate(t.Context(), req)
+			switch {
+			case err != nil:
+				t.Error(err)
+			case llmgateway.TextOf(got.GetContent()) == "" || got.GetProvider() != name || got.GetUsage() == nil ||
+				got.GetUsage().GetCostUsd() < 0:
+				t.Errorf("answered %v", got)
+			case !proto.Equal(req, greeting()):
+				t.Errorf("the request was changed to %v", req)
+			}
+		})
+	}
+	all.Wait()
+	req := greeting()
+	req.OutputSchema = llmgateway.MapStruct(map[string]any{"type": "object", "additionalProperties": false,
+		"required": []any{"choice"}, "properties": map[string]any{
+			"choice": map[string]any{"type": "string", "enum": []any{"yes", "no"}}}})
+	got, err := g.Generate(t.Context(), req)
+	if v := got.GetStructured().GetFields()["choice"].GetStringValue(); err != nil || v != "yes" && v != "no" {
+		t.Errorf("asked for a form it answered %v: %v", got, err)
+	}
+	gone(t, func(ctx context.Context) error { _, err := g.Generate(ctx, greeting()); return err })
+}
+
+// modelStream wants the whole answer once, at the end, with the same text as the pieces before it.
+func modelStream(t *testing.T, s llmgateway.Streamer) {
+	var pieces, whole string
+	done := 0
+	err := s.Stream(t.Context(), greeting(), func(ev *gatewayv1.StreamEvent) error {
+		if done > 0 {
+			t.Errorf("after the end came %v", ev)
+		}
+		pieces += ev.GetTextDelta()
+		if ev.GetDone() != nil {
+			done, whole = done+1, llmgateway.TextOf(ev.GetDone().GetContent())
+		}
+		return nil
+	})
+	if err != nil || done != 1 || whole == "" || pieces != "" && pieces != whole {
+		t.Errorf("%d ends, pieces %q, whole %q: %v", done, pieces, whole, err)
+	}
+	stop := errors.New("enough")
+	if err := s.Stream(t.Context(), greeting(), func(*gatewayv1.StreamEvent) error { return stop }); err == nil {
+		t.Error("it goes on when nobody listens any more")
+	}
+}
+
+// modelVectors wants one vector for each text, in their order and of one length.
+func modelVectors(t *testing.T, e llmgateway.Embedder) {
+	ask := func(texts ...string) [][]float32 {
+		got, err := e.Embed(t.Context(), &gatewayv1.EmbedRequest{Texts: texts, Purpose: "document"})
+		if err != nil || len(got.GetVectors()) != len(texts) {
+			t.Fatalf("%d texts gave %d vectors: %v", len(texts), len(got.GetVectors()), err)
+		}
+		var out [][]float32
+		for _, v := range got.GetVectors() {
+			out = append(out, v.GetValues())
+		}
+		return out
+	}
+	both, last := ask("one", "another"), ask("another")
+	if len(both[0]) == 0 || len(both[0]) != len(both[1]) || len(last[0]) != len(both[1]) {
+		t.Fatalf("lengths %d, %d and %d", len(both[0]), len(both[1]), len(last[0]))
+	}
+	for i := range last[0] {
+		if math.Abs(float64(last[0][i]-both[1][i])) > 0.01 {
+			t.Fatal("the vectors are not in the order of the texts")
+		}
+	}
+}
+
+// modelChoice wants one of the options.
+func modelChoice(t *testing.T, d llmgateway.Decider) {
+	options := []string{"yes", "no"}
+	got, err := d.Decide(t.Context(), &gatewayv1.DecideRequest{Question: "Is water wet?", Options: options})
+	if err != nil || !slices.Contains(options, got.GetChoice()) {
+		t.Errorf("chose %v: %v", got, err)
+	}
+}
+
+// gone wants an error, and soon, when the caller has already left.
+func gone(t *testing.T, call func(context.Context) error) {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if call(ctx) == nil {
+		t.Error("it answers a caller that has left")
+	}
 }

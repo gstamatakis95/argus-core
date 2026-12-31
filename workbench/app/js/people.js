@@ -5,7 +5,6 @@ import { PageHead, askFirst, askText } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 import { enter, askPassword, NewWorkspace } from "./signin.js"
 import { currentNamespace } from "./namespace.js"
-import { LimitsDialog } from "./limits.js"
 
 export const call = accessCall
 const TABS = [["people", "People"], ["teams", "Teams"], ["roles", "Roles"], ["invites", "Invites"], ["log", "Access log"], ["workspaces", "Workspaces"]]
@@ -296,7 +295,6 @@ function Workspaces({ d, open }) {
     ${(d.me.workspaces || []).map(w => html`<tr key=${w.id}><td><b>${w.name}</b><div class="faint small">${w.id}</div></td><td>${roleOf(d, w.my_role)}</td><td class="r num">${w.member_count || 0}</td>
       <td>${w.state === "paused" ? html`<span class="tag flag">Paused</span>` : w.state === "deleting" ? "Being erased" : "Active"}</td>
       <td class="r nowrap">${w.id === d.tenant ? html`<span class="faint">You are here</span>` : html`<button class="btn sm" onClick=${() => enter(w.id)}>Open</button>`}
-        ${w.id === d.tenant && can(w, "settings.manage") && html` <button class="btn sm quiet" onClick=${() => open("limits", w)}>Model limits</button>`}
         ${can(w, "settings.manage") && html` <button class="btn sm quiet" onClick=${() => rename(w)}>Rename</button>`}
         ${can(w, "workspace.delete") && html` <button class="btn sm quiet" onClick=${() => act(() => call(w.state === "paused" ? "ResumeWorkspace" : "PauseWorkspace", { tenant: w.id }), w.state === "paused" ? "Work goes on" : "Paused")}>${w.state === "paused" ? "Resume" : "Pause"}</button>
           ${w.id !== "default" && html` <button class="btn sm quiet" onClick=${() => remove(w)}>Delete</button>`}`}</td></tr>`)}</tbody></table></div>`
@@ -333,7 +331,7 @@ export function PeopleView() {
       : dialog.kind === "give" ? html`<${GiveRole} d=${d} kind="user" who=${x} onClose=${close}/>` : dialog.kind === "giveTeam" ? html`<${GiveRole} d=${d} kind="team" who=${x} onClose=${close}/>`
       : dialog.kind === "tokens" ? html`<${Tokens} d=${d} who=${x} onClose=${close} onToken=${setToken}/>` : dialog.kind === "rights" ? html`<${Rights} d=${d} who=${x} onClose=${close}/>`
       : dialog.kind === "team" ? html`<${TeamDialog} d=${d} team=${x} onClose=${close}/>` : dialog.kind === "role" ? html`<${RoleDialog} d=${d} role=${x} onClose=${close}/>`
-      : dialog.kind === "limits" ? html`<${LimitsDialog} name=${x.name} onClose=${close}/>` : dialog.kind === "invite" ? html`<${InviteDialog} d=${d} onClose=${close}/>` : html`<${NewWorkspace} onClose=${close}/>`)}
+      : dialog.kind === "invite" ? html`<${InviteDialog} d=${d} onClose=${close}/>` : html`<${NewWorkspace} onClose=${close}/>`)}
     ${token && html`<${Secret} token=${token} onClose=${() => setToken(null)}/>`}
   </div>`
 }

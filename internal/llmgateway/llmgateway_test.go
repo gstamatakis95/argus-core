@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,8 +16,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
@@ -32,32 +29,10 @@ import (
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
-
-// TestProvidersKnowTheirPrices prices a model by the name a request gives it, as each provider prices its answers.
-func TestProvidersKnowTheirPrices(t *testing.T) {
-	chat, embed := gatewayv1.Capability_CAPABILITY_GENERATE, gatewayv1.Capability_CAPABILITY_EMBED
-	open := NewOpenAI(OpenAIConfig{EmbedModel: "small", Models: llmgateway.ModelMap{"*": "large"},
-		Prices: llmgateway.Prices{"large": {Input: 3, Output: 7}, "small": {Input: 1}}})
-	for name, c := range map[string]struct {
-		p     llmgateway.Pricer
-		of    gatewayv1.Capability
-		model string
-		want  float64
-	}{
-		"claude":         {NewAnthropic(AnthropicConfig{}), chat, "strong", 24},
-		"unknown claude": {NewAnthropic(AnthropicConfig{}), chat, "claude-new", 48},
-		"mapped":         {open, chat, "claude-haiku-5-5", 10},
-		"embedding":      {open, embed, "claude-haiku-5-5", 1},
-	} {
-		u := &gatewayv1.Usage{InputTokens: 1e6, OutputTokens: 1e6}
-		if c.p.Price(c.of, c.model, u); math.Abs(u.CostUsd-c.want) > 1e-9 {
-			t.Errorf("%s: $%v, want $%v", name, u.CostUsd, c.want)
-		}
-	}
-}
 
 // Tests of the limiter: limits that hold for several processes, workspaces that do not hold each other up, pauses, and
 // who may set a limit.
@@ -155,7 +130,7 @@ func TestAPauseHoldsForEverybody(t *testing.T) {
 		t.Fatal(err)
 	}
 	about(t, "as long as the provider says", take(t, l, from("acme", "m"), llmgateway.Want{}), 40)
-	shown, err := l.Show(ctx, scope.Default)
+	shown, err := l.Show(ctx, scope.Default, nil)
 	if err != nil || len(shown.GetPauses()) != 1 || shown.GetPauses()[0].GetModel() != "m" {
 		t.Errorf("shows %v: %v", shown, err)
 	}
@@ -185,8 +160,9 @@ func (owner) Check(_ context.Context, _ access.Principal, _ string, r access.Res
 
 // TestSetLimits sets limits through the handler, for a workspace and for a namespace, and reads them elsewhere.
 func TestSetLimits(t *testing.T) {
-	d, err := Build(context.Background(), Options{DB: scratch(t), Models: config.Models{
-		Limits: []config.Limit{{Provider: "hash", RequestsPerMinute: 9}}}})
+	d, err := Build(context.Background(), Options{DB: scratch(t),
+		Providers: []llmgateway.Provider{providers.NewHash(0)}, Models: config.Models{
+			Limits: []config.Limit{{Provider: "hash", RequestsPerMinute: 9}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,12 +268,23 @@ func domain(t *testing.T, s *llmgateway.Gateway, ledger Ledger,
 	return llmgatewayv1connect.NewLLMGatewayServiceClient(hs.Client(), hs.URL)
 }
 
+// claude is a provider of kind anthropic with the models that are known, over a fake upstream.
+func claude(t *testing.T, u *upstream) llmgateway.Provider {
+	t.Helper()
+	p, err := providers.Open(t.Context(), providers.Config{ProviderInfo: &gatewayv1.ProviderInfo{Name: "anthropic",
+		Kind: config.Anthropic, Url: start(t, u)}, Key: providers.Fixed("k")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 // TestBudgetAndSpend records cost per step and model, reports it, and refuses a call that could pass the cap: each
 // costs $0.0002 and could cost a little over $0.001.
 func TestBudgetAndSpend(t *testing.T) {
 	up := &upstream{answer: claudeAnswer}
 	s := llmgateway.New(nil)
-	s.Register(NewAnthropic(AnthropicConfig{BaseURL: start(t, up), APIKey: "k"}))
+	s.Register(claude(t, up))
 	ledger := &memoryLedger{}
 	s.Use(llmgateway.Budget{Ledger: ledger, DefaultCap: 0.0013})
 	c := domain(t, s, ledger, 0.0013)
@@ -329,7 +316,7 @@ func TestBudgetAndSpend(t *testing.T) {
 // TestBuildOffline registers only the hash embedder when nothing is configured, so core embeds offline, and
 // a generate call has no provider.
 func TestBuildOffline(t *testing.T) {
-	d, err := Build(context.Background(), Options{})
+	d, err := Build(context.Background(), Options{Providers: []llmgateway.Provider{providers.NewHash(0)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +326,7 @@ func TestBuildOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.Msg.GetProvider() != HashName || e.Msg.GetModel() != "hash-ngram-v1-1024" ||
+	if e.Msg.GetProvider() != llmgateway.HashProvider || e.Msg.GetModel() != "hash-ngram-v1-1024" ||
 		len(e.Msg.GetVectors()[0].GetValues()) != 1024 {
 		t.Fatalf("embed %v", e.Msg.GetModel())
 	}
@@ -348,7 +335,7 @@ func TestBuildOffline(t *testing.T) {
 		t.Fatalf("no generator: %v", err)
 	}
 	p, _ := c.Providers(ctx, connect.NewRequest(&gatewayv1.ProvidersRequest{}))
-	if len(p.Msg.GetProviders()) != 1 || p.Msg.GetProviders()[0].GetName() != HashName {
+	if len(p.Msg.GetProviders()) != 1 || p.Msg.GetProviders()[0].GetName() != llmgateway.HashProvider {
 		t.Fatalf("providers %v", p.Msg)
 	}
 }
@@ -358,7 +345,8 @@ func TestDecideOverHTTPProvider(t *testing.T) {
 	up := &upstream{answer: `{"choice":"yes","scores":{"yes":0.9,"no":0.1},"rationale":"r",
 		"usage":{"input_tokens":3,"output_tokens":1,"cost_usd":0.001}}`}
 	s := llmgateway.New(nil)
-	s.Register(NewHTTPJSON("http", start(t, up), "tok"))
+	s.Register(providers.NewHTTPJSON(providers.Config{ProviderInfo: &gatewayv1.ProviderInfo{Url: start(t, up)},
+		Key: providers.Fixed("tok")}))
 	c := domain(t, s, nil, 0)
 	ctx := context.Background()
 	d, err := c.Decide(ctx, connect.NewRequest(&gatewayv1.DecideRequest{Question: "q", Options: []string{"yes", "no"},
@@ -380,7 +368,7 @@ func TestDecideOverHTTPProvider(t *testing.T) {
 
 // TestOwnProviders routes calls to a provider that the host brings, and refuses a second one of the same name.
 func TestOwnProviders(t *testing.T) {
-	d, err := Build(t.Context(), Options{Models: toEcho, Own: []llmgateway.Provider{echo{}}})
+	d, err := Build(t.Context(), Options{Models: toEcho, Providers: []llmgateway.Provider{echo{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,12 +376,9 @@ func TestOwnProviders(t *testing.T) {
 	if err != nil || out.GetProvider() != "echo" {
 		t.Errorf("answered by %q: %v", out.GetProvider(), err)
 	}
-	for _, taken := range []Options{{Own: []llmgateway.Provider{echo{}, echo{}}},
-		{Own: []llmgateway.Provider{echo{}}, Models: config.Models{Providers: []config.Provider{
-			{Name: "echo", Kind: config.HTTP, URL: "http://127.0.0.1:1"}}}}} {
-		if _, err := Build(t.Context(), taken); err == nil || !strings.Contains(err.Error(), "two model providers") {
-			t.Errorf("two providers of one name: %v", err)
-		}
+	_, err = Build(t.Context(), Options{Providers: []llmgateway.Provider{echo{}, echo{}}})
+	if err == nil || !strings.Contains(err.Error(), "two model providers") {
+		t.Errorf("two providers of one name: %v", err)
 	}
 }
 
@@ -419,7 +404,7 @@ func (echo) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*gatewa
 // TestProviderServerPlugin serves a Go provider as a plug-in and routes generate and stream to it.
 func TestProviderServerPlugin(t *testing.T) {
 	srv := rpc.NewServer(nil)
-	srv.Mount(ProviderCalls(echo{})...)
+	srv.Mount(providers.Calls(echo{})...)
 	hs := httptest.NewServer(srv.Mux)
 	t.Cleanup(hs.Close)
 	ctx := context.Background()
@@ -435,7 +420,7 @@ func TestProviderServerPlugin(t *testing.T) {
 	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer"},
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{llmgateway.TextPart("ping")}}}}
 	out, err := s.Generate(ctx, req)
-	if err != nil || llmgateway.TextOf(out.GetContent()) != "ping" || out.GetModel() != "claude-haiku-5-5" {
+	if err != nil || llmgateway.TextOf(out.GetContent()) != "ping" || out.GetModel() != "fast" {
 		t.Fatalf("%v %v", out, err)
 	}
 	var done *gatewayv1.GenerateResponse
@@ -459,7 +444,7 @@ func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
 	for name, ledger := range ledgers {
 		up := &upstream{answer: claudeAnswer}
 		s := llmgateway.New(nil)
-		s.Register(NewAnthropic(AnthropicConfig{BaseURL: start(t, up), APIKey: "k"}))
+		s.Register(claude(t, up))
 		s.Use(llmgateway.Budget{Ledger: ledger, DefaultCap: 0.00225})
 		c, ctx := domain(t, s, ledger, 0.00225), context.Background()
 		call := func(cc *gatewayv1.CallContext) error {
@@ -564,6 +549,11 @@ type cutter struct {
 	used *gatewayv1.Usage
 }
 
+// Info names its model and what that costs.
+func (cutter) Info() *gatewayv1.ProviderInfo {
+	return &gatewayv1.ProviderInfo{Name: "echo", Models: []*gatewayv1.Model{{Id: "m", InputUsd: 4, OutputUsd: 20}}}
+}
+
 // Stream sends some text and fails.
 func (c cutter) Stream(_ context.Context, _ *gatewayv1.GenerateRequest, emit func(
 	*gatewayv1.StreamEvent) error) error {
@@ -589,7 +579,7 @@ func TestABrokenPluginStream(t *testing.T) {
 		"estimated": {nil, Totals{1, 2, 3, (2*4.0 + 3*20.0) / 1e6}},
 	} {
 		srv := rpc.NewServer(nil)
-		srv.Mount(ProviderCalls(cutter{used: c.used})...)
+		srv.Mount(providers.Calls(cutter{used: c.used})...)
 		hs := httptest.NewServer(srv.Mux)
 		t.Cleanup(hs.Close)
 		d, err := Build(context.Background(), Options{Models: toEcho})
@@ -619,405 +609,6 @@ func TestABrokenPluginStream(t *testing.T) {
 	}
 }
 
-// Tests of the Anthropic adapter against a fake Messages API: request fields from the model spec, tools, structured
-// output, the refusal fallback, streaming, transient errors and cost.
-
-// fakeAPI records each request and answers with a fixed status, headers and body.
-type fakeAPI struct {
-	status  int
-	header  map[string]string
-	answer  string
-	bodies  []map[string]any
-	headers []http.Header
-}
-
-// ServeHTTP records the request and answers.
-func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	raw, _ := io.ReadAll(r.Body)
-	var body map[string]any
-	_ = json.Unmarshal(raw, &body)
-	f.bodies = append(f.bodies, body)
-	f.headers = append(f.headers, r.Header.Clone())
-	for k, v := range f.header {
-		w.Header().Set(k, v)
-	}
-	if f.status != 0 {
-		w.WriteHeader(f.status)
-	}
-	_, _ = io.WriteString(w, f.answer)
-}
-
-// serve starts a fake API and a provider pointed at it.
-func serve(t *testing.T, f *fakeAPI) *Anthropic {
-	t.Helper()
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	return NewAnthropic(AnthropicConfig{BaseURL: srv.URL, APIKey: "test-key", Fallbacks: true, Client: srv.Client()})
-}
-
-const toolAnswer = `{"id":"msg_01","type":"message","role":"assistant","model":"claude-haiku-5-5",
-"content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"text","text":"Looking it up."},
-{"type":"tool_use","id":"toolu_01","name":"search","input":{"query":"Acme plan","limit":3}}],
-"stop_reason":"tool_use","stop_sequence":null,
-"usage":{"input_tokens":1000,"output_tokens":200,"cache_read_input_tokens":500,"cache_creation_input_tokens":100}}`
-
-// schema is a small output schema.
-func schema(t *testing.T) *structpb.Struct {
-	t.Helper()
-	s, err := structpb.NewStruct(map[string]any{"type": "object", "properties": map[string]any{
-		"verdict": map[string]any{"type": "string"}}, "required": []any{"verdict"}, "additionalProperties": false})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-
-// TestSpecMapsOntoRequest checks model, effort, thinking budget, max tokens, temperature, system caching and tools.
-func TestSpecMapsOntoRequest(t *testing.T) {
-	f := &fakeAPI{answer: toolAnswer}
-	p := serve(t, f)
-	req := &gatewayv1.GenerateRequest{
-		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5", Effort: "high", MaxTokens: 1234,
-			Temperature: new(0.3), ThinkingBudgetTokens: 2048},
-		System:   "You extract knowledge",
-		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{llmgateway.TextPart("hi")}}},
-		Tools:    []*gatewayv1.Tool{{Name: "search", Description: "Search the graph", InputSchema: schema(t)}},
-		Stop:     []string{"END"},
-	}
-	resp, err := p.Generate(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	porttest.Expect(t, f.bodies[0], map[string]any{
-		"model": "claude-haiku-5-5", "max_tokens": 1234, "temperature": 0.3, "output_config.effort": "high",
-		"thinking.type": "enabled", "thinking.budget_tokens": 2048, "system.0.text": "You extract knowledge",
-		"system.0.cache_control.type": "ephemeral", "tools.0.name": "search", "tools.0.input_schema.type": "object",
-		"stop_sequences.0": "END", "fallbacks": porttest.Absent,
-	})
-	if h := f.headers[0]; h.Get("x-api-key") != "test-key" || h.Get("anthropic-version") != "2023-06-01" ||
-		h.Get("anthropic-beta") != "" {
-		t.Fatalf("headers %v", h)
-	}
-	checkToolAnswer(t, resp)
-}
-
-// checkToolAnswer checks the answer to toolAnswer: the tool use, the cache tokens and the cost.
-func checkToolAnswer(t *testing.T, resp *gatewayv1.GenerateResponse) {
-	t.Helper()
-	use := resp.GetContent()[1].GetToolUse()
-	if resp.GetStopReason() != "tool_use" || use.GetId() != "toolu_01" ||
-		use.GetInput().GetFields()["limit"].GetNumberValue() != 3 || len(resp.GetContent()) != 2 {
-		t.Fatalf("response %v", resp)
-	}
-	want := (1000*0.10 + 500*0.10*0.1 + 100*0.10*1.25 + 200*0.50) / 1e6
-	if u := resp.GetUsage(); u.GetCacheReadTokens() != 500 || u.GetCacheWriteTokens() != 100 ||
-		math.Abs(u.GetCostUsd()-want) > 1e-12 {
-		t.Fatalf("usage %v, want cost %v", u, want)
-	}
-}
-
-// TestRefusalHasNoStructuredAnswer drops the structured answer of a refusal, as the first version returns None.
-func TestRefusalHasNoStructuredAnswer(t *testing.T) {
-	f := &fakeAPI{answer: `{"model":"claude-haiku-5-5","content":[{"type":"text","text":"{}"}],
-		"stop_reason":"refusal","usage":{"input_tokens":1,"output_tokens":1}}`}
-	resp, err := serve(t, f).Generate(context.Background(), &gatewayv1.GenerateRequest{OutputSchema: schema(t),
-		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
-	if err != nil || resp.GetStructured() != nil || resp.GetStopReason() != "refusal" {
-		t.Fatalf("%v %v", resp, err)
-	}
-}
-
-// sse is a recorded-shape stream of the Messages API: text, a tool use with partial JSON, the final usage.
-var sse = events(
-	"message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model`+
-		`":"claude-haiku-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":25,"output_to`+
-		`kens":1,"cache_read_input_tokens":10,"cache_creation_input_tokens":0}}}`,
-	"content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
-	"ping", `{"type": "ping"}`,
-	"content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello"}}`,
-	"content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" world"}}`,
-	"content_block_stop", `{"type":"content_block_stop","index":0}`,
-	"content_block_start", `{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_9",`+
-		`"name":"search","input":{}}}`,
-	"content_block_delta", `{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":`+
-		`"{\"query\": \"Ac"}}`,
-	"content_block_delta", `{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":`+
-		`"me\"}"}}`,
-	"content_block_stop", `{"type":"content_block_stop","index":1}`,
-	"message_delta", `{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"`+
-		`output_tokens":42}}`,
-	"message_stop", `{"type":"message_stop"}`,
-)
-
-// events writes name and data pairs as server-sent events.
-func events(pairs ...string) string {
-	var b strings.Builder
-	for i := 0; i+1 < len(pairs); i += 2 {
-		b.WriteString("event: " + pairs[i] + "\ndata: " + pairs[i+1] + "\n\n")
-	}
-	return b.String()
-}
-
-// TestStreamOverloaded turns an error event into a transient error.
-func TestStreamOverloaded(t *testing.T) {
-	f := &fakeAPI{answer: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"," +
-		"\"message\":\"Overloaded\"}}\n\n"}
-	err := serve(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{},
-		func(*gatewayv1.StreamEvent) error { return nil })
-	if _, ok := errors.AsType[*llmgateway.Transient](err); !ok {
-		t.Fatalf("want transient, got %v", err)
-	}
-}
-
-// TestDecide answers a decision through structured output.
-func TestDecide(t *testing.T) {
-	f := &fakeAPI{answer: `{"model":"claude-haiku-5-5","content":[{"type":"text",
-		"text":"{\"choice\":\"no\",\"rationale\":\"the text says otherwise\"}"}],"stop_reason":"end_turn",
-		"usage":{"input_tokens":3,"output_tokens":4}}`}
-	d, err := serve(t, f).Decide(context.Background(), &gatewayv1.DecideRequest{Question: "Is it so?",
-		Options: []string{"yes", "no"}, OptionsHelp: map[string]string{"yes": "it is"}, Input: "It is not.",
-		Model: &commonv1.ModelSpec{Model: "fast", Effort: "low"}})
-	if err != nil || d.GetChoice() != "no" || d.GetRationale() == "" || d.GetProvider() != AnthropicName {
-		t.Fatalf("%v %v", d, err)
-	}
-	porttest.Expect(t, f.bodies[0], map[string]any{
-		"output_config.format.schema.properties.choice.enum": []any{"yes", "no"}})
-}
-
-// TestStreamCutReportsUsage says what a stream cost that broke off: the tokens reported by then, and an estimate of
-// the text that was not counted yet.
-func TestStreamCutReportsUsage(t *testing.T) {
-	before, _, _ := strings.Cut(sse, "event: message_stop")
-	before0, _, _ := strings.Cut(sse, "event: message_delta")
-	for name, c := range map[string]struct {
-		body string
-		out  int32
-	}{"before the final count": {before0, 9}, "after it": {before, 42}} {
-		err := serve(t, &fakeAPI{answer: c.body}).Stream(context.Background(), &gatewayv1.GenerateRequest{},
-			porttest.NoAnswer(t))
-		if _, ok := errors.AsType[*llmgateway.Transient](err); !ok {
-			t.Errorf("%s: want transient, got %v", name, err)
-		}
-		u := porttest.Used(err)
-		if u.GetInputTokens() != 25 || u.GetCacheReadTokens() != 10 || u.GetOutputTokens() != c.out ||
-			u.GetCostUsd() <= 0 {
-			t.Errorf("%s: %v", name, u)
-		}
-	}
-}
-
-// Test of the name under which an index keeps the vectors of an OpenAI-compatible server.
-
-// Tests of the OpenAI-compatible adapter against a fake server: request fields, tool calls and tool results,
-// structured output, streaming with tool call fragments, embeddings and transient errors.
-
-// fakeServer answers each path with a fixed status and body, and records requests.
-type fakeServer struct {
-	status  int
-	answers map[string]string
-	paths   []string
-	bodies  []map[string]any
-	auth    []string
-}
-
-// ServeHTTP records the request and answers.
-func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	raw, _ := io.ReadAll(r.Body)
-	var body map[string]any
-	_ = json.Unmarshal(raw, &body)
-	f.paths, f.bodies, f.auth = append(f.paths, r.URL.Path), append(f.bodies, body),
-		append(f.auth, r.Header.Get("Authorization"))
-	if f.status != 0 {
-		w.Header().Set("Retry-After", "3")
-		w.WriteHeader(f.status)
-	}
-	_, _ = io.WriteString(w, f.answers[r.URL.Path])
-}
-
-// openaiServe starts a fake server and a provider on it.
-func openaiServe(t *testing.T, f *fakeServer) *OpenAI {
-	t.Helper()
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	return NewOpenAI(OpenAIConfig{BaseURL: srv.URL + "/v1", APIKey: "k", SendEffort: true, Client: srv.Client(),
-		Models: llmgateway.ModelMap{"*": "local-model"},
-		Prices: llmgateway.Prices{"local-model": {Input: 1, Output: 2}}})
-}
-
-const toolCompletion = `{"id":"chatcmpl-1","object":"chat.completion","model":"local-model","choices":[{"index":0,
-"message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function",
-"function":{"name":"search","arguments":"{\"query\":\"Acme\"}"}}]},"finish_reason":"tool_calls"}],
-"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120,"prompt_tokens_details":{"cached_tokens":40}}}`
-
-// TestRequestAndToolCalls maps the spec and the conversation, and reads a tool call and cached tokens.
-func TestRequestAndToolCalls(t *testing.T) {
-	f := &fakeServer{answers: map[string]string{"/v1/chat/completions": toolCompletion}}
-	p := openaiServe(t, f)
-	input, _ := structpb.NewStruct(map[string]any{"query": "x"})
-	req := &gatewayv1.GenerateRequest{
-		Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5", Effort: "high", MaxTokens: 500,
-			Temperature: proto.Float64(0)},
-		System: "Be brief.",
-		Messages: []*gatewayv1.Message{
-			{Role: "user", Content: []*gatewayv1.ContentPart{llmgateway.TextPart("Find Acme")}},
-			{Role: "assistant", Content: []*gatewayv1.ContentPart{llmgateway.ToolUsePart("call_0", "search", input)}},
-			{Role: "user", Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_ToolResult{
-				ToolResult: &gatewayv1.ToolResult{ToolUseId: "call_0", Content: "nothing"}}}}},
-		},
-		Tools: []*gatewayv1.Tool{{Name: "search", Description: "Search"}},
-	}
-	resp, err := p.Generate(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	porttest.Expect(t, f.bodies[0], map[string]any{
-		"model": "local-model", "max_tokens": 500, "reasoning_effort": "high", "temperature": 0.0,
-		"messages.0.role": "system", "messages.1.content": "Find Acme", "messages.2.tool_calls.0.id": "call_0",
-		"messages.3.role": "tool", "messages.3.tool_call_id": "call_0", "tools.0.function.name": "search",
-		"tools.0.function.parameters.type": "object",
-	})
-	if f.auth[0] != "Bearer k" {
-		t.Fatalf("auth %q", f.auth[0])
-	}
-	checkToolCall(t, resp)
-}
-
-// checkToolCall checks the answer to toolCompletion: the tool use, cached tokens and cost.
-func checkToolCall(t *testing.T, resp *gatewayv1.GenerateResponse) {
-	t.Helper()
-	use := resp.GetContent()[0].GetToolUse()
-	if resp.GetStopReason() != "tool_use" || use.GetId() != "call_1" ||
-		use.GetInput().GetFields()["query"].GetStringValue() != "Acme" {
-		t.Fatalf("response %v", resp)
-	}
-	u := resp.GetUsage()
-	if u.GetInputTokens() != 60 || u.GetCacheReadTokens() != 40 ||
-		u.GetCostUsd() != (60*1+40*1*0.1+20*2)/1e6 {
-		t.Fatalf("usage %v", u)
-	}
-}
-
-// streamBody is a recorded-shape chat completions stream: text, a tool call in fragments, then usage.
-var streamBody = chunks(
-	`{"model":"local-model","choices":[{"index":0,"delta":{"role":"assistant","content":"Hel"}}`+
-		`]}`,
-	`{"model":"local-model","choices":[{"index":0,"delta":{"content":"lo"}}]}`,
-	`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_7","type":"function","`+
-		`function":{"name":"search","arguments":"{\"q\":"}}]}}]}`,
-	`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"x\"}"}`+
-		`}]}}]}`,
-	`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
-	`{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":6}}`,
-	`[DONE]`,
-)
-
-// chunks writes each piece of data as a server-sent event.
-func chunks(data ...string) string {
-	var b strings.Builder
-	for _, d := range data {
-		b.WriteString("data: " + d + "\n\n")
-	}
-	return b.String()
-}
-
-// TestOpenaiStream folds chunks into deltas, a tool use and the whole answer with its usage.
-func TestOpenaiStream(t *testing.T) {
-	f := &fakeServer{answers: map[string]string{"/v1/chat/completions": streamBody}}
-	var deltas string
-	var done *gatewayv1.GenerateResponse
-	var use *gatewayv1.ToolUse
-	err := openaiServe(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{}, func(
-		ev *gatewayv1.StreamEvent) error {
-		deltas += ev.GetTextDelta()
-		if ev.GetToolUse() != nil {
-			use = ev.GetToolUse()
-		}
-		if ev.GetDone() != nil {
-			done = ev.GetDone()
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.bodies[0]["stream"] != true || f.bodies[0]["stream_options"].(map[string]any)["include_usage"] != true {
-		t.Fatalf("body %v", f.bodies[0])
-	}
-	if deltas != "Hello" || use.GetInput().GetFields()["q"].GetStringValue() != "x" ||
-		done.GetStopReason() != "tool_use" || done.GetUsage().GetOutputTokens() != 6 {
-		t.Fatalf("deltas %q use %v done %v", deltas, use, done)
-	}
-}
-
-// TestRateLimited is transient with the server's Retry-After.
-func TestRateLimited(t *testing.T) {
-	f := &fakeServer{status: 429, answers: map[string]string{}}
-	_, err := openaiServe(t, f).Generate(context.Background(), &gatewayv1.GenerateRequest{})
-	var tr *llmgateway.Transient
-	if !errors.As(err, &tr) || tr.RetryAfter != 3*time.Second {
-		t.Fatalf("%v", err)
-	}
-}
-
-// TestEmbedIgnoresChatEntries embeds with the embedding model when the map sends chat calls to another one.
-func TestEmbedIgnoresChatEntries(t *testing.T) {
-	for _, models := range []llmgateway.ModelMap{{"claude-haiku-5-5": "gpt-4o-mini"}, {"*": "gpt-4o-mini"}} {
-		f := &fakeServer{answers: map[string]string{"/v1/embeddings": `{"data":[{"index":0,"embedding":[1]}]}`}}
-		p := openaiServe(t, f)
-		p.cfg.Models, p.cfg.EmbedModel = models, "embedder"
-		_, err := p.Embed(context.Background(), &gatewayv1.EmbedRequest{Texts: []string{"a"},
-			Model: &commonv1.ModelSpec{Model: "claude-haiku-5-5"}})
-		if err != nil || f.bodies[0]["model"] != "embedder" {
-			t.Errorf("%s: %v %v", models, f.bodies[0], err)
-		}
-	}
-}
-
-// TestStreamCut fails for a stream that ends early or carries an error, and says what it has cost by then.
-func TestStreamCut(t *testing.T) {
-	const half = `{"model":"local-model","choices":[{"delta":{"content":"half an ans"}}]}`
-	const usage = `{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":6}}`
-	cases := []struct {
-		name      string
-		body      string
-		transient bool
-		in, out   int32
-	}{
-		{"cut", chunks(half), true, 2, 3},
-		{"cut after the usage", chunks(half, usage), true, 12, 6},
-		{"error", chunks(half, `{"error":{"message":"overloaded","code":502}}`), true, 2, 3},
-		{"error as text", chunks(half, `{"error":"overloaded"}`), true, 2, 3},
-		{"refused", chunks(half, `{"error":{"message":"bad","type":"invalid_request_error"}}`), false, 2, 3},
-		{"unreadable", chunks(half, `{`), false, 2, 3},
-		{"error at once", chunks(`{"error":{"message":"overloaded"}}`), true, 0, 0},
-		{"nothing", "", true, 0, 0},
-	}
-	req := &gatewayv1.GenerateRequest{System: "Be brief"}
-	for _, c := range cases {
-		f := &fakeServer{answers: map[string]string{"/v1/chat/completions": c.body}}
-		err := openaiServe(t, f).Stream(context.Background(), req, porttest.NoAnswer(t))
-		var tr *llmgateway.Transient
-		if err == nil || errors.As(err, &tr) != c.transient {
-			t.Errorf("%s: %v", c.name, err)
-		}
-		u := porttest.Used(err)
-		if u.GetInputTokens() != c.in || u.GetOutputTokens() != c.out || (c.in > 0) != (u.GetCostUsd() > 0) {
-			t.Errorf("%s: usage %v", c.name, u)
-		}
-	}
-}
-
-// TestStreamWithoutDone accepts a stream that gave a finish reason and then just ended.
-func TestStreamWithoutDone(t *testing.T) {
-	f := &fakeServer{answers: map[string]string{"/v1/chat/completions": chunks(
-		`{"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}],"error":null}`)}}
-	err := openaiServe(t, f).Stream(context.Background(), &gatewayv1.GenerateRequest{},
-		func(*gatewayv1.StreamEvent) error { return nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // asker is an authorizer that lets somebody do everything but manage settings.
 type asker struct{}
 
@@ -1026,96 +617,362 @@ func (asker) Check(_ context.Context, _ access.Principal, action string, _ acces
 	return action != access.SettingsManage, "only asking", nil
 }
 
-// choosing serves a gateway with two providers whose settings are own, to somebody who may ask and not manage.
-func choosing(t *testing.T, own *settingsv1.LLM) llmgatewayv1connect.LLMGatewayServiceClient {
+// pick is a choice for one step.
+func pick(step string, spec *commonv1.ModelSpec) *commonv1.Models {
+	return &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{step: spec}}
+}
+
+// desk is a gateway that people can register providers with, over the network.
+type desk struct {
+	*Domain
+	t    *testing.T
+	keys *secrets.Memory
+}
+
+// opened makes a desk with the providers of an operator, over a database when there is one.
+func opened(t *testing.T, d db.DB, m config.Models) *desk {
 	t.Helper()
-	d, err := Build(t.Context(), Options{Models: config.Models{Routes: map[string][]string{"generate": {"anthropic",
-		"router"}}, Prices: map[string][2]float64{"big/one": {3, 9}}, Providers: []config.Provider{
-		{Kind: config.Anthropic, URL: "http://127.0.0.1:1", Key: "k"},
-		{Name: "router", Kind: config.OpenAI, URL: "http://127.0.0.1:1", EmbedModel: "vectors",
-			Models: map[string]string{"big": "big/one", "vectors": "vectors", "fast": "small/one"}}}}})
+	all, err := providers.Configured(t.Context(), m)
 	if err != nil {
 		t.Fatal(err)
 	}
+	dom, err := Build(t.Context(), Options{DB: d, Models: m, Providers: all, Open: func(ctx context.Context,
+		info *gatewayv1.ProviderInfo, key func(context.Context) (string, error)) (llmgateway.Provider, error) {
+		return providers.Open(ctx, providers.Config{ProviderInfo: info, Key: key})
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &desk{Domain: dom, t: t, keys: &secrets.Memory{}}
+	dom.KeepKeys(p.keys)
 	was := kset.Current()
-	kset.Install(&kset.Resolver{Deployment: &settingsv1.Settings{Llm: own}})
-	kset.InstallLLM(d.Gateway)
+	kset.Install(&kset.Resolver{Deployment: &settingsv1.Settings{}})
+	kset.InstallLLM(dom.Gateway)
 	t.Cleanup(func() {
 		kset.Install(was)
 		kset.InstallLLM(nil)
 		llmgateway.SetScopeModels(nil, nil)
 	})
+	return p
+}
+
+// client asks the gateway as somebody whose rights a check decides, as the workspace acme.
+func (p *desk) client(who access.Authorizer) llmgatewayv1connect.LLMGatewayServiceClient {
 	srv := rpc.NewServer(nil)
-	srv.Authorize(asker{})
-	srv.Mount(d.Handler.Calls()...)
+	srv.Authorize(who)
+	srv.Mount(p.Handler.Calls()...)
 	hs := httptest.NewServer(srv.Mux)
-	t.Cleanup(hs.Close)
+	p.t.Cleanup(hs.Close)
 	return llmgatewayv1connect.NewLLMGatewayServiceClient(hs.Client(), hs.URL, rpc.ClientOptions()...)
 }
 
-// ids are the models that a step offers, as their providers call them.
-func ids(ctx context.Context, t *testing.T, c llmgatewayv1connect.LLMGatewayServiceClient, step string) string {
-	t.Helper()
-	got, err := c.Models(ctx, connect.NewRequest(&gatewayv1.ModelsRequest{Steps: []string{step}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, x := range got.Msg.GetSteps()[0].GetChoices() {
-		out = append(out, x.Provider+":"+x.Id)
-	}
-	return strings.Join(out, " ")
+// in is the context of a workspace.
+func in(tenant string) context.Context {
+	return scope.With(context.Background(), scope.Scope{Tenant: tenant, Namespace: "main"})
 }
 
-// TestModelsOnOffer lists every model of the route with the standard one first, and only what the settings list when
-// they do.
+// put registers a provider in a workspace.
+func (p *desk) put(tenant string, info *gatewayv1.ProviderInfo, key *string) (*gatewayv1.ProvidersResponse, error) {
+	return p.Handler.PutProvider(in(tenant), &gatewayv1.PutProviderRequest{Provider: info, Key: key})
+}
+
+// account is a provider of kind anthropic at a fake upstream, which may use one model.
+func account(name, url string) *gatewayv1.ProviderInfo {
+	return &gatewayv1.ProviderInfo{Name: name, Kind: config.Anthropic, Url: url,
+		Models: []*gatewayv1.Model{{Id: "claude-haiku-5-5"}}}
+}
+
+// keyed is an upstream that answers and notes the key of each request. It refuses the busy one.
+type keyed struct {
+	mu   sync.Mutex
+	keys []string
+	busy string
+}
+
+// ServeHTTP answers.
+func (k *keyed) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	key := r.Header.Get("X-Api-Key")
+	k.keys = append(k.keys, key)
+	if k.busy != "" && key == k.busy {
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	_, _ = io.WriteString(w, claudeAnswer)
+}
+
+// asks makes calls for a workspace and says which provider answered, with which key.
+func asks(t *testing.T, p *desk, up *keyed) func(tenant string) string {
+	return func(tenant string) string {
+		t.Helper()
+		out, err := p.Gateway.Generate(in(tenant), &gatewayv1.GenerateRequest{})
+		if err != nil {
+			return err.Error()
+		}
+		return out.GetProvider() + " " + up.keys[len(up.keys)-1]
+	}
+}
+
+// TestRegisteringWhileArgusRuns brings two accounts of one company and uses them. Another workspace has nothing
+// of it, and nobody sees a key.
+func TestRegisteringWhileArgusRuns(t *testing.T) {
+	for name, d := range map[string]db.DB{"memory": nil, "database": scratch(t)} {
+		t.Run(name, func(t *testing.T) {
+			up := &keyed{}
+			hs := httptest.NewServer(up)
+			defer hs.Close()
+			p := opened(t, d, config.Models{})
+			ask := asks(t, p, up)
+			first := account("batch", hs.URL)
+			first.Models[0].InputUsd = 100
+			if _, err := p.put("acme", first, new("key-1")); err != nil {
+				t.Fatal(err)
+			}
+			got, err := p.put("acme", account("team", hs.URL), new("key-2"))
+			if err != nil || len(got.Providers) != 3 {
+				t.Fatal(got, err)
+			}
+			x := got.Providers[0]
+			if x.Name != "batch" || !x.Own || !x.HasKey || x.Models[0].OutputUsd != 0.5 ||
+				strings.Contains(got.String(), "key-1") {
+				t.Errorf("what is shown: %v", x)
+			}
+			a, b := ask("acme"), ask("other")
+			if a != "batch key-1" || !strings.Contains(b, "no provider") {
+				t.Errorf("asked %s, and another workspace %s", a, b)
+			}
+			spent, err := p.Handler.Spend(in("acme"), &gatewayv1.SpendRequest{})
+			if err != nil || spent.ByProvider["batch"] < 0.1 {
+				t.Errorf("spent %v: %v", spent, err)
+			}
+		})
+	}
+}
+
+// TestChangingWhileArgusRuns changes a registered account, its key and its address, and takes it away with its key.
+func TestChangingWhileArgusRuns(t *testing.T) {
+	for name, d := range map[string]db.DB{"memory": nil, "database": scratch(t)} {
+		t.Run(name, func(t *testing.T) {
+			up := &keyed{}
+			hs := httptest.NewServer(up)
+			defer hs.Close()
+			p := opened(t, d, config.Models{})
+			ask := asks(t, p, up)
+			first := account("batch", hs.URL)
+			if _, err := p.put("acme", first, new("key-1")); err != nil {
+				t.Fatal(err)
+			}
+			first.RequestsPerMinute = 6000
+			if _, err := p.put("acme", first, nil); err != nil || ask("acme") != "batch key-1" {
+				t.Errorf("a change without the key lost it: %v", err)
+			}
+			if _, err := p.put("acme", first, new("key-3")); err != nil || ask("acme") != "batch key-3" {
+				t.Errorf("a new key is not used: %v", err)
+			}
+			first.Url += "/moved"
+			got, err := p.put("acme", first, nil)
+			if err != nil || got.Providers[0].HasKey || ask("acme") != "batch " {
+				t.Errorf("the key followed to another address: %v %v", got, err)
+			}
+			gone := &gatewayv1.DeleteProviderRequest{Name: "batch"}
+			_, err = p.put("acme", first, new("key-4"))
+			_, taken := p.Handler.DeleteProvider(in("acme"), gone)
+			if err := errors.Join(err, taken); err != nil {
+				t.Error(err)
+			}
+			if a := ask("acme"); !strings.Contains(a, "no provider") {
+				t.Errorf("after it was taken away: %s", a)
+			}
+			if _, err := p.keys.Get(t.Context(), workspace("acme"), "llm/batch"); err == nil {
+				t.Error("the key is still there")
+			}
+			if _, err = p.Handler.DeleteProvider(in("acme"), gone); connect.CodeOf(err) != connect.CodeNotFound {
+				t.Errorf("taken away twice: %v", err)
+			}
+		})
+	}
+}
+
+// TestEachAccountHasItsOwnLimit goes to the second account of the same company when the first has no room, by its
+// registered limit and after a refusal, and never waits while there is one that can answer.
+func TestEachAccountHasItsOwnLimit(t *testing.T) {
+	up := &keyed{}
+	hs := httptest.NewServer(up)
+	defer hs.Close()
+	p := opened(t, nil, config.Models{})
+	small, large := account("a-small", hs.URL), account("b-large", hs.URL)
+	small.RequestsPerMinute = 1
+	for key, x := range map[string]*gatewayv1.ProviderInfo{"small": small, "large": large} {
+		if _, err := p.put("acme", x, new(key)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := func(want string) {
+		t.Helper()
+		started := time.Now()
+		if _, err := p.Gateway.Generate(in("acme"), &gatewayv1.GenerateRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := up.keys[len(up.keys)-1]; got != want || time.Since(started) > 2*time.Second {
+			t.Errorf("asked with the key %s after %v, want %s", got, time.Since(started), want)
+		}
+	}
+	ask("small")
+	ask("large")
+	small.RequestsPerMinute, up.busy = 0, "small"
+	if _, err := p.put("acme", small, nil); err != nil {
+		t.Fatal(err)
+	}
+	ask("large")
+	before := len(up.keys)
+	ask("large")
+	if n := len(up.keys) - before; n != 1 {
+		t.Errorf("the account that pauses was asked again: %v", up.keys)
+	}
+	shown, err := p.Handler.Limits(in("acme"), &gatewayv1.LimitsRequest{})
+	if err != nil || len(shown.Pauses) != 1 || shown.Pauses[0].Provider != "a-small" {
+		t.Errorf("shows %v: %v", shown, err)
+	}
+	if shown, err = p.Handler.Limits(in("other"), &gatewayv1.LimitsRequest{}); err != nil || len(shown.Pauses) != 0 {
+		t.Errorf("another workspace sees %v: %v", shown, err)
+	}
+}
+
+// TestLimitsOfAModel counts the calls to one registered model, whoever asks, and shows the limit to all of them.
+func TestLimitsOfAModel(t *testing.T) {
+	hs := httptest.NewServer(&keyed{})
+	defer hs.Close()
+	x := account("shared", hs.URL)
+	x.Models = []*gatewayv1.Model{{Id: "claude-haiku-5-5", RequestsPerMinute: 1}, {Id: "claude-opus-5-5"}}
+	p := opened(t, nil, config.Models{Providers: []config.Provider{{ProviderInfo: x, Key: "k"}}})
+	ask := func(tenant, model string) error {
+		ctx := llmgateway.WithPatience(in(tenant), time.Second)
+		_, err := p.Gateway.Generate(ctx, &gatewayv1.GenerateRequest{Model: &commonv1.ModelSpec{Model: model}})
+		return err
+	}
+	if err := errors.Join(ask("acme", "claude-haiku-5-5"), ask("other", "claude-opus-5-5")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ask("other", "claude-haiku-5-5"); !errors.Is(err, llmgateway.ErrLimited) {
+		t.Errorf("the limit does not count everybody: %v", err)
+	}
+	shown, err := p.Handler.Limits(in("other"), &gatewayv1.LimitsRequest{})
+	if err != nil || len(shown.Limits) != 1 || !shown.Limits[0].Fixed || shown.Limits[0].WaitSeconds < 30 ||
+		shown.Limits[0].Limit.Model != "claude-haiku-5-5" {
+		t.Errorf("shows %v: %v", shown, err)
+	}
+}
+
+// TestWhatCannotBeRegistered refuses a name that the operator uses, vectors and what cannot work, and whoever may not
+// manage the whole workspace.
+func TestWhatCannotBeRegistered(t *testing.T) {
+	p := opened(t, nil, config.Models{Providers: []config.Provider{{ProviderInfo: account("shared", "http://x.test")}}})
+	vectors := &gatewayv1.ProviderInfo{Name: "v", Kind: config.OpenAI,
+		Models: []*gatewayv1.Model{{Id: "e", Embeds: true}}}
+	for want, x := range map[string]*gatewayv1.ProviderInfo{"the operator has": account("shared", "http://x.test"),
+		"makes vectors": vectors, "no kind of provider": {Name: "x"},
+		"not made of small letters": {Kind: config.OpenAI}} {
+		_, err := p.put("acme", x, nil)
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q, got %v", want, err)
+		}
+	}
+	mine := &gatewayv1.PutProviderRequest{Provider: account("mine", "http://x.test")}
+	if _, err := p.client(asker{}).PutProvider(t.Context(), connect.NewRequest(mine)); connect.CodeOf(err) !=
+		connect.CodePermissionDenied {
+		t.Errorf("somebody who may only ask: %v", err)
+	}
+	if _, err := p.Handler.PutProvider(access.WithAuthorizer(in("acme"), owner{}), mine); connect.CodeOf(err) !=
+		connect.CodePermissionDenied {
+		t.Errorf("the owner of a namespace: %v", err)
+	}
+	p.KeepKeys(nil)
+	if _, err := p.put("acme", account("mine", "http://x.test"), new("k")); !errors.Is(err, errNoSecrets) {
+		t.Errorf("a key that cannot be kept: %v", err)
+	}
+	got, err := p.client(asker{}).Providers(t.Context(), connect.NewRequest(&gatewayv1.ProvidersRequest{}))
+	if err != nil || len(got.Msg.Providers) != 2 || got.Msg.Providers[1].Url != "" {
+		t.Errorf("who may ask sees %v: %v", got, err)
+	}
+}
+
+// TestAWorkspaceTakesItsProvidersWithIt erases one workspace. Its providers and keys go, those of another stay.
+func TestAWorkspaceTakesItsProvidersWithIt(t *testing.T) {
+	p := opened(t, scratch(t), config.Models{})
+	for _, tenant := range []string{"acme", "other"} {
+		if _, err := p.put(tenant, account("mine", "http://x.test"), new("k")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.EraseTenant(in("acme"), "acme"); err != nil {
+		t.Fatal(err)
+	}
+	for tenant, want := range map[string]int{"acme": 0, "other": 1} {
+		list, err := p.Registry.Of(t.Context(), tenant)
+		_, gone := p.keys.Get(t.Context(), workspace(tenant), "llm/mine")
+		if err != nil || len(list) != want || (gone == nil) != (want == 1) {
+			t.Errorf("%s: %d providers, key %v, %v", tenant, len(list), gone, err)
+		}
+	}
+}
+
+// TestModelsOnOffer lists every registered model with the standard one first, and says what is known of it.
 func TestModelsOnOffer(t *testing.T) {
-	c := choosing(t, &settingsv1.LLM{})
-	got := ids(t.Context(), t, c, "answer")
-	if !strings.HasPrefix(got, "anthropic:claude-haiku-5-5 ") || !strings.Contains(got, "anthropic:claude-opus-5-6") ||
-		!strings.HasSuffix(got, " router:big/one") || strings.Contains(got, "vectors") ||
-		strings.Contains(got, "small/one") {
-		t.Errorf("all: %s", got)
+	x := account("shared", "http://x.test")
+	x.Models = []*gatewayv1.Model{{Id: "claude-opus-5-6"}, {Id: "claude-haiku-5-5", Name: "quick",
+		StandsFor: []string{"fast"}}, {Id: "claude-haiku-5-5", Name: "quick-deep", Effort: "max"}}
+	c := opened(t, nil, config.Models{Providers: []config.Provider{{ProviderInfo: x}}}).client(asker{})
+	list := func(step string) []*gatewayv1.ModelChoice {
+		t.Helper()
+		got, err := c.Models(t.Context(), connect.NewRequest(&gatewayv1.ModelsRequest{Steps: []string{step}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Msg.GetSteps()[0].GetChoices()
+	}
+	var names []string
+	for _, x := range list("answer") {
+		names = append(names, x.Model)
+	}
+	if got := strings.Join(names, " "); got != "quick claude-opus-5-6 quick-deep" {
+		t.Errorf("on offer: %s", got)
+	}
+	if x := list("answer")[0]; x.Kind != config.Anthropic || x.Id != "claude-haiku-5-5" || x.About.OutputUsd != 0.5 {
+		t.Errorf("the first: %v", x)
 	}
 	all, err := c.Models(t.Context(), connect.NewRequest(&gatewayv1.ModelsRequest{}))
 	if err != nil || len(all.Msg.GetSteps()) != len(kset.Steps()) {
 		t.Fatalf("%d steps, %v", len(all.Msg.GetSteps()), err)
 	}
-	last := all.Msg.GetSteps()[0].GetChoices()
-	if x := last[len(last)-1]; x.Model != "big" || x.InputUsd != 3 || x.OutputUsd != 9 {
-		t.Errorf("the price: %v", x)
-	}
 	_, err = c.Models(t.Context(), connect.NewRequest(&gatewayv1.ModelsRequest{Steps: []string{"typo"}}))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("an unknown step: %v", err)
 	}
-	c = choosing(t, &settingsv1.LLM{Choices: []*commonv1.ModelSpec{{Provider: "router", Model: "big"},
-		{Model: "claude-opus-5-6"}, {Provider: "nobody", Model: "x"}}})
-	if got := ids(t.Context(), t, c, "answer"); got !=
-		"anthropic:claude-haiku-5-5 router:big/one anthropic:claude-opus-5-6" {
-		t.Errorf("listed: %s", got)
-	}
-	c = choosing(t, &settingsv1.LLM{Off: new(true)})
-	if got := ids(t.Context(), t, c, "answer"); got != "" {
-		t.Errorf("models are off, and there is %s", got)
+	kset.Install(&kset.Resolver{Deployment: &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}}})
+	if got := list("answer"); len(got) != 0 {
+		t.Errorf("models are off, and there is %v", got)
 	}
 }
 
-// TestWhoMayChoose lets somebody without the right to manage settings pick what is on offer, and nothing else.
+// TestWhoMayChoose lets somebody without the right to manage settings pick a registered model, and nothing else.
 func TestWhoMayChoose(t *testing.T) {
-	c := choosing(t, &settingsv1.LLM{Choices: []*commonv1.ModelSpec{{Provider: "router", Model: "big"}}})
+	x, y := account("first", "http://x.test"), account("second", "http://x.test")
+	y.Models[0].Name = "big"
+	two := []config.Provider{{ProviderInfo: x}, {ProviderInfo: y}}
+	c := opened(t, nil, config.Models{Providers: two}).client(asker{})
 	for name, x := range map[string]struct {
 		models *commonv1.Models
 		ok     bool
 	}{
-		"one on offer":     {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big"}), true},
-		"by its own name":  {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big/one"}), true},
-		"the standard":     {pick("answer", &commonv1.ModelSpec{Model: "claude-haiku-5-5"}), true},
-		"for every step":   {&commonv1.Models{All: &commonv1.ModelSpec{Provider: "router", Model: "big"}}, true},
-		"another one":      {pick("answer", &commonv1.ModelSpec{Model: "claude-fable-5-2"}), false},
-		"another provider": {pick("answer", &commonv1.ModelSpec{Provider: "router"}), false},
+		"one on offer":     {pick("answer", &commonv1.ModelSpec{Provider: "second", Model: "big"}), true},
+		"by its id":        {pick("answer", &commonv1.ModelSpec{Provider: "second", Model: "claude-haiku-5-5"}), true},
+		"for every step":   {&commonv1.Models{All: &commonv1.ModelSpec{Provider: "second", Model: "big"}}, true},
+		"not registered":   {pick("answer", &commonv1.ModelSpec{Model: "claude-fable-5-2"}), false},
+		"of another one":   {pick("answer", &commonv1.ModelSpec{Provider: "first", Model: "big"}), false},
 		"no such provider": {pick("answer", &commonv1.ModelSpec{Provider: "nobody", Model: "big"}), false},
-		"how it runs": {pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big", MaxTokens: 90000}),
+		"how it runs": {pick("answer", &commonv1.ModelSpec{Provider: "second", Model: "big", MaxTokens: 90000}),
 			false},
 	} {
 		ctx := kset.WithPicked(t.Context(), x.models)
@@ -1124,13 +981,4 @@ func TestWhoMayChoose(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	mine := kset.WithPicked(t.Context(), pick("answer", &commonv1.ModelSpec{Provider: "router", Model: "big"}))
-	if got := ids(mine, t, c, "answer"); !strings.HasPrefix(got, "anthropic:claude-haiku-5-5") {
-		t.Errorf("what a request picked became the standard: %s", got)
-	}
-}
-
-// pick is a choice for one step.
-func pick(step string, spec *commonv1.ModelSpec) *commonv1.Models {
-	return &commonv1.Models{Steps: map[string]*commonv1.ModelSpec{step: spec}}
 }

@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 )
 
@@ -76,37 +77,51 @@ type SignIn struct {
 
 // Models says which providers serve model calls and what they may cost.
 type Models struct {
-	BudgetUSD float64               `yaml:"budget_usd"`
-	Routes    map[string][]string   `yaml:"routes"`
-	Prices    map[string][2]float64 `yaml:"prices"`
-	Providers []Provider            `yaml:"providers"`
-	Limits    []Limit               `yaml:"limits"`
+	BudgetUSD float64             `yaml:"budget_usd"`
+	Routes    map[string][]string `yaml:"routes"`
+	Providers []Provider          `yaml:"providers"`
+	Limits    []Limit             `yaml:"limits"`
 }
 
-// Limit is how much may be asked of models in a minute, by everybody together or, with EachWorkspace, by each workspace
-// for itself. Without a provider or a model it counts the calls to all of them.
+// Limit is how much each workspace may ask of models in a minute. Without a provider or a model it counts the calls to
+// all of them. What a provider or a model takes from everybody together stands where that is registered.
 type Limit struct {
 	Provider          string `yaml:"provider"`
 	Model             string `yaml:"model"`
 	RequestsPerMinute int32  `yaml:"requests_per_minute"`
 	TokensPerMinute   int32  `yaml:"tokens_per_minute"`
-	EachWorkspace     bool   `yaml:"each_workspace"`
 }
 
-// Provider is one place that serves model calls.
+// Provider is a registered provider of models, written as in the call PutProvider, with the variable that holds its
+// key. There can be any number of one kind.
 type Provider struct {
-	Name           string            `yaml:"name"`
-	Kind           string            `yaml:"kind"`
-	URL            string            `yaml:"url"`
-	KeyEnv         string            `yaml:"key_env"`
-	Bearer         bool              `yaml:"bearer"`
-	Models         map[string]string `yaml:"models"`
-	EmbedModel     string            `yaml:"embed_model"`
-	MaxTokensField string            `yaml:"max_tokens_field"`
-	NoEffort       bool              `yaml:"no_effort"`
+	*gatewayv1.ProviderInfo
+	KeyEnv string
+	Bearer bool // the kind anthropic sends the key as a bearer token
 
 	// Key is the credential in the variable that KeyEnv names.
-	Key string `yaml:"-"`
+	Key string
+}
+
+// UnmarshalYAML reads what the API knows of a provider under the names of the API, and the rest beside it.
+func (p *Provider) UnmarshalYAML(n *yaml.Node) error {
+	var own struct {
+		KeyEnv string         `yaml:"key_env"`
+		Bearer bool           `yaml:"bearer"`
+		Rest   map[string]any `yaml:",inline"`
+	}
+	if err := n.Decode(&own); err != nil {
+		return err
+	}
+	b, err := json.Marshal(own.Rest)
+	if err != nil {
+		return err
+	}
+	*p = Provider{ProviderInfo: &gatewayv1.ProviderInfo{}, KeyEnv: own.KeyEnv, Bearer: own.Bearer}
+	if err := protojson.Unmarshal(b, p.ProviderInfo); err != nil {
+		return fmt.Errorf("line %d: models.providers: %w", n.Line, err)
+	}
+	return nil
 }
 
 // Rerank is the service that the reranker "service" asks.
@@ -160,10 +175,11 @@ const Kafka = "kafka"
 
 // The kinds of providers.
 const (
-	Anthropic = "anthropic"
-	OpenAI    = "openai"
-	HTTP      = "http"
-	Plugin    = "plugin"
+	Anthropic  = "anthropic"
+	OpenAI     = "openai"
+	OpenRouter = "openrouter"
+	HTTP       = "http"
+	Plugin     = "plugin"
 )
 
 // UnmarshalYAML reads the settings under the names that the API uses for them, on top of what is there.
@@ -256,9 +272,12 @@ func (c *Config) check() error {
 	seen := map[string]bool{}
 	for i := range c.Models.Providers {
 		p := &c.Models.Providers[i]
+		if p.ProviderInfo == nil {
+			p.ProviderInfo = &gatewayv1.ProviderInfo{}
+		}
 		p.Name = cmp.Or(p.Name, p.Kind)
-		if err := p.check(seen[p.Name]); err != nil {
-			return fmt.Errorf("models.providers: %w", err)
+		if seen[p.Name] {
+			return fmt.Errorf("models.providers: two are called %q, give one another name", p.Name)
 		}
 		seen[p.Name] = true
 	}
@@ -283,21 +302,6 @@ func (c *Config) checkStreams() error {
 			return fmt.Errorf("streams: %s needs both sasl and user to sign in, or none of them", s.Name)
 		}
 		seen[s.Name] = true
-	}
-	return nil
-}
-
-// check refuses a provider that cannot work. Taken says that another one has its name.
-func (p *Provider) check(taken bool) error {
-	switch {
-	case !slices.Contains([]string{Anthropic, OpenAI, HTTP, Plugin}, p.Kind):
-		return fmt.Errorf("%q is no kind: use anthropic, openai, http or plugin", p.Kind)
-	case p.Name != p.Kind && p.Kind != OpenAI && p.Kind != HTTP:
-		return fmt.Errorf("%s cannot have a name of its own", p.Kind)
-	case taken && p.Kind != Plugin:
-		return fmt.Errorf("two are called %q, give one another name", p.Name)
-	case (p.Kind == HTTP || p.Kind == Plugin) && p.URL == "":
-		return fmt.Errorf("%s needs a url", p.Name)
 	}
 	return nil
 }
@@ -337,18 +341,19 @@ func Load(name string, set []string) (Config, Secrets, error) {
 	return c, s, err
 }
 
-// Complete checks a decoded value and adds what the environment holds: the credentials, and a provider for each key
-// that is set when the file has none of that kind.
+// Complete checks a decoded value and adds what the environment holds: the credentials, and Anthropic with all of its
+// models when the variable of its key is set and the file registers no provider of that kind.
 func (c *Config) Complete() (Secrets, error) {
 	if err := c.check(); err != nil {
 		return Secrets{}, err
 	}
 	m := &c.Models
-	for _, kind := range []string{Anthropic, OpenAI} {
-		listed := slices.ContainsFunc(m.Providers, func(p Provider) bool { return p.Kind == kind || p.Name == kind })
-		if !listed && env(keys[kind]) != "" {
-			m.Providers = append(m.Providers, Provider{Name: kind, Kind: kind})
-		}
+	listed := slices.ContainsFunc(m.Providers, func(p Provider) bool {
+		return p.Kind == Anthropic || p.Name == Anthropic
+	})
+	if !listed && env(anthropicKey) != "" {
+		m.Providers = append(m.Providers, Provider{ProviderInfo: &gatewayv1.ProviderInfo{Name: Anthropic,
+			Kind: Anthropic}})
 	}
 	for i := range m.Providers {
 		p := &m.Providers[i]
@@ -356,7 +361,7 @@ func (c *Config) Complete() (Secrets, error) {
 		if err != nil {
 			return Secrets{}, err
 		}
-		if p.KeyEnv == "" && p.URL == "" {
+		if p.KeyEnv == "" && p.Url == "" {
 			key = env(keys[p.Kind])
 		}
 		p.Key = key

@@ -6,6 +6,9 @@
 // or answer it (a cache), AfterResponse sees the answer (telemetry) and AfterBrokenStream what a stream that broke off
 // has used. OnToolCall sees each tool use the model asks for. AfterAttempt ends every attempt (the budget). OnError
 // decides whether to retry or fall back to the next provider of the route.
+//
+// The gateway knows providers by these interfaces and nothing else. Those that Argus brings are in the package
+// providers, next to which stand the ones of a host or a plug-in. Every one passes porttest.Model.
 package llmgateway
 
 import (
@@ -22,7 +25,6 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,35 +69,9 @@ type Decider interface {
 	Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error)
 }
 
-// Pricer is a provider that knows what its models cost. The gateway asks it before a call, for the most that call can
-// cost, and for a stream that broke off without saying what it used.
-type Pricer interface {
-	// Price fills in the cost of a usage at the price of the model a request names. It leaves a cost of 0 when the
-	// price is not known.
-	Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage)
-}
-
-// Namer is a provider that knows some models by other names than requests do. Limits count by the name it gives, so
-// that two names for one model share their limit.
-type Namer interface {
-	// ModelID is the provider's own name for the model a request names.
-	ModelID(c gatewayv1.Capability, model string) string
-}
-
 // Offerer is a provider that says itself which capabilities it serves (plug-ins do).
 type Offerer interface {
 	Offers(c gatewayv1.Capability) bool
-}
-
-// Chooser says which models are there to choose from. The gateway is one. Whoever lets a person pick a model asks it,
-// and so does whoever has to refuse a model that is not on offer.
-type Chooser interface {
-	// Serves tells whether a model is set up for a step in the scope of the context.
-	Serves(ctx context.Context, step string) bool
-	// Choices are the models that a request may name for a step there, the standard one first.
-	Choices(ctx context.Context, step string) []*gatewayv1.ModelChoice
-	// Offers tells whether what a request names for a step is one of the choices.
-	Offers(ctx context.Context, step string, spec *commonv1.ModelSpec) bool
 }
 
 // Supports tells whether a provider offers a capability.
@@ -149,14 +125,9 @@ func (c *Call) AtMost() float64 {
 
 // priced fills in the cost of a usage at the price of the model the request names now. A hook may have changed it.
 func (c *Call) priced(u *gatewayv1.Usage) {
-	if c.price == nil {
-		return
+	if c.price != nil {
+		c.price(c.ModelID(), u)
 	}
-	model := c.Model
-	if m := specOf(c.Request).GetModel(); m != "" {
-		model = m
-	}
-	c.price(model, u)
 }
 
 // specOf returns the model settings any request carries.
@@ -575,6 +546,30 @@ func Why(err error) string {
 	return "the provider did not accept the call"
 }
 
+// CodeOf gives an error its Connect code: no provider is unavailable, a budget cap and a rate limit are
+// resource exhausted, and a transient upstream error is unavailable.
+func CodeOf(err error) error {
+	var ce *connect.Error
+	var tr *Transient
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &ce):
+		return err
+	case errors.Is(err, ErrNoProvider):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	case errors.Is(err, ErrBudget), errors.Is(err, ErrLimited):
+		return connect.NewError(connect.CodeResourceExhausted, err)
+	case errors.As(err, &tr):
+		return connect.NewError(connect.CodeUnavailable, err)
+	case errors.Is(err, context.Canceled):
+		return connect.NewError(connect.CodeCanceled, err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, err)
+	}
+	return connect.NewError(connect.CodeUnknown, err)
+}
+
 // lost tells whether an error is a call that the provider got and did not answer.
 func lost(err error) bool {
 	var t *Transient
@@ -627,27 +622,28 @@ var ErrNoProvider = errors.New("llm: no provider serves this call, " +
 // Gateway holds the providers, the hooks and the routes.
 type Gateway struct {
 	mu        sync.RWMutex
-	providers map[string]Provider
+	providers map[string]*entry
 	hooks     []Hook
 	routes    Routes
 	routeFn   RouteFunc
-	priceFn   PriceFunc
+	ownFn     OwnProviders
 	maxTries  int
 }
 
 // New makes a gateway with static routes.
 func New(routes Routes) *Gateway {
-	return &Gateway{providers: map[string]Provider{}, routes: routes, maxTries: 4}
+	return &Gateway{providers: map[string]*entry{}, routes: routes, maxTries: 4}
 }
 
-// Register adds a provider under its name.
+// Register adds a provider of the operator under its name, with the models that its Info registers.
 func (s *Gateway) Register(p Provider) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.providers[p.Info().GetName()] = p
+	info := p.Info()
+	s.providers[info.GetName()] = &entry{Provider: p, info: info}
 }
 
-// Has tells whether a provider is registered under a name.
+// Has tells whether the operator registered a provider under a name.
 func (s *Gateway) Has(name string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -666,17 +662,6 @@ func (s *Gateway) RouteWith(fn RouteFunc) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.routeFn = fn
-}
-
-// PriceFunc fills in the cost of a usage at the price of a model, and leaves it when the model is not known.
-type PriceFunc func(model string, u *gatewayv1.Usage)
-
-// PriceWith installs the prices for usage that the gateway estimates itself, for providers that are no Pricer.
-// Providers price what they report.
-func (s *Gateway) PriceWith(fn PriceFunc) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.priceFn = fn
 }
 
 // Generate answers a chat request.
@@ -736,16 +721,17 @@ type invoke func(ctx context.Context, p Provider, req proto.Message) (proto.Mess
 func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.ModelSpec, req proto.Message,
 	fn invoke) (proto.Message, error) {
 	cc := withProvider(contextOf(req), m)
-	model := m.GetModel()
-	route := s.route(cc, c)
-	if len(route) == 0 {
-		return nil, ErrNoProvider
+	route, err := s.route(ctx, cc, c, m.GetModel())
+	if err != nil {
+		return nil, err
 	}
+	asked := longest(req)
 	var last error
-	for i, p := range route {
-		call := s.callOf(p, c, cc, model, req)
+	for i, w := range route {
+		w.settle(req, m, cc.GetStep(), asked)
+		call := callOf(w, c, cc, req)
 		call.More = i < len(route)-1
-		resp, decision, err := s.tryProvider(ctx, call, p, fn)
+		resp, decision, err := s.tryProvider(ctx, call, w.Provider, fn)
 		if err == nil {
 			return resp, nil
 		}
@@ -758,10 +744,17 @@ func (s *Gateway) do(ctx context.Context, c gatewayv1.Capability, m *commonv1.Mo
 }
 
 // callOf is a call to one provider of a route.
-func (s *Gateway) callOf(p Provider, c gatewayv1.Capability, cc *gatewayv1.CallContext, model string,
-	req proto.Message) *Call {
-	return &Call{Capability: c, Context: cc, Model: model, Provider: p.Info().GetName(), Request: req,
-		price: s.priceOf(p, c), named: namerOf(p)}
+func callOf(w way, c gatewayv1.Capability, cc *gatewayv1.CallContext, req proto.Message) *Call {
+	return &Call{Capability: c, Context: cc, Model: NameOf(w.model), Provider: w.info.GetName(), Owner: w.owner,
+		About: w.info, Settings: w.model, Request: req, price: w.price}
+}
+
+// longest is the longest answer that a request asks for, 0 when it does not say.
+func longest(req proto.Message) int32 {
+	if g, ok := req.(*gatewayv1.GenerateRequest); ok {
+		return g.GetMaxTokens()
+	}
+	return 0
 }
 
 // tryProvider calls one provider, retrying while the error hooks ask for it. Once it was tried as often as the gateway
@@ -839,129 +832,282 @@ func (s *Gateway) finished(ctx context.Context, call *Call) error {
 	return errors.Join(errs...)
 }
 
-// priceOf is how the usage of a provider's calls is priced: by the provider when it is a Pricer, else by the prices of
-// the gateway.
-func (s *Gateway) priceOf(p Provider, c gatewayv1.Capability) PriceFunc {
-	if own, ok := p.(Pricer); ok {
-		return func(model string, u *gatewayv1.Usage) { own.Price(c, model, u) }
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.priceFn
+// The registry: which providers there are, which models each may use, and the settings of each model. The operator
+// registers providers for everybody, and a workspace registers its own. The gateway asks no provider what it has: a
+// model that nobody registered does not exist here.
+
+// entry is a registered provider. Owner is the workspace that registered it, empty when the operator did.
+type entry struct {
+	Provider
+	info  *gatewayv1.ProviderInfo
+	owner string
 }
 
-// namerOf is how a provider names the models of requests, nil when it sends the names as they are.
-func namerOf(p Provider) func(gatewayv1.Capability, string) string {
-	if n, ok := p.(Namer); ok {
-		return n.ModelID
+// way is a provider and the model of it that takes a call.
+type way struct {
+	*entry
+	model *gatewayv1.Model
+}
+
+// NameOf is what requests call a registered model.
+func NameOf(m *gatewayv1.Model) string { return cmp.Or(m.GetName(), m.GetId()) }
+
+// isSize tells whether a name stands for a size of model rather than for one of them. Each step asks for a size until
+// somebody names a model.
+func isSize(model string) bool { return slices.Contains([]string{"", fast, strong, judge}, model) }
+
+// model is the registered model of the provider that takes a call of a kind, nil when it has none. Name is what the
+// request says: a model by its name or its id, or a size, which the first model takes that stands for it, else the
+// first that there is. A provider that is registered without models, as in tests, takes every name as it is.
+func (e *entry) model(c gatewayv1.Capability, name string) *gatewayv1.Model {
+	if len(e.info.GetModels()) == 0 {
+		return &gatewayv1.Model{Id: name}
+	}
+	embeds := c == gatewayv1.Capability_CAPABILITY_EMBED
+	all := slices.DeleteFunc(slices.Clone(e.info.GetModels()), func(m *gatewayv1.Model) bool {
+		return m.GetEmbeds() != embeds
+	})
+	for _, fits := range []func(*gatewayv1.Model) bool{
+		func(m *gatewayv1.Model) bool { return NameOf(m) == name },
+		func(m *gatewayv1.Model) bool { return m.GetId() == name },
+		func(m *gatewayv1.Model) bool { return slices.Contains(m.GetStandsFor(), name) },
+		func(*gatewayv1.Model) bool { return isSize(name) },
+	} {
+		if i := slices.IndexFunc(all, fits); i >= 0 {
+			return all[i]
+		}
 	}
 	return nil
 }
 
-// route returns the providers for a call, keeping only those that offer the capability.
-func (s *Gateway) route(cc *gatewayv1.CallContext, c gatewayv1.Capability) []Provider {
+// capable tells whether a provider can take a call of a kind at all.
+func (e *entry) capable(c gatewayv1.Capability) bool { return Supports(e.Provider, c) }
+
+// OwnProviders gives the providers that a workspace has registered itself, in the order of their names.
+type OwnProviders func(ctx context.Context, tenant string) ([]Provider, error)
+
+// OwnWith installs the source of the providers of each workspace.
+func (s *Gateway) OwnWith(fn OwnProviders) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ownFn = fn
+}
+
+// tenantOf is the workspace that a call belongs to: that of the context, else of the call.
+func tenantOf(ctx context.Context, cc *gatewayv1.CallContext) string {
+	if sc, ok := scope.From(ctx); ok {
+		return sc.Tenant
+	}
+	return cmp.Or(cc.GetScope().GetTenant(), scope.Default.Tenant)
+}
+
+// own are the providers of a workspace.
+func (s *Gateway) own(ctx context.Context, tenant string) ([]*entry, error) {
+	s.mu.RLock()
+	fn := s.ownFn
+	s.mu.RUnlock()
+	if fn == nil {
+		return nil, nil
+	}
+	all, err := fn(ctx, tenant)
+	out := make([]*entry, len(all))
+	for i, p := range all {
+		out[i] = &entry{Provider: p, info: p.Info(), owner: tenant}
+	}
+	return out, err
+}
+
+// shared are the providers of the operator under some names, all of them by name when there are none. The hash of words
+// is then the last, so that a registered model that makes vectors comes before it.
+func (s *Gateway) shared(names []string) []*entry {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	names := []string{}
-	switch {
-	case cc.GetProvider() != "":
-		names = []string{cc.GetProvider()}
-	case s.routeFn != nil:
-		names = s.routeFn(cc.GetScope(), c, cc.GetStep())
-	}
 	if len(names) == 0 {
-		names = s.routes.pick(c, cc.GetStep())
+		names = SortedKeys(s.providers)
+		if i := slices.Index(names, HashProvider); i >= 0 {
+			names = append(slices.Delete(names, i, i+1), HashProvider)
+		}
 	}
-	if len(names) == 0 {
-		names = s.sortedNames()
-	}
-	var out []Provider
+	var out []*entry
 	for _, n := range names {
-		if p, ok := s.providers[n]; ok && Supports(p, c) {
-			out = append(out, p)
+		if e, ok := s.providers[n]; ok {
+			out = append(out, e)
 		}
 	}
 	return out
 }
 
-// Serves tells whether a model is set up for a step in the scope of the context: a provider on the route of the step
-// that is more than the built-in hash of words. It calls nobody.
+// named are the providers that the operator's routes have for a step.
+func (s *Gateway) named(cc *gatewayv1.CallContext, c gatewayv1.Capability) []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.routeFn != nil {
+		if names := s.routeFn(cc.GetScope(), c, cc.GetStep()); len(names) > 0 {
+			return names
+		}
+	}
+	return s.routes.pick(c, cc.GetStep())
+}
+
+// fitting are the ways that some providers have to a model.
+func fitting(from []*entry, c gatewayv1.Capability, model string) []way {
+	var out []way
+	for _, e := range from {
+		if !e.capable(c) {
+			continue
+		}
+		if m := e.model(c, model); m != nil {
+			out = append(out, way{e, m})
+		}
+	}
+	return out
+}
+
+// route returns the ways to answer a call, best first. The provider that the call names is the only one. Otherwise the
+// workspace's own come before those on the operator's route, which take only what no own one can, so that nobody pays
+// for a call that somebody else's key was meant for. A model that a request names and that is not on the route is
+// looked for with every provider. Vectors always come from the operator's, since all of an index has to be of one
+// model.
+func (s *Gateway) route(ctx context.Context, cc *gatewayv1.CallContext, c gatewayv1.Capability, model string) ([]way,
+	error) {
+	own, err := s.own(ctx, tenantOf(ctx, cc))
+	if err != nil {
+		return nil, fmt.Errorf("the providers of the workspace cannot be read: %w", err)
+	}
+	if name := cc.GetProvider(); name != "" {
+		all := slices.DeleteFunc(append(own, s.shared([]string{name})...), func(e *entry) bool {
+			return e.info.GetName() != name
+		})
+		return whyNone(fitting(all[:min(1, len(all))], c, model), model, all, c)
+	}
+	if c != gatewayv1.Capability_CAPABILITY_EMBED {
+		if out := fitting(own, c, model); len(out) > 0 {
+			return out, nil
+		}
+	}
+	all := s.shared(s.named(cc, c))
+	out := fitting(all, c, model)
+	if len(out) == 0 && !isSize(model) {
+		all = s.shared(nil)
+		out = fitting(all, c, model)
+	}
+	return whyNone(out, model, all, c)
+}
+
+// whyNone adds the reason when there is no way to answer a call.
+func whyNone(out []way, model string, all []*entry, c gatewayv1.Capability) ([]way, error) {
+	if len(out) > 0 {
+		return out, nil
+	}
+	if !isSize(model) && slices.ContainsFunc(all, func(e *entry) bool { return e.capable(c) }) {
+		return nil, fmt.Errorf("%w: nobody registered the model %q for it", ErrNoProvider, model)
+	}
+	return nil, ErrNoProvider
+}
+
+// settle writes the registered model with its settings into a request, for the provider that is asked next. What the
+// request or the settings say wins over the registration, and that over what the step asks for by itself. Only the
+// longest answer of the model is a limit for all of them. Asked is the longest answer that the request asked for.
+func (w way) settle(req proto.Message, spec *commonv1.ModelSpec, step string, asked int32) {
+	m := w.settled(spec, step)
+	switch r := req.(type) {
+	case *gatewayv1.GenerateRequest:
+		r.Model, r.MaxTokens = m, least(asked, w.model.GetAnswerTokens())
+	case *gatewayv1.EmbedRequest:
+		r.Model = m
+	case *gatewayv1.DecideRequest:
+		r.Model = m
+	}
+}
+
+// settled are the settings of a call to the registered model.
+func (w way) settled(spec *commonv1.ModelSpec, step string) *commonv1.ModelSpec {
+	own := &commonv1.ModelSpec{Effort: w.model.GetEffort(), Temperature: w.model.Temperature,
+		Options: w.model.GetOptions()}
+	out := &commonv1.ModelSpec{}
+	if step != EmbedStep {
+		out.Effort = cmp.Or(Defaults[step].GetEffort(), Defaults["default"].GetEffort())
+	}
+	merge(out, own)
+	merge(out, spec)
+	out.Model, out.MaxTokens = w.model.GetId(), least(out.GetMaxTokens(), w.model.GetAnswerTokens())
+	if own.Effort == NoEffort || out.Effort == NoEffort {
+		out.Effort = ""
+	}
+	return out
+}
+
+// NoEffort is the effort of a model that takes none.
+const NoEffort = "none"
+
+// least is the smaller of two limits, where 0 is none.
+func least(a, b int32) int32 {
+	if a <= 0 || b <= 0 {
+		return max(a, b)
+	}
+	return min(a, b)
+}
+
+// price fills in what a usage costs with the registered prices, unless the provider said what it cost. Model is the one
+// that answered, which may be another registered one than was asked, or the same under a longer name with a date.
+func (w way) price(model string, u *gatewayv1.Usage) {
+	if u == nil || u.CostUsd != 0 {
+		return
+	}
+	best := w.model
+	for _, m := range w.info.GetModels() {
+		if strings.HasPrefix(model, m.GetId()) && (len(m.GetId()) > len(best.GetId()) ||
+			!strings.HasPrefix(model, best.GetId())) {
+			best = m
+		}
+	}
+	Cost(best, u)
+}
+
+// Serves tells whether a model is set up for a step in the scope of the context: a provider that is more than the
+// built-in hash of words. It calls nobody.
 func (s *Gateway) Serves(ctx context.Context, step string) bool {
-	return slices.ContainsFunc(s.serving(ctx, step, Resolve(ctx, step, nil)), func(p Provider) bool {
-		return p.Info().GetName() != HashProvider
+	return slices.ContainsFunc(s.serving(ctx, step, Resolve(ctx, step, nil)), func(w way) bool {
+		return w.info.GetName() != HashProvider
 	})
 }
 
-// Choices are the models that a request may name for a step in the scope of the context, the standard one first: those
-// that the settings of the scope list, or else every model that the providers on the route of the step name. It calls
-// nobody. A vector fits only others of the same model, so the step that makes them has no more than its standard.
+// Choices are the models that a request may name for a step in the scope of the context: every registered one that
+// writes, the standard one first and then those of the workspace. A vector fits only others of the same model, so the
+// step that makes them has no more than its standard.
 func (s *Gateway) Choices(ctx context.Context, step string) []*gatewayv1.ModelChoice {
-	spec, route := Resolve(ctx, step, nil), s.serving(ctx, step, nil)
-	first := s.serving(ctx, step, spec)
-	var out []*gatewayv1.ModelChoice
-	add := func(p Provider, model string) {
-		c := s.choiceOf(p, step, model)
-		if c.Provider != HashProvider && !slices.ContainsFunc(out, func(o *gatewayv1.ModelChoice) bool {
-			return o.Provider == c.Provider && o.Id == c.Id
-		}) {
-			out = append(out, c)
-		}
+	first := s.serving(ctx, step, Resolve(ctx, step, nil))
+	if len(first) == 0 || first[0].info.GetName() == HashProvider {
+		return nil
 	}
-	if len(first) > 0 {
-		add(first[0], spec.GetModel())
-	}
-	if len(out) == 0 || step == EmbedStep {
-		return out
-	}
-	listed := offered(ctx)
-	for _, c := range listed {
-		on := route
-		if c.GetProvider() != "" {
-			on = s.serving(ctx, step, c)
-		}
-		if len(on) > 0 {
-			add(on[0], c.GetModel())
-		}
-	}
-	if len(listed) > 0 {
-		return out
-	}
-	for _, p := range route {
-		for _, m := range writers(p) {
-			add(p, m)
-		}
-	}
-	return out
-}
-
-// writers are the models a provider names that write text: no aliases, and not the one it makes vectors with.
-func writers(p Provider) []string {
-	vectors := ""
-	if own := namerOf(p); own != nil {
-		vectors = own(gatewayv1.Capability_CAPABILITY_EMBED, "")
-	}
-	return slices.DeleteFunc(slices.Clone(p.Info().GetModels()), func(m string) bool {
-		return m == "" || m == "*" || m == vectors || isAlias(m)
-	})
-}
-
-// choiceOf describes a model of a provider.
-func (s *Gateway) choiceOf(p Provider, step, model string) *gatewayv1.ModelChoice {
-	c := gatewayv1.Capability_CAPABILITY_GENERATE
+	out := []*gatewayv1.ModelChoice{first[0].choice()}
 	if step == EmbedStep {
-		c = gatewayv1.Capability_CAPABILITY_EMBED
+		return out
 	}
-	out := &gatewayv1.ModelChoice{Provider: p.Info().GetName(), Model: model, Id: model}
-	if own := namerOf(p); own != nil {
-		out.Id = own(c, model)
+	own, err := s.own(ctx, tenantOf(ctx, nil))
+	if err != nil {
+		slog.WarnContext(ctx, "the model providers of a workspace cannot be read", "err", err)
 	}
-	if price := s.priceOf(p, c); price != nil {
-		in, answer := &gatewayv1.Usage{InputTokens: 1000}, &gatewayv1.Usage{OutputTokens: 1000}
-		price(model, in)
-		price(model, answer)
-		out.InputUsd, out.OutputUsd = in.CostUsd*1000, answer.CostUsd*1000
+	for _, e := range append(own, s.shared(nil)...) {
+		for _, m := range e.info.GetModels() {
+			w := way{e, m}
+			if e.capable(gatewayv1.Capability_CAPABILITY_GENERATE) && !m.GetEmbeds() && !w.is(first[0]) {
+				out = append(out, w.choice())
+			}
+		}
 	}
 	return out
+}
+
+// is tells whether two ways lead to the same registered model.
+func (w way) is(o way) bool {
+	return w.owner == o.owner && w.info.GetName() == o.info.GetName() && NameOf(w.model) == NameOf(o.model)
+}
+
+// choice describes the registered model for whoever picks one.
+func (w way) choice() *gatewayv1.ModelChoice {
+	return &gatewayv1.ModelChoice{Provider: w.info.GetName(), Kind: w.info.GetKind(), Model: NameOf(w.model),
+		Id: w.model.GetId(), About: w.model}
 }
 
 // Offers tells whether what a request names for a step is one of its choices. What the request leaves out is that of
@@ -971,33 +1117,36 @@ func (s *Gateway) Offers(ctx context.Context, step string, spec *commonv1.ModelS
 	if len(all) == 0 {
 		return false
 	}
-	name, model := cmp.Or(spec.GetProvider(), all[0].Provider), cmp.Or(spec.GetModel(), all[0].Model)
-	s.mu.RLock()
-	p := s.providers[name]
-	s.mu.RUnlock()
-	if p == nil {
-		return false
-	}
-	want := s.choiceOf(p, step, model).Id
-	return slices.ContainsFunc(all, func(c *gatewayv1.ModelChoice) bool { return c.Provider == name && c.Id == want })
+	name, model := spec.GetProvider(), cmp.Or(spec.GetModel(), all[0].Model)
+	return isSize(model) && name == "" || slices.ContainsFunc(all, func(c *gatewayv1.ModelChoice) bool {
+		return (name == "" || c.Provider == name) && (c.Model == model || c.Id == model)
+	})
 }
 
 // EmbedsWith names the provider that makes vectors for a scope first, and its own name for the model, as far as they
 // are known without a call.
 func (s *Gateway) EmbedsWith(ctx context.Context, spec *commonv1.ModelSpec) (provider, model string) {
-	ps := s.serving(ctx, EmbedStep, spec)
-	if len(ps) == 0 {
+	ways := s.serving(ctx, EmbedStep, spec)
+	if len(ways) == 0 {
 		return spec.GetProvider(), spec.GetModel()
 	}
-	model = spec.GetModel()
-	if own := namerOf(ps[0]); own != nil {
-		model = own(gatewayv1.Capability_CAPABILITY_EMBED, model)
-	}
-	return ps[0].Info().GetName(), model
+	return ways[0].info.GetName(), ways[0].model.GetId()
 }
 
-// serving are the providers on the route of a step in the scope of the context, with the model settled for it.
-func (s *Gateway) serving(ctx context.Context, step string, spec *commonv1.ModelSpec) []Provider {
+// Settle says which registered model takes a step, with the settings that hold for it. It is the spec itself when none
+// does.
+func (s *Gateway) Settle(ctx context.Context, step string, spec *commonv1.ModelSpec) *commonv1.ModelSpec {
+	ways := s.serving(ctx, step, spec)
+	if len(ways) == 0 {
+		return spec
+	}
+	out := ways[0].settled(spec, step)
+	out.Provider = ways[0].info.GetName()
+	return out
+}
+
+// serving are the ways to a step in the scope of the context, with the model settled for it.
+func (s *Gateway) serving(ctx context.Context, step string, spec *commonv1.ModelSpec) []way {
 	c := gatewayv1.Capability_CAPABILITY_GENERATE
 	if step == EmbedStep {
 		c = gatewayv1.Capability_CAPABILITY_EMBED
@@ -1008,16 +1157,10 @@ func (s *Gateway) serving(ctx context.Context, step string, spec *commonv1.Model
 	}
 	cc := withProvider(&gatewayv1.CallContext{Step: step, Scope: &commonv1.Scope{Tenant: sc.Tenant,
 		Namespace: sc.Namespace}}, spec)
-	return s.route(cc, c)
-}
-
-// sortedNames lists the registered providers by name.
-func (s *Gateway) sortedNames() []string {
-	out := make([]string, 0, len(s.providers))
-	for n := range s.providers {
-		out = append(out, n)
+	out, err := s.route(ctx, cc, c, spec.GetModel())
+	if err != nil && !errors.Is(err, ErrNoProvider) {
+		slog.WarnContext(ctx, "no model can be found for a step", "step", step, "err", err)
 	}
-	sort.Strings(out)
 	return out
 }
 
@@ -1036,7 +1179,11 @@ func (s *Gateway) before(ctx context.Context, call *Call) error {
 // after fills the usage, runs OnToolCall for each tool use, then the AfterResponse hooks.
 func (s *Gateway) after(ctx context.Context, call *Call) error {
 	call.Usage = usageOf(call.Response)
-	if g, ok := call.Response.(*gatewayv1.GenerateResponse); ok {
+	g, ok := call.Response.(*gatewayv1.GenerateResponse)
+	if call.price != nil && !g.GetCached() {
+		call.price(cmp.Or(g.GetModel(), call.ModelID()), call.Usage)
+	}
+	if ok {
 		if err := s.toolCalls(ctx, call, g); err != nil {
 			return err
 		}
@@ -1141,18 +1288,25 @@ func usageOf(m proto.Message) *gatewayv1.Usage {
 	return nil
 }
 
-// Providers describes the registered providers and the static routes.
-func (s *Gateway) Providers() *gatewayv1.ProvidersResponse {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+// Providers describes the registered providers, those of the context's workspace first, and the operator's routes. The
+// address of an operator's provider stays with the operator.
+func (s *Gateway) Providers(ctx context.Context) (*gatewayv1.ProvidersResponse, error) {
+	own, err := s.own(ctx, tenantOf(ctx, nil))
 	out := &gatewayv1.ProvidersResponse{Routes: map[string]string{}}
-	for _, n := range s.sortedNames() {
-		out.Providers = append(out.Providers, s.providers[n].Info())
+	for _, e := range own {
+		info := proto.CloneOf(e.info)
+		info.Own = true
+		out.Providers = append(out.Providers, info)
+	}
+	for _, e := range s.shared(nil) {
+		info := proto.CloneOf(e.info)
+		info.Url = ""
+		out.Providers = append(out.Providers, info)
 	}
 	for k, v := range s.routes {
 		out.Routes[k] = fmt.Sprint(v)
 	}
-	return out
+	return out, err
 }
 
 // prepareGenerate resolves a chat request's model settings in place and returns them.
@@ -1207,14 +1361,19 @@ func withProvider(cc *gatewayv1.CallContext, m *commonv1.ModelSpec) *gatewayv1.C
 type Call struct {
 	Capability gatewayv1.Capability
 	Context    *gatewayv1.CallContext
-	Model      string
+	Model      string // what people call it
 	Provider   string
-	Request    proto.Message
-	Response   proto.Message
-	Usage      *gatewayv1.Usage
-	Started    time.Time
-	Attempt    int
-	Err        error
+	// Owner is the workspace that registered the provider, empty when the operator did.
+	Owner string
+	// About is the provider as it is registered, and Settings the model of it that is asked.
+	About    *gatewayv1.ProviderInfo
+	Settings *gatewayv1.Model
+	Request  proto.Message
+	Response proto.Message
+	Usage    *gatewayv1.Usage
+	Started  time.Time
+	Attempt  int
+	Err      error
 	// Hold names what the ledger has set aside for this attempt, empty when it set nothing aside.
 	Hold string
 	// Turn is the turn that the limits gave this attempt, nil when it needed none.
@@ -1222,18 +1381,13 @@ type Call struct {
 	// More says that the route has another provider after this one.
 	More bool
 
-	price PriceFunc
-	named func(gatewayv1.Capability, string) string
+	price func(model string, u *gatewayv1.Usage)
 	until time.Time
 }
 
 // ModelID is the name under which the provider knows the model of the call.
 func (c *Call) ModelID() string {
-	model := cmp.Or(specOf(c.Request).GetModel(), c.Model)
-	if c.named == nil {
-		return model
-	}
-	return c.named(c.Capability, model)
+	return cmp.Or(specOf(c.Request).GetModel(), c.Settings.GetId(), c.Model)
 }
 
 // Hook is anything in the chain, it implements one or more of the interfaces below.
@@ -1625,9 +1779,9 @@ func (r Rate) More(full time.Time, n int) time.Time { return full.Add(r.span(flo
 // defaults are the ones the backend was tuned and evaluated with.
 
 const (
-	fast   = "claude-haiku-5-5"
-	strong = "claude-opus-5-5"
-	judge  = "claude-fable-5-2"
+	fast   = "fast"
+	strong = "strong"
+	judge  = "judge"
 )
 
 // spec builds a default ModelSpec.
@@ -1677,44 +1831,47 @@ var Defaults = map[string]*commonv1.ModelSpec{
 // settings overrides, already layered), or nil, internal/kit/settings installs one.
 type ScopeModels func(ctx context.Context, s scope.Scope, step string) *commonv1.ModelSpec
 
-// ScopeChoices returns the models that the settings of the context's scope offer to choose from, none when they do not
-// say.
-type ScopeChoices func(ctx context.Context) []*commonv1.ModelSpec
+// Settler says which registered model takes a step, with its settings. The gateway is one.
+type Settler func(ctx context.Context, step string, spec *commonv1.ModelSpec) *commonv1.ModelSpec
 
 var (
-	scopeMu   sync.RWMutex
-	scopeFn   ScopeModels
-	choicesFn ScopeChoices
+	scopeMu  sync.RWMutex
+	scopeFn  ScopeModels
+	settleFn Settler
 )
 
-// SetScopeModels installs the source of per-scope settings, and that of the models a scope offers.
-func SetScopeModels(fn ScopeModels, choices ScopeChoices) {
+// SetScopeModels installs the source of per-scope settings, and what knows the registered models.
+func SetScopeModels(fn ScopeModels, settle Settler) {
 	scopeMu.Lock()
 	defer scopeMu.Unlock()
-	scopeFn, choicesFn = fn, choices
+	scopeFn, settleFn = fn, settle
 }
 
-// offered are the models that the settings list for the scope of the context.
-func offered(ctx context.Context) []*commonv1.ModelSpec {
+// Settled is Resolve with the size of the step replaced by the registered model that takes it, for whoever says which
+// model it is. A request takes what Resolve gives, so that each provider on its route can put in a model of its own.
+func Settled(ctx context.Context, step string, req *commonv1.Models) *commonv1.ModelSpec {
+	spec := Resolve(ctx, step, req)
 	scopeMu.RLock()
-	fn := choicesFn
+	fn := settleFn
 	scopeMu.RUnlock()
 	if fn == nil {
-		return nil
+		return spec
 	}
-	return fn(ctx)
+	return fn(ctx, step, spec)
 }
 
-// Resolve gives the settings for one step: built-in defaults, then the scope's settings (deployment, tenant, namespace,
-// request overrides), then the request's
-// settings for every step, then the request's settings for this step. Later layers win field by field. What is set for
-// every step names a model that writes, so the step that makes vectors takes only what is set for itself.
+// Resolve gives the settings for one step: built-in defaults, then the scope's settings (deployment, tenant,
+// namespace, request overrides), then the request's settings for every step, then the request's settings for this
+// step. Later layers win field by field. What is set for every step names a model that writes, so the step that makes
+// vectors takes only what is set for itself. The effort is empty while nobody says anything else than the built-in
+// default, since the registered model may have one of its own.
 func Resolve(ctx context.Context, step string, req *commonv1.Models) *commonv1.ModelSpec {
 	out := &commonv1.ModelSpec{}
 	if step != EmbedStep {
 		merge(out, Defaults["default"])
 	}
 	merge(out, Defaults[step])
+	out.Effort = ""
 	scopeMu.RLock()
 	fn := scopeFn
 	scopeMu.RUnlock()
@@ -1784,15 +1941,34 @@ func DialPlugin(ctx context.Context, httpClient connect.HTTPClient, baseURL stri
 	if httpClient == nil {
 		httpClient = telemetry.Client("model-plugin", &http.Client{CheckRedirect: stay})
 	}
-	c := llmgatewayv1connect.NewProviderServiceClient(httpClient, baseURL, opts...)
-	info, err := c.Describe(ctx, connect.NewRequest(&gatewayv1.DescribeRequest{}))
-	if err != nil {
-		return nil, err
-	}
-	return &Plugin{client: c, info: info.Msg}, nil
+	p := NewPlugin(httpClient, baseURL, &gatewayv1.ProviderInfo{Url: baseURL}, opts...)
+	return p, p.Describe(ctx)
 }
 
-// Info describes the plug-in as it described itself.
+// NewPlugin is a plug-in at baseURL as it is registered. It asks nothing: what the registration does not say about the
+// plug-in, Describe finds out.
+func NewPlugin(httpClient connect.HTTPClient, baseURL string, info *gatewayv1.ProviderInfo,
+	opts ...connect.ClientOption) *Plugin {
+	return &Plugin{client: llmgatewayv1connect.NewProviderServiceClient(httpClient, baseURL, opts...), info: info}
+}
+
+// Describe asks the plug-in what it can do. Its own name and models count where the registration has none.
+func (p *Plugin) Describe(ctx context.Context) error {
+	said, err := p.client.Describe(ctx, connect.NewRequest(&gatewayv1.DescribeRequest{}))
+	if err != nil {
+		return err
+	}
+	info := proto.CloneOf(p.info)
+	info.Name, info.Version = cmp.Or(info.Name, said.Msg.GetName()), said.Msg.GetVersion()
+	info.Kind, info.Capabilities = cmp.Or(info.Kind, "plugin"), said.Msg.GetCapabilities()
+	if len(info.Models) == 0 {
+		info.Models = said.Msg.GetModels()
+	}
+	p.info = info
+	return nil
+}
+
+// Info describes the plug-in as it is registered.
 func (p *Plugin) Info() *gatewayv1.ProviderInfo { return p.info }
 
 // Offers tells whether the plug-in said it serves a capability.
@@ -1933,16 +2109,17 @@ func (s *Gateway) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, em
 	*gatewayv1.StreamEvent) error) error {
 	m := s.prepareGenerate(ctx, req)
 	cc := withProvider(req.GetContext(), m)
-	route := s.route(cc, gatewayv1.Capability_CAPABILITY_GENERATE)
-	if len(route) == 0 {
-		return ErrNoProvider
+	route, err := s.route(ctx, cc, gatewayv1.Capability_CAPABILITY_GENERATE, m.GetModel())
+	if err != nil {
+		return err
 	}
-	var err error
-	for i, p := range route {
-		call, got := s.callOf(p, gatewayv1.Capability_CAPABILITY_GENERATE, cc, m.GetModel(), req), &produced{}
+	asked := req.GetMaxTokens()
+	for i, w := range route {
+		w.settle(req, m, cc.GetStep(), asked)
+		call, got := callOf(w, gatewayv1.Capability_CAPABILITY_GENERATE, cc, req), &produced{}
 		call.Attempt, call.More = 1, i < len(route)-1
 		var next Decision
-		if next, err = s.streamOnce(ctx, p, call, got, emit); next == Fail || got.some || ctx.Err() != nil {
+		if next, err = s.streamOnce(ctx, w.Provider, call, got, emit); next == Fail || got.some || ctx.Err() != nil {
 			return err
 		}
 	}
@@ -2009,8 +2186,10 @@ func usedBy(call *Call, got *produced, err error) *gatewayv1.Usage {
 	paid := paidFor(err)
 	switch {
 	case got.done != nil:
-		return got.done.GetUsage()
+		paid = got.done.GetUsage()
+		fallthrough
 	case paid != nil:
+		call.priced(paid)
 		return paid
 	case !got.some && !lost(err):
 		return nil

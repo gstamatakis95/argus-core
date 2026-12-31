@@ -23,8 +23,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="sheet" width="336" height="634" rx="16"/>
 <rect class="box store" x="12" y="12" width="290" height="85" rx="8"/>
 <text class="strong" x="26" y="38">What is on offer</text>
-<text class="body" x="26" y="60">The models of the providers on the</text>
-<text class="body" x="26" y="80">route, or those you list</text>
+<text class="body" x="26" y="60">The registered models of the providers</text>
+<text class="body" x="26" y="80">that can take the step</text>
 <rect class="box people" x="12" y="125" width="290" height="65" rx="8"/>
 <text class="strong" x="26" y="151">The picker on a screen</text>
 <text class="body" x="26" y="173">Name and price, the standard first</text>

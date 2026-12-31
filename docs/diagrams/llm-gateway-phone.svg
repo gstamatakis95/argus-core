@@ -29,23 +29,24 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box plain" x="22" y="141" width="270" height="65" rx="8"/>
 <text class="strong" x="36" y="167">Before</text>
 <text class="body" x="36" y="189">Is the step on? Is there budget left?</text>
-<rect class="box plain" x="22" y="234" width="270" height="65" rx="8"/>
+<rect class="box plain" x="22" y="234" width="270" height="85" rx="8"/>
 <text class="strong" x="36" y="260">Route</text>
-<text class="body" x="36" y="282">Which model, from which provider?</text>
+<text class="body" x="36" y="282">Which registered model takes the</text>
+<text class="body" x="36" y="302">step?</text>
 <path class="flow" d="M62 206L62 227"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(62 234) rotate(90)"/>
-<rect class="box plain" x="22" y="327" width="131" height="62" rx="8"/>
-<text class="strong" x="36" y="363">Anthropic</text>
-<rect class="box plain" x="161" y="327" width="131" height="62" rx="8"/>
-<text class="strong" x="175" y="353">OpenAI and</text>
-<text class="strong" x="175" y="373">alikes</text>
-<path class="flow" d="M62 299L62 320"/>
-<path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(62 327) rotate(90)"/>
-<rect class="box plain" x="22" y="401" width="131" height="62" rx="8"/>
-<text class="strong" x="36" y="437">A plug-in</text>
-<rect class="box plain" x="161" y="401" width="131" height="62" rx="8"/>
-<text class="strong" x="175" y="427">Your own, in</text>
-<text class="strong" x="175" y="447">Go</text>
+<rect class="box plain" x="22" y="347" width="131" height="62" rx="8"/>
+<text class="strong" x="36" y="373">Anthropic,</text>
+<text class="strong" x="36" y="393">key 1</text>
+<rect class="box plain" x="161" y="347" width="131" height="62" rx="8"/>
+<text class="strong" x="175" y="373">Anthropic,</text>
+<text class="strong" x="175" y="393">key 2</text>
+<path class="flow" d="M62 319L62 340"/>
+<path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(62 347) rotate(90)"/>
+<rect class="box plain" x="22" y="421" width="131" height="42" rx="8"/>
+<text class="strong" x="36" y="447">OpenRouter</text>
+<rect class="box plain" x="161" y="421" width="131" height="42" rx="8"/>
+<text class="strong" x="175" y="447">Your own</text>
 <rect class="box plain" x="22" y="491" width="270" height="65" rx="8"/>
 <text class="strong" x="36" y="517">On an error</text>
 <text class="body" x="36" y="539">Try again, then the next provider</text>

@@ -1,9 +1,8 @@
 // Package llmgateway is the LLM Gateway: the argus.llmgateway.v1.LLMGatewayService handler that every other domain
-// calls, on top of the port's service (ports/llm) with its routes, hooks, retries and fallback. It registers the
-// typed provider adapters the settings configure (anthropic, openai-compatible, the offline hash embedder,
-// the generic JSON-over- HTTP example) and any out-of-process plug-ins, keeps the spend ledger, and helps write
-// plug-ins in Go (providerServer). Every call's model settings are resolved with llmgateway.Resolve: built-in
-// defaults per step, then the deployment's, the tenant's and the request's.
+// calls, on top of the port's service (ports/llmgateway) with its routes, hooks, retries and fallback. It keeps the
+// spend ledger the rate limits and the providers that workspaces register. It gets the operator's providers
+// ready made and knows no kind of them. Every call's settings are resolved with llmgateway.Resolve: built-in defaults
+// per step, then the deployment's, the tenant's and the request's. The registered model fills in the rest.
 package llmgateway
 
 import (
@@ -11,14 +10,11 @@ import (
 	"context"
 	"crypto/rand"
 	"embed"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"maps"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,8 +23,8 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
@@ -42,18 +38,19 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
 // Handler serves LLMGatewayService.
 type Handler struct {
-	Gateway *llmgateway.Gateway
-	Ledger  Ledger
-	Limiter *Limiter
-	Cap     float64
+	Gateway  *llmgateway.Gateway
+	Ledger   Ledger
+	Limiter  *Limiter
+	Registry *Registry
+	Cap      float64
 }
 
 // The access actions of LLMGatewayService: a call names its own prompt, provider and budget, so it needs the right to
@@ -69,6 +66,8 @@ func (h *Handler) Calls() []rpc.Mount {
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceEmbedProcedure, manage, h.Embed),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceDecideProcedure, manage, h.Decide),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceProvidersProcedure, see, h.Providers),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServicePutProviderProcedure, manage, h.PutProvider),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceDeleteProviderProcedure, manage, h.DeleteProvider),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceModelsProcedure, see, h.Models),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceSpendProcedure, see, h.Spend),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceLimitsProcedure, see, h.Limits),
@@ -82,7 +81,7 @@ func (h *Handler) Generate(ctx context.Context, m *gatewayv1.GenerateRequest) (*
 	ctx, req.Context = withScope(ctx, req.GetContext())
 	out, err := h.Gateway.Generate(ctx, req)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, llmgateway.CodeOf(err)
 	}
 	return out, nil
 }
@@ -92,7 +91,7 @@ func (h *Handler) Stream(ctx context.Context, m *gatewayv1.GenerateRequest,
 	st *connect.ServerStream[gatewayv1.StreamEvent]) error {
 	req := proto.Clone(m).(*gatewayv1.GenerateRequest)
 	ctx, req.Context = withScope(ctx, req.GetContext())
-	return codeOf(h.Gateway.Stream(ctx, req, st.Send))
+	return llmgateway.CodeOf(h.Gateway.Stream(ctx, req, st.Send))
 }
 
 // Embed turns texts into vectors.
@@ -101,7 +100,7 @@ func (h *Handler) Embed(ctx context.Context, m *gatewayv1.EmbedRequest) (*gatewa
 	ctx, req.Context = withScope(ctx, req.GetContext())
 	out, err := h.Gateway.Embed(ctx, req)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, llmgateway.CodeOf(err)
 	}
 	return out, nil
 }
@@ -115,14 +114,16 @@ func (h *Handler) Decide(ctx context.Context, m *gatewayv1.DecideRequest) (*gate
 	ctx, req.Context = withScope(ctx, req.GetContext())
 	out, err := h.Gateway.Decide(ctx, req)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, llmgateway.CodeOf(err)
 	}
 	return out, nil
 }
 
-// Providers lists the registered providers and the static routes.
-func (h *Handler) Providers(context.Context, *gatewayv1.ProvidersRequest) (*gatewayv1.ProvidersResponse, error) {
-	return h.Gateway.Providers(), nil
+// Providers lists the registered providers with their models, and the operator's routes.
+func (h *Handler) Providers(ctx context.Context, m *gatewayv1.ProvidersRequest) (*gatewayv1.ProvidersResponse, error) {
+	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
+	out, err := h.Gateway.Providers(ctx)
+	return out, llmgateway.CodeOf(err)
 }
 
 // Models lists what a person may choose from for each step.
@@ -155,7 +156,7 @@ func (h *Handler) Spend(ctx context.Context, m *gatewayv1.SpendRequest) (*gatewa
 	}
 	out, err := h.Ledger.Spend(ctx, m.GetRunId())
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, llmgateway.CodeOf(err)
 	}
 	out.CapUsd = h.Cap
 	return out, nil
@@ -170,30 +171,6 @@ func withScope(ctx context.Context, cc *gatewayv1.CallContext) (context.Context,
 	}
 	cc.Scope = &commonv1.Scope{Tenant: s.Tenant, Namespace: s.Namespace}
 	return scope.With(ctx, s), cc
-}
-
-// codeOf gives an error its Connect code: no provider is unavailable, a budget cap and a rate limit are
-// resource exhausted, and a transient upstream error is unavailable.
-func codeOf(err error) error {
-	var ce *connect.Error
-	var tr *llmgateway.Transient
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &ce):
-		return err
-	case errors.Is(err, llmgateway.ErrNoProvider):
-		return connect.NewError(connect.CodeFailedPrecondition, err)
-	case errors.Is(err, llmgateway.ErrBudget), errors.Is(err, llmgateway.ErrLimited):
-		return connect.NewError(connect.CodeResourceExhausted, err)
-	case errors.As(err, &tr):
-		return connect.NewError(connect.CodeUnavailable, err)
-	case errors.Is(err, context.Canceled):
-		return connect.NewError(connect.CodeCanceled, err)
-	case errors.Is(err, context.DeadlineExceeded):
-		return connect.NewError(connect.CodeDeadlineExceeded, err)
-	}
-	return connect.NewError(connect.CodeUnknown, err)
 }
 
 // The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
@@ -249,14 +226,15 @@ func capStart(runID string, now time.Time) time.Time {
 
 // entry is one paid call in memory.
 type entry struct {
-	at    time.Time
-	scope scope.Scope
-	run   string
-	step  string
-	model string
-	cost  float64
-	in    int64
-	out   int64
+	at       time.Time
+	scope    scope.Scope
+	run      string
+	step     string
+	model    string
+	provider string
+	cost     float64
+	in       int64
+	out      int64
 }
 
 // memoryLedger keeps spend in memory.
@@ -321,18 +299,19 @@ func (m *memoryLedger) Add(ctx context.Context, call *llmgateway.Call) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.entries = append(m.entries, entry{at: time.Now(), scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
-		step: call.Context.GetStep(), model: call.Model, cost: call.Usage.GetCostUsd(),
+		step: call.Context.GetStep(), model: call.Model, provider: call.Provider, cost: call.Usage.GetCostUsd(),
 		in: int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
 	m.holds.End(keyOf(ctx, call.Context), call.Hold)
 	return nil
 }
 
-// Spend sums a run's spend, or the scope's when runID is "", by step and by model.
+// Spend sums a run's spend, or the scope's when runID is "", by step, by model and by provider.
 func (m *memoryLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
 	s := scopeOf(ctx, nil)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{}}
+	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{},
+		ByProvider: map[string]float64{}}
 	for _, e := range m.entries {
 		if e.scope != s || (runID != "" && e.run != runID) {
 			continue
@@ -340,6 +319,7 @@ func (m *memoryLedger) Spend(ctx context.Context, runID string) (*gatewayv1.Spen
 		out.TotalUsd += e.cost
 		out.ByStep[e.step] += e.cost
 		out.ByModel[e.model] += e.cost
+		out.ByProvider[e.provider] += e.cost
 	}
 	return out, nil
 }
@@ -501,17 +481,19 @@ func (l dbLedger) Add(ctx context.Context, call *llmgateway.Call) error {
 	})
 }
 
-// Spend sums a run's spend, or the scope's when runID is "", by step and by model.
+// Spend sums a run's spend, or the scope's when runID is "", by step, by model and by provider.
 func (l dbLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error) {
-	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{}}
+	out := &gatewayv1.SpendResponse{ByStep: map[string]float64{}, ByModel: map[string]float64{},
+		ByProvider: map[string]float64{}}
 	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
-		got, err := tx.Aggregate(ctx, spend, ofRun(runID), []string{"step", "model"},
+		got, err := tx.Aggregate(ctx, spend, ofRun(runID), []string{"step", "model", "provider"},
 			db.Agg{Fn: "sum", Col: "cost_usd"})
 		for _, g := range got {
 			cost := g.Aggs[0].(float64)
 			out.TotalUsd += cost
 			out.ByStep[g.Keys[0].(string)] += cost
 			out.ByModel[g.Keys[1].(string)] += cost
+			out.ByProvider[g.Keys[2].(string)] += cost
 		}
 		return err
 	})
@@ -544,11 +526,15 @@ type softLedger struct {
 	failed atomic.Int64
 }
 
-// Add records a call's cost, also when the caller has gone away by now, and reports it for the tenant. Every call is
-// paid by the platform until a tenant can bring a key of its own.
+// Add records a call's cost, also when the caller has gone away by now, and reports it for the tenant, with who
+// pays: byok when the workspace registered the provider with a key of its own, else the platform.
 func (l *softLedger) Add(ctx context.Context, call *llmgateway.Call) error {
 	if cost := call.Usage.GetCostUsd(); cost > 0 {
-		telemetry.Count("argus.tenant.llm_cost_usd", cost, map[string]string{"payer": "platform",
+		payer := "platform"
+		if call.Owner != "" {
+			payer = "byok"
+		}
+		telemetry.Count("argus.tenant.llm_cost_usd", cost, map[string]string{"payer": payer,
 			"tenant": scopeOf(ctx, call.Context).Tenant})
 	}
 	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
@@ -621,11 +607,34 @@ type savedRules struct {
 	at    time.Time
 }
 
-// rule is one limit and whose calls it counts together.
+// rule is one limit and whose calls it counts together. Registered is that of a provider or of one of its models, which
+// counts everybody who uses its key, and owner the workspace that registered it, empty for the operator.
 type rule struct {
-	limit *gatewayv1.Limit
-	reach gatewayv1.Reach
-	fixed bool
+	limit      *gatewayv1.Limit
+	reach      gatewayv1.Reach
+	fixed      bool
+	registered bool
+	owner      string
+}
+
+// registered are the limits of a provider as it is registered: of all its models together, and of some of them.
+func registered(p *gatewayv1.ProviderInfo, owner string, models []*gatewayv1.Model) []rule {
+	reach := gatewayv1.Reach_REACH_EVERYBODY
+	if owner != "" {
+		reach = gatewayv1.Reach_REACH_WORKSPACE
+	}
+	var out []rule
+	add := func(model string, requests, tokens int32) {
+		if requests > 0 || tokens > 0 {
+			out = append(out, rule{fixed: true, registered: true, reach: reach, owner: owner, limit: &gatewayv1.Limit{
+				Provider: p.GetName(), Model: model, RequestsPerMinute: requests, TokensPerMinute: tokens}})
+		}
+	}
+	for _, m := range models {
+		add(llmgateway.NameOf(m), m.GetRequestsPerMinute(), m.GetTokensPerMinute())
+	}
+	add("", p.GetRequestsPerMinute(), p.GetTokensPerMinute())
+	return out
 }
 
 // gate is one number of a limit, or the pause of a model, that a call has to pass.
@@ -635,6 +644,8 @@ type gate struct {
 	rate   llmgateway.Rate
 	tokens bool
 	pause  bool
+	// moves is the limit of a registered provider: a call goes to the next one rather than wait for it.
+	moves bool
 }
 
 // size is how much of the gate's rate a call takes.
@@ -661,8 +672,10 @@ type moment struct {
 // key joins the parts of a name.
 func key(parts ...string) string { return strings.Join(parts, "\x1f") }
 
-// pauseKey names the row that says until when a model pauses.
-func pauseKey(call *llmgateway.Call) string { return key("pause", call.Provider, call.ModelID()) }
+// pauseKey names the row that says until when a model of a provider pauses. Another provider of the same kind goes on.
+func pauseKey(call *llmgateway.Call) string {
+	return key("pause", call.Provider, call.ModelID(), call.Owner)
+}
 
 // matches tells whether a limit counts a call.
 func matches(l *gatewayv1.Limit, call *llmgateway.Call) bool {
@@ -693,50 +706,52 @@ func (r rule) gatesOf(s scope.Scope) []gate {
 		owner, whose = s.Key(), "this namespace"
 	}
 	kind := r.reach.String()
-	if r.fixed {
+	switch {
+	case r.registered:
+		kind, owner = "registered", r.owner
+	case r.fixed:
 		kind = "fixed " + kind
 	}
 	var out []gate
 	if n := r.limit.GetRequestsPerMinute(); n > 0 {
 		out = append(out, gate{name: key(kind, owner, r.limit.GetProvider(), r.limit.GetModel(), "requests"),
-			rate: llmgateway.Rate(n), why: fmt.Sprintf("%s may ask %s %d times a minute", whose, target(r.limit), n)})
+			rate: llmgateway.Rate(n), moves: r.registered,
+			why: fmt.Sprintf("%s may ask %s %d times a minute", whose, target(r.limit), n)})
 	}
 	if n := r.limit.GetTokensPerMinute(); n > 0 {
 		out = append(out, gate{name: key(kind, owner, r.limit.GetProvider(), r.limit.GetModel(), "tokens"),
-			rate: llmgateway.Rate(n), tokens: true,
+			rate: llmgateway.Rate(n), tokens: true, moves: r.registered,
 			why: fmt.Sprintf("%s may use %d tokens a minute of %s", whose, n, target(r.limit))})
 	}
 	return out
 }
 
 // gates are what a call has to pass, one after the other: the limits of its namespace, then those of its workspace, and
-// last those of everybody. So a workspace that waits for its own limit does not hold up the others. The pause comes
-// before the limits of everybody, which then spread the calls that waited for its end.
+// last those of the registered provider and model. So a workspace that waits for its own limit does not hold up the
+// others. The pause comes before the limits of the provider, which then spread the calls that waited for its end.
 func (l *Limiter) gates(ctx context.Context, call *llmgateway.Call) ([]gate, error) {
 	s := scopeOf(ctx, call.Context)
 	rules, err := l.rules(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	by := map[gatewayv1.Reach][2][]gate{}
-	for _, r := range rules {
-		if matches(r.limit, call) {
-			pair, wide := by[r.reach], 0
-			if r.limit.GetModel() == "" {
-				wide = 1
+	var out, wide []gate
+	for _, reach := range []gatewayv1.Reach{gatewayv1.Reach_REACH_NAMESPACE, gatewayv1.Reach_REACH_WORKSPACE} {
+		for _, r := range rules {
+			switch {
+			case r.reach != reach || !matches(r.limit, call):
+			case r.limit.GetModel() == "":
+				wide = append(wide, r.gatesOf(s)...)
+			default:
+				out = append(out, r.gatesOf(s)...)
 			}
-			pair[wide] = append(pair[wide], r.gatesOf(s)...)
-			by[r.reach] = pair
 		}
+		out, wide = append(out, wide...), nil
 	}
-	var out []gate
-	for _, reach := range []gatewayv1.Reach{gatewayv1.Reach_REACH_NAMESPACE, gatewayv1.Reach_REACH_WORKSPACE,
-		gatewayv1.Reach_REACH_EVERYBODY} {
-		if reach == gatewayv1.Reach_REACH_EVERYBODY {
-			out = append(out, gate{name: pauseKey(call), pause: true,
-				why: call.Provider + " gets too many calls to " + call.ModelID()})
-		}
-		out = append(append(out, by[reach][0]...), by[reach][1]...)
+	out = append(out, gate{name: pauseKey(call), pause: true,
+		why: call.Provider + " gets too many calls to " + call.ModelID()})
+	for _, r := range registered(call.About, call.Owner, []*gatewayv1.Model{call.Settings}) {
+		out = append(out, r.gatesOf(s)...)
 	}
 	return out, nil
 }
@@ -804,7 +819,7 @@ func walk(p place, rows map[string]moment, now time.Time, want llmgateway.Want) 
 			changed[g.name] = m
 		}
 		wait := at.Sub(now)
-		if wait > want.Within || wait > 0 && g.pause && want.Moving {
+		if wait > want.Within || wait > 0 && (g.pause || g.moves) && want.Moving {
 			return llmgateway.Turn{Wait: wait, Why: g.why}, nil
 		}
 		if wait > 0 {
@@ -933,23 +948,18 @@ var rateLimit = &db.Table{Name: "rate_limit", Key: "id", Serial: true, Columns: 
 // maxLimits is how many limits a workspace or a namespace can have.
 const maxLimits = 100
 
-// fixedRules are the limits of the config.
+// fixedRules are the limits of the config, which hold for each workspace.
 func fixedRules(in []config.Limit, known func(string) bool) ([]rule, error) {
-	by := map[gatewayv1.Reach][]*gatewayv1.Limit{}
+	var limits []*gatewayv1.Limit
 	var out []rule
 	for _, c := range in {
-		r := rule{fixed: true, reach: gatewayv1.Reach_REACH_EVERYBODY, limit: &gatewayv1.Limit{Provider: c.Provider,
-			Model: c.Model, RequestsPerMinute: c.RequestsPerMinute, TokensPerMinute: c.TokensPerMinute}}
-		if c.EachWorkspace {
-			r.reach = gatewayv1.Reach_REACH_WORKSPACE
-		}
-		by[r.reach] = append(by[r.reach], r.limit)
-		out = append(out, r)
+		l := &gatewayv1.Limit{Provider: c.Provider, Model: c.Model, RequestsPerMinute: c.RequestsPerMinute,
+			TokensPerMinute: c.TokensPerMinute}
+		limits = append(limits, l)
+		out = append(out, rule{fixed: true, reach: gatewayv1.Reach_REACH_WORKSPACE, limit: l})
 	}
-	for _, limits := range by {
-		if err := checkLimits(limits, known); err != nil {
-			return nil, fmt.Errorf("models.limits: %w", err)
-		}
+	if err := checkLimits(limits, known); err != nil {
+		return nil, fmt.Errorf("models.limits: %w", err)
 	}
 	return out, nil
 }
@@ -1050,11 +1060,21 @@ func (l *Limiter) Set(ctx context.Context, s scope.Scope, reach gatewayv1.Reach,
 	return err
 }
 
-// Show lists the limits that hold in a scope with how long a call would wait for each, and the models that pause.
-func (l *Limiter) Show(ctx context.Context, s scope.Scope) (*gatewayv1.LimitsResponse, error) {
+// Show lists the limits that hold in a scope, those of its providers among them, with how long a call would wait for
+// each, and the models that pause.
+func (l *Limiter) Show(ctx context.Context, s scope.Scope, providers []*gatewayv1.ProviderInfo) (
+	*gatewayv1.LimitsResponse, error) {
 	rules, err := l.rules(ctx, s)
 	if err != nil {
 		return nil, err
+	}
+	rules = slices.Clone(rules)
+	for _, p := range providers {
+		owner := ""
+		if p.GetOwn() {
+			owner = s.Tenant
+		}
+		rules = append(rules, registered(p, owner, p.GetModels())...)
 	}
 	var rows []db.Row
 	err = l.DB.InTx(ctx, everybody, func(ctx context.Context, tx db.Tx) error {
@@ -1066,7 +1086,8 @@ func (l *Limiter) Show(ctx context.Context, s scope.Scope) (*gatewayv1.LimitsRes
 	for _, r := range rows {
 		name, m := r["name"].(string), momentOf(r)
 		busy[name] = m
-		if parts := strings.Split(name, "\x1f"); parts[0] == "pause" && m.paused.After(now) {
+		if parts := strings.Split(name, "\x1f"); parts[0] == "pause" && len(parts) == 4 && m.paused.After(now) &&
+			(parts[3] == "" || parts[3] == s.Tenant) {
 			out.Pauses = append(out.Pauses, &gatewayv1.Pause{Provider: parts[1], Model: parts[2],
 				Seconds: m.paused.Sub(now).Seconds()})
 		}
@@ -1087,9 +1108,13 @@ func (h *Handler) Limits(ctx context.Context, m *gatewayv1.LimitsRequest) (*gate
 		return &gatewayv1.LimitsResponse{}, nil
 	}
 	ctx, cc := withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
-	out, err := h.Limiter.Show(ctx, scopeOf(ctx, cc))
+	about, err := h.Gateway.Providers(ctx)
 	if err != nil {
-		return nil, codeOf(err)
+		return nil, llmgateway.CodeOf(err)
+	}
+	out, err := h.Limiter.Show(ctx, scopeOf(ctx, cc), about.GetProviders())
+	if err != nil {
+		return nil, llmgateway.CodeOf(err)
 	}
 	return out, nil
 }
@@ -1105,19 +1130,24 @@ func (h *Handler) SetLimits(ctx context.Context, m *gatewayv1.SetLimitsRequest) 
 	switch reach {
 	case gatewayv1.Reach_REACH_NAMESPACE:
 	case gatewayv1.Reach_REACH_WORKSPACE:
-		ok, why, err := access.May(ctx, access.SettingsManage, access.Resource{Tenant: s.Tenant})
-		if err != nil {
-			return nil, codeOf(err)
-		}
-		if !ok {
-			return nil, connect.NewError(connect.CodePermissionDenied, errors.New(cmp.Or(why, "not allowed")))
+		if err := mayManage(ctx, s.Tenant); err != nil {
+			return nil, err
 		}
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument,
-			errors.New("the limits of everybody are in argus.yaml, under models.limits"))
+			errors.New("what everybody together may ask is a limit of the provider or the model, "+
+				"where that is registered"))
 	}
 	limits := m.GetLimits()
-	err := checkLimits(limits, h.Gateway.Has)
+	about, err := h.Gateway.Providers(ctx)
+	if err != nil {
+		return nil, llmgateway.CodeOf(err)
+	}
+	err = checkLimits(limits, func(name string) bool {
+		return slices.ContainsFunc(about.GetProviders(), func(p *gatewayv1.ProviderInfo) bool {
+			return p.GetName() == name
+		})
+	})
 	if err == nil && len(limits) > maxLimits {
 		err = fmt.Errorf("at most %d limits", maxLimits)
 	}
@@ -1126,157 +1156,333 @@ func (h *Handler) SetLimits(ctx context.Context, m *gatewayv1.SetLimitsRequest) 
 	}
 	by, _ := access.PrincipalOf(ctx)
 	if err := h.Limiter.Set(ctx, s, reach, limits, by.Subject); err != nil {
-		return nil, codeOf(err)
+		return nil, llmgateway.CodeOf(err)
 	}
 	return h.Limits(ctx, &gatewayv1.LimitsRequest{Scope: m.GetScope()})
 }
 
-// Writing out-of-process plug-ins in Go: providerServer serves any provider value (the same capability interfaces
-// the typed adapters implement) as argus.llmgateway.v1.ProviderService, so a plug-in is its provider plus
-// ServeProvider.
+// The providers that a workspace registers itself, while Argus runs: which kind, where, with what key, and the models
+// it may use with their settings. The operator registers others for everybody in argus.yaml. The key goes to the secret
+// store and is read right before a call. Nobody can read it back.
 
-// providerServer serves one provider as ProviderService.
-type providerServer struct {
-	Provider llmgateway.Provider
+// providerTable holds the registrations.
+var providerTable = &db.Table{Name: "provider", Key: "name", Columns: []db.Column{{Name: "name"},
+	{Name: "info", Type: db.JSON}, {Name: "set_by"}, {Name: "set_at", Type: db.Time}}}
+
+// maxProviders is how many providers a workspace can register.
+const maxProviders = 100
+
+// OpenFunc makes a provider of a registration that somebody typed in. It refuses one that cannot work.
+type OpenFunc func(ctx context.Context, info *gatewayv1.ProviderInfo, key func(context.Context) (string, error)) (
+	llmgateway.Provider, error)
+
+// Registry keeps the providers of the workspaces.
+type Registry struct {
+	DB   db.DB
+	Open OpenFunc
+	// Secrets keeps the keys. Without it only providers that need none can be registered.
+	Secrets secrets.Store
+
+	mu    sync.Mutex
+	known map[string]savedProviders
 }
 
-// errNotServed is returned for a capability the provider does not implement.
-var errNotServed = connect.NewError(connect.CodeUnimplemented, errors.New("the provider does not offer this"))
+// savedProviders are the providers of a workspace and when they were read.
+type savedProviders struct {
+	list []llmgateway.Provider
+	at   time.Time
+}
 
-// Describe says what the provider is and which capabilities it serves.
-func (s providerServer) Describe(context.Context, *gatewayv1.DescribeRequest) (*gatewayv1.ProviderInfo, error) {
-	info := s.Provider.Info()
-	out := &gatewayv1.ProviderInfo{Name: info.GetName(), Models: info.GetModels(), Version: info.GetVersion()}
-	for _, c := range []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
-		gatewayv1.Capability_CAPABILITY_EMBED,
-		gatewayv1.Capability_CAPABILITY_DECIDE} {
-		if llmgateway.Supports(s.Provider, c) {
-			out.Capabilities = append(out.Capabilities, c)
+// workspace is the scope that the registrations of a tenant are kept in.
+func workspace(tenant string) scope.Scope { return scope.Scope{Tenant: tenant, Namespace: all} }
+
+// secretName is where the key of a provider is kept.
+func secretName(provider string) string { return "llm/" + provider }
+
+// errNoSecrets is returned when a key is to be kept and there is no place for it.
+var errNoSecrets = errors.New("keys cannot be kept here")
+
+// key reads the key of a provider.
+func (r *Registry) key(tenant, provider string) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		if r.Secrets == nil {
+			return "", errNoSecrets
 		}
+		v, err := r.Secrets.Get(ctx, workspace(tenant), secretName(provider))
+		if err != nil {
+			return "", fmt.Errorf("the key of %s cannot be read: %w", provider, err)
+		}
+		return v, nil
 	}
+}
+
+// read returns the registrations of a workspace by name.
+func (r *Registry) read(ctx context.Context, tenant string) ([]*gatewayv1.ProviderInfo, error) {
+	var out []*gatewayv1.ProviderInfo
+	err := r.DB.InTx(ctx, workspace(tenant), func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, providerTable, db.Query{Order: []expr.Order{expr.Asc("name")}})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			b, err := json.Marshal(row["info"])
+			if err != nil {
+				return err
+			}
+			info := &gatewayv1.ProviderInfo{}
+			if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(b, info); err != nil {
+				return fmt.Errorf("the provider %v cannot be read: %w", row["name"], err)
+			}
+			info.ChangedBy = row["set_by"].(string)
+			info.ChangedAt = row["set_at"].(time.Time).UTC().Format(time.RFC3339)
+			out = append(out, info)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Of are the providers of a workspace, ready for calls. Other processes see a change after limitsTTL. A registration
+// that no longer works is left out and logged, so that it stops no other.
+func (r *Registry) Of(ctx context.Context, tenant string) ([]llmgateway.Provider, error) {
+	r.mu.Lock()
+	had, ok := r.known[tenant]
+	r.mu.Unlock()
+	if ok && time.Since(had.at) < limitsTTL {
+		return had.list, nil
+	}
+	at := time.Now()
+	infos, err := r.read(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	var out []llmgateway.Provider
+	for _, info := range infos {
+		var key func(context.Context) (string, error)
+		if info.GetHasKey() {
+			key = r.key(tenant, info.GetName())
+		}
+		p, err := r.Open(ctx, info, key)
+		if err != nil {
+			slog.ErrorContext(ctx, "a registered model provider cannot be used", "provider", info.GetName(), "err", err)
+			continue
+		}
+		out = append(out, p)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.known == nil {
+		r.known = map[string]savedProviders{}
+	}
+	r.known[tenant] = savedProviders{list: out, at: at}
 	return out, nil
 }
 
-// Generate answers a chat request.
-func (s providerServer) Generate(ctx context.Context, m *gatewayv1.GenerateRequest) (
-	*gatewayv1.GenerateResponse, error) {
-	g, ok := s.Provider.(llmgateway.Generator)
-	if !ok {
-		return nil, errNotServed
-	}
-	out, err := g.Generate(ctx, m)
+// forget makes the next call read the registrations again.
+func (r *Registry) forget() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.known = nil
+}
+
+// Put registers a provider, or changes the one of that name. A nil key leaves the one there is, as long as the kind and
+// the address stay the same: whoever changes where the key is sent has to know it.
+func (r *Registry) Put(ctx context.Context, tenant, by string, in *gatewayv1.ProviderInfo, key *string) error {
+	infos, err := r.read(ctx, tenant)
 	if err != nil {
-		return nil, codeOf(err)
+		return err
 	}
-	return out, nil
-}
-
-// Stream answers a chat request as events. A provider that cannot stream answers once.
-func (s providerServer) Stream(ctx context.Context, m *gatewayv1.GenerateRequest,
-	st *connect.ServerStream[gatewayv1.StreamEvent]) error {
-	if sp, ok := s.Provider.(llmgateway.Streamer); ok {
-		return withUsage(sp.Stream(ctx, m, st.Send))
+	had := &gatewayv1.ProviderInfo{}
+	called := func(p *gatewayv1.ProviderInfo) bool { return p.GetName() == in.GetName() }
+	if i := slices.IndexFunc(infos, called); i >= 0 {
+		had = infos[i]
+	} else if len(infos) >= maxProviders {
+		return fmt.Errorf("a workspace can have %d providers at most", maxProviders)
 	}
-	g, ok := s.Provider.(llmgateway.Generator)
-	if !ok {
-		return errNotServed
+	in = &gatewayv1.ProviderInfo{Name: in.GetName(), Kind: in.GetKind(), Url: in.GetUrl(), Models: in.GetModels(),
+		RequestsPerMinute: in.GetRequestsPerMinute(), TokensPerMinute: in.GetTokensPerMinute(),
+		MaxTokensField: in.GetMaxTokensField()}
+	stays := func(p *gatewayv1.ProviderInfo) bool {
+		return key == nil && had.GetHasKey() && p.GetKind() == had.GetKind() && p.GetUrl() == had.GetUrl()
 	}
-	out, err := g.Generate(ctx, m)
+	read := func(ctx context.Context) (string, error) {
+		if stays(in) {
+			return r.key(tenant, in.GetName())(ctx)
+		}
+		return basic.Deref(key), nil
+	}
+	p, err := r.Open(ctx, in, read)
 	if err != nil {
-		return codeOf(err)
+		return err
 	}
-	return st.Send(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: out}})
-}
-
-// withUsage gives the error of a stream its code. What a broken stream has used goes with it as a detail, where Plugin
-// finds it.
-func withUsage(err error) error {
-	out := codeOf(err)
-	var broken *llmgateway.BrokenStream
-	if !errors.As(err, &broken) || broken.Usage == nil {
-		return out
+	info := proto.CloneOf(p.Info())
+	info.HasKey = stays(info) || basic.Deref(key) != ""
+	if slices.ContainsFunc(info.GetModels(), (*gatewayv1.Model).GetEmbeds) {
+		return errors.New("a workspace cannot register a model that makes vectors, since all vectors have to be of " +
+			"one model. The operator registers that one in argus.yaml")
 	}
-	var coded *connect.Error
-	if !errors.As(out, &coded) {
-		return out
+	if err := r.keep(ctx, tenant, info, key, stays(info)); err != nil {
+		return err
 	}
-	if d, err := connect.NewErrorDetail(broken.Usage); err == nil {
-		coded.AddDetail(d)
-	}
-	return coded
-}
-
-// Embed turns texts into vectors.
-func (s providerServer) Embed(ctx context.Context, m *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
-	e, ok := s.Provider.(llmgateway.Embedder)
-	if !ok {
-		return nil, errNotServed
-	}
-	out, err := e.Embed(ctx, m)
+	b, err := protojson.Marshal(info)
 	if err != nil {
-		return nil, codeOf(err)
+		return err
 	}
-	return out, nil
+	var kept map[string]any
+	if err := json.Unmarshal(b, &kept); err != nil {
+		return err
+	}
+	defer r.forget()
+	return r.save(ctx, tenant, info.GetName(), db.Row{"info": kept, "set_by": by, "set_at": time.Now()})
 }
 
-// Decide picks one of a closed set of options.
-func (s providerServer) Decide(ctx context.Context, m *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
-	d, ok := s.Provider.(llmgateway.Decider)
-	if !ok {
-		return nil, errNotServed
+// keep stores or deletes the key of a provider that is saved.
+func (r *Registry) keep(ctx context.Context, tenant string, info *gatewayv1.ProviderInfo, key *string,
+	stays bool) error {
+	switch {
+	case stays:
+		return nil
+	case info.HasKey && r.Secrets == nil:
+		return errNoSecrets
+	case info.HasKey:
+		return r.Secrets.Put(ctx, workspace(tenant), secretName(info.GetName()), *key)
+	case r.Secrets == nil:
+		return nil
 	}
-	out, err := d.Decide(ctx, m)
+	return r.Secrets.Delete(ctx, workspace(tenant), secretName(info.GetName()))
+}
+
+// save writes one registration.
+func (r *Registry) save(ctx context.Context, tenant, name string, row db.Row) error {
+	return r.DB.InTx(ctx, workspace(tenant), func(ctx context.Context, tx db.Tx) error {
+		if err := tx.Lock(ctx, key("llm_providers", r.DB.Schema(), tenant), false); err != nil {
+			return err
+		}
+		n, err := tx.Set(ctx, providerTable, expr.Eq("name", name), row)
+		if err != nil || n > 0 {
+			return err
+		}
+		row["name"] = name
+		_, err = tx.Insert(ctx, providerTable, providerTable.Names(), []db.Row{row})
+		return err
+	})
+}
+
+// Delete takes a provider away, with its key. It tells whether there was one.
+func (r *Registry) Delete(ctx context.Context, tenant, name string) (bool, error) {
+	had := false
+	err := r.DB.InTx(ctx, workspace(tenant), func(ctx context.Context, tx db.Tx) error {
+		gone, err := tx.Delete(ctx, providerTable, expr.Eq("name", name))
+		had = len(gone) > 0
+		return err
+	})
+	r.forget()
+	if err != nil || !had || r.Secrets == nil {
+		return had, err
+	}
+	return true, r.Secrets.Delete(ctx, workspace(tenant), secretName(name))
+}
+
+// mayRegister refuses whoever may not manage the settings of the whole workspace, and returns the workspace and who it
+// is.
+func (h *Handler) mayRegister(ctx context.Context, sc *commonv1.Scope) (context.Context, string, string, error) {
+	if h.Registry == nil {
+		return ctx, "", "", connect.NewError(connect.CodeUnimplemented,
+			errors.New("no provider can be registered here"))
+	}
+	ctx, cc := withScope(ctx, &gatewayv1.CallContext{Scope: sc})
+	tenant := scopeOf(ctx, cc).Tenant
+	by, _ := access.PrincipalOf(ctx)
+	return ctx, tenant, by.Subject, mayManage(ctx, tenant)
+}
+
+// mayManage refuses whoever may not manage the settings of a workspace, but of a namespace of it at most.
+func mayManage(ctx context.Context, tenant string) error {
+	ok, why, err := access.May(ctx, access.SettingsManage, access.Resource{Tenant: tenant})
 	if err != nil {
-		return nil, codeOf(err)
+		return llmgateway.CodeOf(err)
 	}
-	return out, nil
+	if !ok {
+		return connect.NewError(connect.CodePermissionDenied, errors.New(cmp.Or(why, "not allowed")))
+	}
+	return nil
 }
 
-// ProviderCalls are the procedures that serve a provider as ProviderService. The gateway is the one that calls them.
-func ProviderCalls(p llmgateway.Provider) []rpc.Mount {
-	s, manage := providerServer{Provider: p}, access.SettingsManage
-	return []rpc.Mount{
-		rpc.Call(llmgatewayv1connect.ProviderServiceDescribeProcedure, manage, s.Describe),
-		rpc.Call(llmgatewayv1connect.ProviderServiceGenerateProcedure, manage, s.Generate),
-		rpc.Stream(llmgatewayv1connect.ProviderServiceStreamProcedure, manage, s.Stream),
-		rpc.Call(llmgatewayv1connect.ProviderServiceEmbedProcedure, manage, s.Embed),
-		rpc.Call(llmgatewayv1connect.ProviderServiceDecideProcedure, manage, s.Decide),
+// PutProvider registers a provider for the caller's workspace, or changes one of it.
+func (h *Handler) PutProvider(ctx context.Context, m *gatewayv1.PutProviderRequest) (*gatewayv1.ProvidersResponse,
+	error) {
+	ctx, tenant, by, err := h.mayRegister(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
 	}
+	name := m.GetProvider().GetName()
+	if h.Gateway.Has(name) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(
+			"the operator has a provider called %s, choose another name", name))
+	}
+	if err := h.Registry.Put(ctx, tenant, by, m.GetProvider(), m.Key); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	slog.InfoContext(ctx, "a model provider was registered", "provider", name, "kind", m.GetProvider().GetKind(),
+		"tenant", tenant, "by", by)
+	return h.Providers(ctx, &gatewayv1.ProvidersRequest{Scope: m.GetScope()})
 }
 
-// ServeProvider serves a provider as a plug-in on addr (gRPC, gRPC-Web and Connect, HTTP/1.1 and cleartext HTTP/2)
-// until ctx ends.
-func ServeProvider(ctx context.Context, addr string, p llmgateway.Provider) error {
-	srv := rpc.NewServer(nil)
-	srv.Mount(ProviderCalls(p)...)
-	return srv.Serve(ctx, addr)
+// DeleteProvider takes a provider of the caller's workspace away.
+func (h *Handler) DeleteProvider(ctx context.Context, m *gatewayv1.DeleteProviderRequest) (
+	*gatewayv1.ProvidersResponse, error) {
+	ctx, tenant, by, err := h.mayRegister(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	had, err := h.Registry.Delete(ctx, tenant, m.GetName())
+	if err != nil {
+		return nil, llmgateway.CodeOf(err)
+	}
+	if !had {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf(
+			"this workspace has registered no provider called %q", m.GetName()))
+	}
+	slog.InfoContext(ctx, "a model provider was taken away", "provider", m.GetName(), "tenant", tenant, "by", by)
+	return h.Providers(ctx, &gatewayv1.ProvidersRequest{Scope: m.GetScope()})
 }
 
 // Building the domain from its config: which providers are registered, the routes, the hooks and the ledger.
 
 // Options are what the domain is built with.
 type Options struct {
-	Models     config.Models
-	Own        []llmgateway.Provider // those of the host, next to the ones that Models names
-	DB         db.DB
-	HTTPClient connect.HTTPClient
+	Models    config.Models         // the routes, the limits and the budget
+	Providers []llmgateway.Provider // those of the operator, whoever made them
+	Open      OpenFunc              // makes those that a workspace registers. Without it none can
+	DB        db.DB
 }
 
 // Domain is the built domain.
 type Domain struct {
-	Gateway *llmgateway.Gateway
-	Ledger  Ledger
-	Limiter *Limiter
-	Handler *Handler
+	Gateway  *llmgateway.Gateway
+	Ledger   Ledger
+	Limiter  *Limiter
+	Registry *Registry
+	Handler  *Handler
 }
 
-// Build registers the providers of the config, its routes and the hooks (telemetry, rate limits, retries with
+// KeepKeys says where the keys of the providers go that workspaces register. It is called before anybody can.
+func (d *Domain) KeepKeys(s secrets.Store) {
+	if d.Registry != nil {
+		d.Registry.Secrets = s
+	}
+}
+
+// Build registers the providers, the routes of the config and the hooks (telemetry, rate limits, retries with
 // backoff, the budget cap), after the settings guard that refuses steps a namespace or request turns off. With a
 // database the ledger and the limits are in it, else in memory.
 func Build(ctx context.Context, o Options) (*Domain, error) {
 	s := llmgateway.New(o.Models.Routes)
-	if err := register(ctx, s, o); err != nil {
-		return nil, err
+	for _, p := range o.Providers {
+		if name := p.Info().GetName(); s.Has(name) {
+			return nil, fmt.Errorf("two model providers are called %q, give one another name", name)
+		}
+		s.Register(p)
 	}
 	fixed, err := fixedRules(o.Models.Limits, s.Has)
 	if err != nil {
@@ -1296,61 +1502,17 @@ func Build(ctx context.Context, o Options) (*Domain, error) {
 	s.Use(kset.Guard{}, llmgateway.Telemetry{}, llmgateway.Limits{Limiter: limiter},
 		llmgateway.Backoff{Base: time.Second, Max: 5},
 		llmgateway.Budget{Ledger: &softLedger{Ledger: ledger}, DefaultCap: budget})
-	prices := llmgateway.ClaudePrices.With(o.Models.Prices)
-	s.PriceWith(func(model string, u *gatewayv1.Usage) {
-		prices.Cost(llmgateway.ClaudeAliases.Lookup(model), u, false)
-	})
-	return &Domain{Gateway: s, Ledger: ledger, Limiter: limiter,
-		Handler: &Handler{Gateway: s, Ledger: ledger, Limiter: limiter, Cap: budget}}, nil
+	var registry *Registry
+	if o.Open != nil {
+		registry = &Registry{DB: limiter.DB, Open: o.Open}
+		s.OwnWith(registry.Of)
+	}
+	return &Domain{Gateway: s, Ledger: ledger, Limiter: limiter, Registry: registry,
+		Handler: &Handler{Gateway: s, Ledger: ledger, Limiter: limiter, Registry: registry, Cap: budget}}, nil
 }
 
 // defaultCap is what a run may spend in dollars when nothing else is said.
 const defaultCap = 10
-
-// register adds the offline embedder, which is always there, every provider of the config and those of the host.
-func register(ctx context.Context, s *llmgateway.Gateway, o Options) error {
-	s.Register(NewHash(0))
-	for _, c := range o.Models.Providers {
-		p, err := provider(ctx, c, o)
-		if err != nil {
-			return fmt.Errorf("model provider %s: %w", cmp.Or(c.Name, c.Kind), err)
-		}
-		s.Register(p)
-	}
-	for _, p := range o.Own {
-		if name := p.Info().GetName(); s.Has(name) {
-			return fmt.Errorf("two model providers are called %q, give one another name", name)
-		}
-		s.Register(p)
-	}
-	return nil
-}
-
-// provider makes one provider.
-func provider(ctx context.Context, c config.Provider, o Options) (llmgateway.Provider, error) {
-	claude := llmgateway.ClaudePrices.With(o.Models.Prices)
-	switch c.Kind {
-	case config.Anthropic:
-		a := AnthropicConfig{BaseURL: c.URL, APIKey: c.Key, Models: c.Models, Prices: claude, Fallbacks: true}
-		if c.Bearer {
-			a.APIKey, a.AuthToken = "", c.Key
-		}
-		return NewAnthropic(a), nil
-	case config.OpenAI:
-		return NewOpenAI(OpenAIConfig{Name: c.Name, BaseURL: c.URL, APIKey: c.Key, Models: c.Models,
-			EmbedModel: c.EmbedModel, MaxTokensField: c.MaxTokensField, SendEffort: !c.NoEffort,
-			Prices: llmgateway.Prices{}.With(o.Models.Prices)}), nil
-	case config.HTTP:
-		return NewHTTPJSON(cmp.Or(c.Name, config.HTTP), c.URL, c.Key), nil
-	case config.Plugin:
-		client := o.HTTPClient
-		if client == nil {
-			client = rpc.HTTPClient()
-		}
-		return llmgateway.DialPlugin(ctx, client, c.URL, rpc.ClientOptions()...)
-	}
-	return nil, fmt.Errorf("unknown kind %q", c.Kind)
-}
 
 // Erase deletes the rate limits of a namespace. What was spent stays, since the bill for it does.
 func (d *Domain) Erase(ctx context.Context, s scope.Scope) error {
@@ -1360,1084 +1522,21 @@ func (d *Domain) Erase(ctx context.Context, s scope.Scope) error {
 	return d.Limiter.Set(ctx, s, gatewayv1.Reach_REACH_NAMESPACE, nil, "")
 }
 
-// EraseTenant deletes the rate limits of a workspace.
+// EraseTenant deletes the rate limits of a workspace, and the providers it registered with their keys.
 func (d *Domain) EraseTenant(ctx context.Context, tenant string) error {
-	if d.Limiter == nil {
-		return nil
-	}
-	return d.Limiter.Set(ctx, scope.Scope{Tenant: tenant}, gatewayv1.Reach_REACH_WORKSPACE, nil, "")
-}
-
-// Anthropic is the provider adapter for the Anthropic Messages API: system prompt with prompt caching,
-// messages, tools, structured output (output_config.format), effort (output_config.effort), a thinking budget,
-// server-sent event streaming, usage with cache tokens, cost from the price table, and the server-side refusal fallback
-// on the models that support it. It decides through structured generate.
-
-// AnthropicName is the provider's name in routes.
-const AnthropicName = "anthropic"
-
-// fallbackBeta is the beta that turns on the server-side refusal fallback.
-const fallbackBeta = "server-side-fallback-2026-07-01"
-
-// fallbackModels are the models a refusal is re-run for on a fallback model inside the same request.
-var fallbackModels = []string{"claude-opus-5-5", "claude-fable-5-2"}
-
-// AnthropicConfig is the adapter's settings.
-type AnthropicConfig struct {
-	BaseURL   string
-	APIKey    string
-	AuthToken string
-	Version   string
-	Headers   map[string]string
-	Models    llmgateway.ModelMap
-	Prices    llmgateway.Prices
-	Fallbacks bool
-	Client    *http.Client
-}
-
-// Anthropic calls the Messages API.
-type Anthropic struct {
-	cfg  AnthropicConfig
-	http llmgateway.HTTP
-}
-
-// NewAnthropic makes the provider.
-func NewAnthropic(cfg AnthropicConfig) *Anthropic {
-	if cfg.BaseURL == "" {
-		cfg.BaseURL = "https://api.anthropic.com"
-	}
-	if cfg.Version == "" {
-		cfg.Version = "2023-06-01"
-	}
-	if cfg.Prices == nil {
-		cfg.Prices = llmgateway.ClaudePrices
-	}
-	cfg.Models = llmgateway.ClaudeAliases.With(cfg.Models)
-	p := &Anthropic{cfg: cfg}
-	p.http = llmgateway.HTTP{BaseURL: strings.TrimRight(cfg.BaseURL, "/"), Client: cfg.Client, Headers: p.headers}
-	return p
-}
-
-// Info describes the provider.
-func (p *Anthropic) Info() *gatewayv1.ProviderInfo {
-	own := slices.DeleteFunc(llmgateway.SortedKeys(p.cfg.Prices), func(m string) bool {
-		return !strings.HasPrefix(m, "claude-")
-	})
-	return &gatewayv1.ProviderInfo{Name: AnthropicName, Version: p.cfg.Version, Models: own,
-		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
-			gatewayv1.Capability_CAPABILITY_DECIDE}}
-}
-
-// Price fills in the cost of a usage at the price of the model a request names.
-func (p *Anthropic) Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage) {
-	p.cfg.Prices.Cost(p.ModelID(c, model), u, true)
-}
-
-// ModelID is the id the API knows the model of a request by.
-func (p *Anthropic) ModelID(_ gatewayv1.Capability, model string) string {
-	return p.cfg.Models.Lookup(model)
-}
-
-// headers are the auth and version headers of every request, betas travel in the request context.
-func (p *Anthropic) headers(ctx context.Context) (map[string]string, error) {
-	h := map[string]string{"anthropic-version": p.cfg.Version}
-	maps.Copy(h, p.cfg.Headers)
-	if p.cfg.APIKey != "" {
-		h["x-api-key"] = p.cfg.APIKey
-	} else if p.cfg.AuthToken != "" {
-		h["Authorization"] = "Bearer " + p.cfg.AuthToken
-	}
-	if betas, ok := ctx.Value(betaKey{}).([]string); ok && len(betas) > 0 {
-		h["anthropic-beta"] = strings.Join(betas, ",")
-	}
-	return h, nil
-}
-
-type betaKey struct{}
-
-// Generate answers a chat request.
-func (p *Anthropic) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
-	body, betas := p.request(req, false)
-	var msg message
-	if err := p.http.PostJSON(context.WithValue(ctx, betaKey{}, betas), "/v1/messages", body, &msg); err != nil {
-		return nil, err
-	}
-	return p.response(req, &msg), nil
-}
-
-// Decide picks one option through a structured generate call.
-func (p *Anthropic) Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
-	return llmgateway.DecideVia(ctx, p, req)
-}
-
-// request builds the Messages API body of a chat request, and the betas it needs.
-func (p *Anthropic) request(req *gatewayv1.GenerateRequest, stream bool) (map[string]any, []string) {
-	spec := req.GetModel()
-	model := p.cfg.Models.Lookup(spec.GetModel())
-	opts := llmgateway.OptionsOf(spec, req.GetOptions())
-	body := map[string]any{"model": model, "max_tokens": llmgateway.MaxTokens(req, 4096),
-		"messages": messages(req.GetMessages())}
-	if stream {
-		body["stream"] = true
-	}
-	if req.GetSystem() != "" {
-		body["system"] = []any{map[string]any{"type": "text", "text": req.GetSystem(),
-			"cache_control": map[string]any{"type": "ephemeral"}}}
-	}
-	if len(req.GetTools()) > 0 {
-		body["tools"] = tools(req.GetTools())
-	}
-	if oc := outputConfig(spec, req); len(oc) > 0 {
-		body["output_config"] = oc
-	}
-	if th := thinking(spec, opts); th != nil {
-		body["thinking"] = th
-	}
-	if t, ok := llmgateway.Temperature(req); ok {
-		body["temperature"] = t
-	}
-	if len(req.GetStop()) > 0 {
-		body["stop_sequences"] = req.GetStop()
-	}
-	for _, k := range []string{"speed", "inference_geo"} {
-		if v := opts[k]; v != "" {
-			body[k] = v
+	if d.Registry != nil {
+		infos, err := d.Registry.read(ctx, tenant)
+		if err != nil {
+			return err
 		}
-	}
-	var betas []string
-	if p.fallback(model, opts) {
-		body["fallbacks"] = "default"
-		betas = append(betas, fallbackBeta)
-	}
-	if b := opts["anthropic_beta"]; b != "" {
-		betas = append(betas, strings.Split(b, ",")...)
-	}
-	return body, betas
-}
-
-// fallback tells whether a request opts into the server-side refusal fallback: on by default for the models that
-// support it, off with the option fallbacks=off.
-func (p *Anthropic) fallback(model string, opts map[string]string) bool {
-	if !p.cfg.Fallbacks || opts["fallbacks"] == "off" {
-		return false
-	}
-	for _, m := range fallbackModels {
-		if strings.Contains(model, m) {
-			return true
-		}
-	}
-	return false
-}
-
-// outputConfig carries the effort and the structured output format.
-func outputConfig(spec *commonv1.ModelSpec, req *gatewayv1.GenerateRequest) map[string]any {
-	oc := map[string]any{}
-	if spec.GetEffort() != "" {
-		oc["effort"] = spec.GetEffort()
-	}
-	if s := req.GetOutputSchema(); s != nil {
-		oc["format"] = map[string]any{"type": "json_schema", "schema": s.AsMap()}
-	}
-	return oc
-}
-
-// thinking is the thinking setting: a fixed budget when the spec gives one (older models), adaptive when the
-// options ask for it, else left to the model's default.
-func thinking(spec *commonv1.ModelSpec, opts map[string]string) map[string]any {
-	var out map[string]any
-	switch {
-	case spec.GetThinkingBudgetTokens() > 0:
-		out = map[string]any{"type": "enabled", "budget_tokens": spec.GetThinkingBudgetTokens()}
-	case opts["thinking"] != "":
-		out = map[string]any{"type": opts["thinking"]}
-	default:
-		return nil
-	}
-	if d := opts["thinking_display"]; d != "" {
-		out["display"] = d
-	}
-	return out
-}
-
-// messages turns the conversation into Messages API messages.
-func messages(in []*gatewayv1.Message) []any {
-	out := make([]any, 0, len(in))
-	for _, m := range in {
-		blocks := make([]any, 0, len(m.GetContent()))
-		for _, part := range m.GetContent() {
-			if b := block(part); b != nil {
-				blocks = append(blocks, b)
-			}
-		}
-		out = append(out, map[string]any{"role": m.GetRole(), "content": blocks})
-	}
-	return out
-}
-
-// block turns one content part into a content block.
-func block(part *gatewayv1.ContentPart) map[string]any {
-	var b map[string]any
-	switch x := part.GetPart().(type) {
-	case *gatewayv1.ContentPart_Text:
-		b = map[string]any{"type": "text", "text": x.Text}
-	case *gatewayv1.ContentPart_ToolUse:
-		input := llmgateway.StructMap(x.ToolUse.GetInput())
-		if input == nil {
-			input = map[string]any{}
-		}
-		b = map[string]any{"type": "tool_use", "id": x.ToolUse.GetId(), "name": x.ToolUse.GetName(), "input": input}
-	case *gatewayv1.ContentPart_ToolResult:
-		b = map[string]any{"type": "tool_result", "tool_use_id": x.ToolResult.GetToolUseId(),
-			"content": x.ToolResult.GetContent(), "is_error": x.ToolResult.GetIsError()}
-	case *gatewayv1.ContentPart_ImagePng:
-		b = map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png",
-			"data": base64.StdEncoding.EncodeToString(x.ImagePng)}}
-	default:
-		return nil
-	}
-	if part.GetCache() {
-		b["cache_control"] = map[string]any{"type": "ephemeral"}
-	}
-	return b
-}
-
-// tools turns tool definitions into the API's.
-func tools(in []*gatewayv1.Tool) []any {
-	out := make([]any, 0, len(in))
-	for _, t := range in {
-		schema := llmgateway.StructMap(t.GetInputSchema())
-		if schema == nil {
-			schema = map[string]any{"type": "object"}
-		}
-		out = append(out, map[string]any{"name": t.GetName(), "description": t.GetDescription(),
-			"input_schema": schema})
-	}
-	return out
-}
-
-// message is the API's answer.
-type message struct {
-	Model      string         `json:"model"`
-	Content    []contentBlock `json:"content"`
-	StopReason string         `json:"stop_reason"`
-	Usage      usage          `json:"usage"`
-}
-
-// contentBlock is one block of an answer.
-type contentBlock struct {
-	Type  string          `json:"type"`
-	Text  string          `json:"text,omitempty"`
-	ID    string          `json:"id,omitempty"`
-	Name  string          `json:"name,omitempty"`
-	Input json.RawMessage `json:"input,omitempty"`
-}
-
-// usage is the API's token counts.
-type usage struct {
-	InputTokens              int32 `json:"input_tokens"`
-	OutputTokens             int32 `json:"output_tokens"`
-	CacheReadInputTokens     int32 `json:"cache_read_input_tokens"`
-	CacheCreationInputTokens int32 `json:"cache_creation_input_tokens"`
-}
-
-// response turns an answer into a GenerateResponse with its cost.
-func (p *Anthropic) response(req *gatewayv1.GenerateRequest, m *message) *gatewayv1.GenerateResponse {
-	out := &gatewayv1.GenerateResponse{Model: m.Model, Provider: AnthropicName, StopReason: m.StopReason,
-		Usage: &gatewayv1.Usage{InputTokens: m.Usage.InputTokens, OutputTokens: m.Usage.OutputTokens,
-			CacheReadTokens: m.Usage.CacheReadInputTokens, CacheWriteTokens: m.Usage.CacheCreationInputTokens}}
-	if out.Model == "" {
-		out.Model = p.cfg.Models.Lookup(req.GetModel().GetModel())
-	}
-	p.cfg.Prices.Cost(out.GetModel(), out.Usage, true)
-	for _, b := range m.Content {
-		switch b.Type {
-		case "text":
-			out.Content = append(out.Content, llmgateway.TextPart(b.Text))
-		case "tool_use":
-			out.Content = append(out.Content, llmgateway.ToolUsePart(b.ID, b.Name, llmgateway.JSONStruct(b.Input)))
-		}
-	}
-	if req.GetOutputSchema() != nil && m.StopReason != "refusal" && m.StopReason != "max_tokens" {
-		out.Structured = firstJSON(m.Content)
-	}
-	return out
-}
-
-// firstJSON parses the first text block as the structured answer. An answer that is not JSON gives nil.
-func firstJSON(blocks []contentBlock) *structpb.Struct {
-	for _, b := range blocks {
-		if b.Type == "text" {
-			return llmgateway.JSONStruct([]byte(b.Text))
-		}
-	}
-	return nil
-}
-
-// Streaming: the Messages API's server-sent events are folded into the same answer Generate returns, and text
-// deltas and finished tool uses are passed on as they arrive.
-
-// Stream answers a chat request as a stream of events. The last carries the whole answer.
-func (p *Anthropic) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emit func(
-	*gatewayv1.StreamEvent) error) error {
-	body, betas := p.request(req, true)
-	r, err := p.http.PostStream(context.WithValue(ctx, betaKey{}, betas), "/v1/messages", body)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = r.Close() }()
-	f := &folder{emit: emit}
-	err = llmgateway.ReadSSE(r, f.event)
-	if err == nil && !f.done {
-		err = &llmgateway.Transient{Err: errors.New("the stream ended before message_stop")}
-	}
-	f.msg.Content = f.blocks
-	resp := p.response(req, &f.msg)
-	if err != nil {
-		return llmgateway.Broken(req, resp.GetUsage(), f.uncounted(), func(u *gatewayv1.Usage) {
-			p.cfg.Prices.Cost(resp.GetModel(), u, true)
-		}, err)
-	}
-	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
-}
-
-// folder builds the answer from the events of a stream.
-type folder struct {
-	emit   func(*gatewayv1.StreamEvent) error
-	msg    message
-	blocks []contentBlock
-	inputs map[int][]byte
-	done   bool
-}
-
-// uncounted is the generated text that the API has not counted. The count of message_start is a first guess, the one of
-// message_delta, which comes with the stop reason, covers everything.
-func (f *folder) uncounted() string {
-	if f.msg.StopReason != "" {
-		return ""
-	}
-	var out strings.Builder
-	for i, b := range f.blocks {
-		out.WriteString(b.Text + b.Name + string(f.inputs[i]))
-	}
-	return out.String()
-}
-
-// streamEvent is one event's data.
-type streamEvent struct {
-	Type         string       `json:"type"`
-	Index        int          `json:"index"`
-	Message      message      `json:"message"`
-	ContentBlock contentBlock `json:"content_block"`
-	Delta        struct {
-		Type        string `json:"type"`
-		Text        string `json:"text"`
-		PartialJSON string `json:"partial_json"`
-		StopReason  string `json:"stop_reason"`
-	} `json:"delta"`
-	Usage usage `json:"usage"`
-	Error struct {
-		Type    string `json:"type"`
-		Message string `json:"message"`
-	} `json:"error"`
-}
-
-// event folds one event in.
-func (f *folder) event(ev llmgateway.Event) (bool, error) {
-	var e streamEvent
-	if err := json.Unmarshal([]byte(ev.Data), &e); err != nil {
-		return false, fmt.Errorf("anthropic: unreadable stream event: %w", err)
-	}
-	switch e.Type {
-	case "message_start":
-		f.msg = e.Message
-	case "content_block_start":
-		f.start(e)
-	case "content_block_delta":
-		return false, f.delta(e)
-	case "content_block_stop":
-		return false, f.stop(e.Index)
-	case "message_delta":
-		f.msg.StopReason = e.Delta.StopReason
-		mergeUsage(&f.msg.Usage, e.Usage)
-	case "message_stop":
-		f.done = true
-		return true, nil
-	case "error":
-		return false, streamError(e.Error.Type, e.Error.Message)
-	}
-	return false, nil
-}
-
-// start opens a content block.
-func (f *folder) start(e streamEvent) {
-	for len(f.blocks) <= e.Index {
-		f.blocks = append(f.blocks, contentBlock{})
-	}
-	f.blocks[e.Index] = e.ContentBlock
-}
-
-// delta adds to an open block and passes text on.
-func (f *folder) delta(e streamEvent) error {
-	if e.Index >= len(f.blocks) {
-		return nil
-	}
-	switch e.Delta.Type {
-	case "text_delta":
-		f.blocks[e.Index].Text += e.Delta.Text
-		return f.emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_TextDelta{TextDelta: e.Delta.Text}})
-	case "input_json_delta":
-		if f.inputs == nil {
-			f.inputs = map[int][]byte{}
-		}
-		f.inputs[e.Index] = append(f.inputs[e.Index], e.Delta.PartialJSON...)
-	}
-	return nil
-}
-
-// stop closes a block. A finished tool use is passed on.
-func (f *folder) stop(i int) error {
-	if i >= len(f.blocks) || f.blocks[i].Type != "tool_use" {
-		return nil
-	}
-	b := &f.blocks[i]
-	if raw := f.inputs[i]; len(raw) > 0 {
-		b.Input = raw
-	}
-	use := &gatewayv1.ToolUse{Id: b.ID, Name: b.Name, Input: llmgateway.JSONStruct(b.Input)}
-	return f.emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_ToolUse{ToolUse: use}})
-}
-
-// mergeUsage takes the counts a message_delta reports over those of message_start.
-func mergeUsage(dst *usage, src usage) {
-	if src.InputTokens > 0 {
-		dst.InputTokens = src.InputTokens
-	}
-	if src.OutputTokens > 0 {
-		dst.OutputTokens = src.OutputTokens
-	}
-	if src.CacheReadInputTokens > 0 {
-		dst.CacheReadInputTokens = src.CacheReadInputTokens
-	}
-	if src.CacheCreationInputTokens > 0 {
-		dst.CacheCreationInputTokens = src.CacheCreationInputTokens
-	}
-}
-
-// streamError turns an error event into an error, overload and rate limits are transient.
-func streamError(kind, msg string) error {
-	err := fmt.Errorf("anthropic: %s: %s", kind, msg)
-	switch kind {
-	case "overloaded_error", "rate_limit_error", "api_error":
-		return &llmgateway.Transient{Err: err, Limited: kind == "rate_limit_error"}
-	}
-	return err
-}
-
-// Openai is the provider adapter for any server that speaks the OpenAI chat completions and embeddings
-// API: messages, tools (function calling), structured output (response_format json_schema), reasoning effort,
-// streaming with usage, and embeddings. Base URL, key and model ids come from settings, so the same adapter serves
-// hosted APIs, gateways and local servers. It decides through structured generate.
-
-// OpenAIName is the provider's default name in routes.
-const OpenAIName = "openai"
-
-// OpenAIConfig is the adapter's settings.
-type OpenAIConfig struct {
-	Name           string
-	BaseURL        string
-	APIKey         string
-	Models         llmgateway.ModelMap
-	EmbedModel     string
-	MaxTokensField string
-	SendEffort     bool
-	Prices         llmgateway.Prices
-	Client         *http.Client
-}
-
-// OpenAI calls an OpenAI-compatible server.
-type OpenAI struct {
-	cfg  OpenAIConfig
-	http llmgateway.HTTP
-}
-
-// NewOpenAI makes the provider.
-func NewOpenAI(cfg OpenAIConfig) *OpenAI {
-	if cfg.Name == "" {
-		cfg.Name = OpenAIName
-	}
-	if cfg.BaseURL == "" {
-		cfg.BaseURL = "https://api.openai.com/v1"
-	}
-	if cfg.MaxTokensField == "" {
-		cfg.MaxTokensField = "max_tokens"
-	}
-	if cfg.EmbedModel == "" {
-		cfg.EmbedModel = "text-embedding-3-small"
-	}
-	p := &OpenAI{cfg: cfg}
-	p.http = llmgateway.HTTP{BaseURL: strings.TrimRight(cfg.BaseURL, "/"), Client: cfg.Client, Headers: p.headers}
-	return p
-}
-
-// Info describes the provider.
-func (p *OpenAI) Info() *gatewayv1.ProviderInfo {
-	return &gatewayv1.ProviderInfo{Name: p.cfg.Name, Models: llmgateway.SortedKeys(p.cfg.Models),
-		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
-			gatewayv1.Capability_CAPABILITY_EMBED,
-			gatewayv1.Capability_CAPABILITY_DECIDE}}
-}
-
-// Price fills in the cost of a usage at the price of the model a request names.
-func (p *OpenAI) Price(c gatewayv1.Capability, model string, u *gatewayv1.Usage) {
-	p.cfg.Prices.Cost(p.ModelID(c, model), u, false)
-}
-
-// ModelID is the id the server knows the model of a request by.
-func (p *OpenAI) ModelID(c gatewayv1.Capability, model string) string {
-	if c == gatewayv1.Capability_CAPABILITY_EMBED {
-		return llmgateway.EmbedModel(model, p.cfg.EmbedModel, p.cfg.Models)
-	}
-	return p.cfg.Models.Lookup(model)
-}
-
-// headers carry the key.
-func (p *OpenAI) headers(context.Context) (map[string]string, error) {
-	if p.cfg.APIKey == "" {
-		return nil, nil
-	}
-	return map[string]string{"Authorization": "Bearer " + p.cfg.APIKey}, nil
-}
-
-// Generate answers a chat request.
-func (p *OpenAI) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
-	var out completion
-	if err := p.http.PostJSON(ctx, "/chat/completions", p.request(req, false), &out); err != nil {
-		return nil, err
-	}
-	if out.Error != nil {
-		return nil, bodyError(out.Error)
-	}
-	if len(out.Choices) == 0 {
-		return nil, &llmgateway.Transient{Err: errNoChoice}
-	}
-	c := out.Choices[0]
-	return p.response(req, out.Model, c.Message.Content, c.Message.ToolCalls, c.FinishReason, out.Usage), nil
-}
-
-// Decide picks one option through a structured generate call.
-func (p *OpenAI) Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
-	return llmgateway.DecideVia(ctx, p, req)
-}
-
-// request builds the chat completions body.
-func (p *OpenAI) request(req *gatewayv1.GenerateRequest, stream bool) map[string]any {
-	spec := req.GetModel()
-	opts := llmgateway.OptionsOf(spec, req.GetOptions())
-	body := map[string]any{"model": p.cfg.Models.Lookup(spec.GetModel()), "messages": openaiMessages(req)}
-	if n := llmgateway.MaxTokens(req, 0); n > 0 {
-		body[p.cfg.MaxTokensField] = n
-	}
-	if stream {
-		body["stream"] = true
-		body["stream_options"] = map[string]any{"include_usage": true}
-	}
-	if len(req.GetTools()) > 0 {
-		body["tools"] = openaiTools(req.GetTools())
-	}
-	if s := req.GetOutputSchema(); s != nil {
-		body["response_format"] = map[string]any{"type": "json_schema", "json_schema": map[string]any{
-			"name": "output", "schema": s.AsMap(), "strict": opts["strict"] != "false"}}
-	}
-	if p.cfg.SendEffort && spec.GetEffort() != "" && opts["reasoning_effort"] != "off" {
-		body["reasoning_effort"] = spec.GetEffort()
-	}
-	if t, ok := llmgateway.Temperature(req); ok {
-		body["temperature"] = t
-	}
-	if len(req.GetStop()) > 0 {
-		body["stop"] = req.GetStop()
-	}
-	return body
-}
-
-// openaiMessages turns the system prompt and the conversation into chat messages, tool results become tool messages.
-func openaiMessages(req *gatewayv1.GenerateRequest) []any {
-	var out []any
-	if req.GetSystem() != "" {
-		out = append(out, map[string]any{"role": "system", "content": req.GetSystem()})
-	}
-	for _, m := range req.GetMessages() {
-		var parts, calls []any
-		for _, part := range m.GetContent() {
-			switch x := part.GetPart().(type) {
-			case *gatewayv1.ContentPart_Text:
-				parts = append(parts, map[string]any{"type": "text", "text": x.Text})
-			case *gatewayv1.ContentPart_ImagePng:
-				url := "data:image/png;base64," + base64.StdEncoding.EncodeToString(x.ImagePng)
-				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": url}})
-			case *gatewayv1.ContentPart_ToolUse:
-				calls = append(calls, toolCall(x.ToolUse))
-			case *gatewayv1.ContentPart_ToolResult:
-				out = append(out, map[string]any{"role": "tool", "tool_call_id": x.ToolResult.GetToolUseId(),
-					"content": x.ToolResult.GetContent()})
-			}
-		}
-		if len(parts) == 0 && len(calls) == 0 {
-			continue
-		}
-		msg := map[string]any{"role": m.GetRole(), "content": content(parts)}
-		if len(calls) > 0 {
-			msg["tool_calls"] = calls
-		}
-		out = append(out, msg)
-	}
-	return out
-}
-
-// content sends text-only content as a plain string, which every compatible server reads.
-func content(parts []any) any {
-	var b strings.Builder
-	for _, p := range parts {
-		m := p.(map[string]any)
-		if m["type"] != "text" {
-			return parts
-		}
-		b.WriteString(m["text"].(string))
-	}
-	return b.String()
-}
-
-// toolCall turns a tool use of an earlier turn into a tool call.
-func toolCall(u *gatewayv1.ToolUse) map[string]any {
-	args, _ := json.Marshal(llmgateway.StructMap(u.GetInput()))
-	if u.GetInput() == nil {
-		args = []byte("{}")
-	}
-	return map[string]any{"id": u.GetId(), "type": "function",
-		"function": map[string]any{"name": u.GetName(), "arguments": string(args)}}
-}
-
-// openaiTools turns tool definitions into functions.
-func openaiTools(in []*gatewayv1.Tool) []any {
-	out := make([]any, 0, len(in))
-	for _, t := range in {
-		params := llmgateway.StructMap(t.GetInputSchema())
-		if params == nil {
-			params = map[string]any{"type": "object"}
-		}
-		out = append(out, map[string]any{"type": "function", "function": map[string]any{
-			"name": t.GetName(), "description": t.GetDescription(), "parameters": params}})
-	}
-	return out
-}
-
-// completion is a chat completions answer.
-type completion struct {
-	Model   string `json:"model"`
-	Choices []struct {
-		Message struct {
-			Content   string     `json:"content"`
-			ToolCalls []wireCall `json:"tool_calls"`
-		} `json:"message"`
-		FinishReason string `json:"finish_reason"`
-	} `json:"choices"`
-	Usage *wireUsage `json:"usage"`
-	Error any        `json:"error"`
-}
-
-// wireCall is a tool call as the API sends it.
-type wireCall struct {
-	Index    int    `json:"index"`
-	ID       string `json:"id"`
-	Function struct {
-		Name      string `json:"name"`
-		Arguments string `json:"arguments"`
-	} `json:"function"`
-}
-
-// wireUsage is the API's token counts, cached prompt tokens are part of the prompt tokens. Cost is what the call was
-// charged in dollars, which some servers (OpenRouter) add.
-type wireUsage struct {
-	Cost                float64 `json:"cost"`
-	PromptTokens        int32   `json:"prompt_tokens"`
-	CompletionTokens    int32   `json:"completion_tokens"`
-	PromptTokensDetails struct {
-		CachedTokens int32 `json:"cached_tokens"`
-	} `json:"prompt_tokens_details"`
-}
-
-// stopReasons maps finish reasons onto the contract's stop reasons.
-var stopReasons = map[string]string{"stop": "end_turn", "length": "max_tokens", "tool_calls": "tool_use",
-	"function_call": "tool_use", "content_filter": "refusal"}
-
-// response builds a GenerateResponse.
-func (p *OpenAI) response(req *gatewayv1.GenerateRequest, model, text string, calls []wireCall, finish string,
-	u *wireUsage) *gatewayv1.GenerateResponse {
-	if model == "" {
-		model = p.cfg.Models.Lookup(req.GetModel().GetModel())
-	}
-	out := &gatewayv1.GenerateResponse{Model: model, Provider: p.cfg.Name, StopReason: finish,
-		Usage: &gatewayv1.Usage{}}
-	if r, ok := stopReasons[finish]; ok {
-		out.StopReason = r
-	}
-	if u != nil {
-		cached := u.PromptTokensDetails.CachedTokens
-		out.Usage = &gatewayv1.Usage{InputTokens: u.PromptTokens - cached, CacheReadTokens: cached,
-			OutputTokens: u.CompletionTokens}
-	}
-	p.cfg.Prices.Cost(model, out.Usage, false)
-	if u != nil && u.Cost > 0 {
-		out.Usage.CostUsd = u.Cost
-	}
-	if text != "" {
-		out.Content = append(out.Content, llmgateway.TextPart(text))
-	}
-	for _, c := range calls {
-		out.Content = append(out.Content, llmgateway.ToolUsePart(c.ID, c.Function.Name, args(c.Function.Arguments)))
-	}
-	if req.GetOutputSchema() != nil && out.StopReason == "end_turn" {
-		out.Structured = llmgateway.JSONStruct([]byte(text))
-	}
-	return out
-}
-
-// args parses a tool call's arguments.
-func args(s string) *structpb.Struct {
-	if st := llmgateway.JSONStruct([]byte(s)); st != nil {
-		return st
-	}
-	return &structpb.Struct{}
-}
-
-// Embeddings and streaming for the OpenAI-compatible adapter.
-
-// errNoChoice is returned for an answer without choices.
-var errNoChoice = errors.New("openai: the answer has no choices")
-
-// errCut is returned for a stream that ended before the answer was finished.
-var errCut = errors.New("openai: the stream ended before the answer was finished")
-
-// Embed turns texts into vectors with the embeddings endpoint.
-func (p *OpenAI) Embed(ctx context.Context, req *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
-	model := llmgateway.EmbedModel(req.GetModel().GetModel(), p.cfg.EmbedModel, p.cfg.Models)
-	body := map[string]any{"model": model, "input": req.GetTexts(), "encoding_format": "float"}
-	var out struct {
-		Model string `json:"model"`
-		Data  []struct {
-			Index     int       `json:"index"`
-			Embedding []float32 `json:"embedding"`
-		} `json:"data"`
-		Usage struct {
-			PromptTokens int32 `json:"prompt_tokens"`
-		} `json:"usage"`
-	}
-	if err := p.http.PostJSON(ctx, "/embeddings", body, &out); err != nil {
-		return nil, err
-	}
-	if len(out.Data) != len(req.GetTexts()) {
-		return nil, fmt.Errorf("openai: %d vectors for %d texts", len(out.Data), len(req.GetTexts()))
-	}
-	vecs := make([]*gatewayv1.Vector, len(out.Data))
-	for _, d := range out.Data {
-		if d.Index < 0 || d.Index >= len(vecs) {
-			return nil, fmt.Errorf("openai: vector index %d out of range", d.Index)
-		}
-		vecs[d.Index] = &gatewayv1.Vector{Values: d.Embedding}
-	}
-	if out.Model == "" {
-		out.Model = model
-	}
-	u := &gatewayv1.Usage{InputTokens: out.Usage.PromptTokens}
-	p.cfg.Prices.Cost(out.Model, u, false)
-	return &gatewayv1.EmbedResponse{Vectors: vecs, Model: out.Model, Provider: p.cfg.Name, Usage: u}, nil
-}
-
-// chunk is one streamed chat completion chunk.
-type chunk struct {
-	Model   string `json:"model"`
-	Choices []struct {
-		Delta struct {
-			Content   string     `json:"content"`
-			ToolCalls []wireCall `json:"tool_calls"`
-		} `json:"delta"`
-		FinishReason string `json:"finish_reason"`
-	} `json:"choices"`
-	Usage *wireUsage `json:"usage"`
-	Error any        `json:"error"`
-}
-
-// Stream answers a chat request as events: text deltas as they come, tool uses and the whole answer at the end.
-func (p *OpenAI) Stream(ctx context.Context, req *gatewayv1.GenerateRequest, emit func(
-	*gatewayv1.StreamEvent) error) error {
-	r, err := p.http.PostStream(ctx, "/chat/completions", p.request(req, true))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = r.Close() }()
-	acc := &accumulator{emit: emit}
-	err = llmgateway.ReadSSE(r, acc.event)
-	if err == nil && !acc.done && acc.finish == "" {
-		err = &llmgateway.Transient{Err: errCut}
-	}
-	resp := p.response(req, acc.model, acc.text, acc.calls, acc.finish, acc.usage)
-	if err == nil {
-		err = emitToolUses(resp, emit)
-	}
-	if err != nil {
-		return llmgateway.Broken(req, resp.GetUsage(), acc.uncounted(), func(u *gatewayv1.Usage) {
-			p.cfg.Prices.Cost(resp.GetModel(), u, false)
-		}, err)
-	}
-	return emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_Done{Done: resp}})
-}
-
-// emitToolUses passes on the tool uses of an answer.
-func emitToolUses(resp *gatewayv1.GenerateResponse, emit func(*gatewayv1.StreamEvent) error) error {
-	for _, part := range resp.GetContent() {
-		if use := part.GetToolUse(); use != nil {
-			if err := emit(&gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_ToolUse{ToolUse: use}}); err != nil {
+		for _, p := range infos {
+			if _, err := d.Registry.Delete(ctx, tenant, p.GetName()); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
-}
-
-// accumulator folds stream chunks into one answer.
-type accumulator struct {
-	emit   func(*gatewayv1.StreamEvent) error
-	model  string
-	text   string
-	finish string
-	calls  []wireCall
-	usage  *wireUsage
-	done   bool
-}
-
-// uncounted is the generated text that the server has not counted, none once it has sent the usage.
-func (a *accumulator) uncounted() string {
-	if a.usage != nil {
-		return ""
+	if d.Limiter == nil {
+		return nil
 	}
-	var out strings.Builder
-	out.WriteString(a.text)
-	for _, c := range a.calls {
-		out.WriteString(c.Function.Name + c.Function.Arguments)
-	}
-	return out.String()
-}
-
-// bodyError turns the error that a server sends inside an answer or a stream into a Go error. The server had accepted
-// the request by then, so it is transient unless the server blames the request. OpenRouter says there too that a
-// provider behind it gets too many calls.
-func bodyError(e any) error {
-	msg, kind, code := fmt.Sprint(e), "", ""
-	if m, ok := e.(map[string]any); ok {
-		kind, _ = m["type"].(string)
-		code = fmt.Sprint(m["code"])
-		if s, ok := m["message"].(string); ok {
-			msg = s
-		}
-	}
-	err := fmt.Errorf("openai: the server failed: %s", msg)
-	if kind == "invalid_request_error" {
-		return err
-	}
-	return &llmgateway.Transient{Err: err, Limited: code == "429" || code == "rate_limit_exceeded"}
-}
-
-// event folds one chunk in.
-func (a *accumulator) event(ev llmgateway.Event) (bool, error) {
-	if ev.Data == "[DONE]" {
-		a.done = true
-		return true, nil
-	}
-	var c chunk
-	if err := json.Unmarshal([]byte(ev.Data), &c); err != nil {
-		return false, fmt.Errorf("openai: unreadable stream chunk: %w", err)
-	}
-	if c.Error != nil {
-		return false, bodyError(c.Error)
-	}
-	if c.Model != "" {
-		a.model = c.Model
-	}
-	if c.Usage != nil {
-		a.usage = c.Usage
-	}
-	for _, ch := range c.Choices {
-		if ch.FinishReason != "" {
-			a.finish = ch.FinishReason
-		}
-		a.addCalls(ch.Delta.ToolCalls)
-		if ch.Delta.Content == "" {
-			continue
-		}
-		a.text += ch.Delta.Content
-		delta := &gatewayv1.StreamEvent{Event: &gatewayv1.StreamEvent_TextDelta{TextDelta: ch.Delta.Content}}
-		if err := a.emit(delta); err != nil {
-			return false, err
-		}
-	}
-	return false, nil
-}
-
-// addCalls merges tool call fragments by their index.
-func (a *accumulator) addCalls(parts []wireCall) {
-	for _, d := range parts {
-		for len(a.calls) <= d.Index {
-			a.calls = append(a.calls, wireCall{Index: len(a.calls)})
-		}
-		c := &a.calls[d.Index]
-		if d.ID != "" {
-			c.ID = d.ID
-		}
-		c.Function.Name += d.Function.Name
-		c.Function.Arguments += d.Function.Arguments
-	}
-}
-
-// Httpjson is the example of a provider that speaks plain JSON over HTTP, written on the shared helper in
-// about a hundred lines: POST /chat, /embed and /decide on one base URL with a bearer token. Copy it to add an
-// upstream, the helper already marks 429 and 5xx answers transient with their Retry-After.
-
-// HTTPJSON calls a JSON-over-HTTP upstream.
-type HTTPJSON struct {
-	name string
-	http llmgateway.HTTP
-}
-
-// NewHTTPJSON makes the provider under a name, for a base URL and an optional bearer token.
-func NewHTTPJSON(name, baseURL, token string) *HTTPJSON {
-	h := llmgateway.HTTP{BaseURL: strings.TrimRight(baseURL, "/"),
-		Headers: func(context.Context) (map[string]string, error) {
-			if token == "" {
-				return nil, nil
-			}
-			return map[string]string{"Authorization": "Bearer " + token}, nil
-		}}
-	return &HTTPJSON{name: name, http: h}
-}
-
-// Info describes the provider.
-func (p *HTTPJSON) Info() *gatewayv1.ProviderInfo {
-	return &gatewayv1.ProviderInfo{Name: p.name,
-		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
-			gatewayv1.Capability_CAPABILITY_EMBED, gatewayv1.Capability_CAPABILITY_DECIDE}}
-}
-
-// httpjsonWireUsage is the upstream's token counts and cost.
-type httpjsonWireUsage struct {
-	InputTokens  int32   `json:"input_tokens"`
-	OutputTokens int32   `json:"output_tokens"`
-	CostUSD      float64 `json:"cost_usd"`
-}
-
-// usage converts the upstream's usage.
-func (u httpjsonWireUsage) usage() *gatewayv1.Usage {
-	return &gatewayv1.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CostUsd: u.CostUSD}
-}
-
-// wireMessage is one turn as the upstream reads it.
-type wireMessage struct {
-	Role string `json:"role"`
-	Text string `json:"text"`
-}
-
-// Generate posts {model, effort, system, messages, max_tokens, schema} to /chat.
-func (p *HTTPJSON) Generate(ctx context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
-	msgs := make([]wireMessage, 0, len(req.GetMessages()))
-	for _, m := range req.GetMessages() {
-		msgs = append(msgs, wireMessage{Role: m.GetRole(), Text: llmgateway.TextOf(m.GetContent())})
-	}
-	in := map[string]any{"model": req.GetModel().GetModel(), "effort": req.GetModel().GetEffort(),
-		"system": req.GetSystem(), "messages": msgs, "max_tokens": llmgateway.MaxTokens(req, 0),
-		"schema": llmgateway.StructMap(req.GetOutputSchema())}
-	var out struct {
-		Text       string            `json:"text"`
-		Structured map[string]any    `json:"structured"`
-		StopReason string            `json:"stop_reason"`
-		Model      string            `json:"model"`
-		Usage      httpjsonWireUsage `json:"usage"`
-	}
-	if err := p.http.PostJSON(ctx, "/chat", in, &out); err != nil {
-		return nil, err
-	}
-	resp := &gatewayv1.GenerateResponse{Content: []*gatewayv1.ContentPart{llmgateway.TextPart(out.Text)},
-		Model:      out.Model,
-		StopReason: out.StopReason, Provider: p.name, Usage: out.Usage.usage()}
-	if out.Structured != nil {
-		resp.Structured = llmgateway.MapStruct(out.Structured)
-	}
-	return resp, nil
-}
-
-// Embed posts {model, texts, purpose} to /embed.
-func (p *HTTPJSON) Embed(ctx context.Context, req *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
-	in := map[string]any{"model": req.GetModel().GetModel(), "texts": req.GetTexts(), "purpose": req.GetPurpose()}
-	var out struct {
-		Vectors [][]float32       `json:"vectors"`
-		Model   string            `json:"model"`
-		Usage   httpjsonWireUsage `json:"usage"`
-	}
-	if err := p.http.PostJSON(ctx, "/embed", in, &out); err != nil {
-		return nil, err
-	}
-	resp := &gatewayv1.EmbedResponse{Model: out.Model, Provider: p.name, Usage: out.Usage.usage()}
-	for _, v := range out.Vectors {
-		resp.Vectors = append(resp.Vectors, &gatewayv1.Vector{Values: v})
-	}
-	return resp, nil
-}
-
-// Decide posts {model, question, options, options_help, input} to /decide.
-func (p *HTTPJSON) Decide(ctx context.Context, req *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
-	in := map[string]any{"model": req.GetModel().GetModel(), "question": req.GetQuestion(),
-		"options": req.GetOptions(), "options_help": req.GetOptionsHelp(), "input": req.GetInput()}
-	var out struct {
-		Choice    string             `json:"choice"`
-		Scores    map[string]float64 `json:"scores"`
-		Rationale string             `json:"rationale"`
-		Usage     httpjsonWireUsage  `json:"usage"`
-	}
-	if err := p.http.PostJSON(ctx, "/decide", in, &out); err != nil {
-		return nil, err
-	}
-	return &gatewayv1.DecideResponse{Choice: out.Choice, Scores: out.Scores, Rationale: out.Rationale,
-		Provider: p.name, Usage: out.Usage.usage()}, nil
-}
-
-// Hash is the offline embedding provider: the pinned hashing embedder of internal/kit/textutil, served as
-// provider "hash" so that core embeds with no model, no network and no key. It captures lexical similarity only.
-
-// HashName is the provider's name in routes.
-const HashName = llmgateway.HashProvider
-
-// Hash embeds with the hashing embedder.
-type Hash struct {
-	emb *textutil.LabelEmbedder
-}
-
-// NewHash makes the provider with dim dimensions.
-func NewHash(dim int) *Hash {
-	if dim <= 0 {
-		dim = 1024
-	}
-	return &Hash{emb: textutil.NewLabelEmbedder(dim)}
-}
-
-// Info describes the provider.
-func (p *Hash) Info() *gatewayv1.ProviderInfo {
-	return &gatewayv1.ProviderInfo{Name: HashName, Version: p.emb.Version(), Models: []string{p.emb.Version()},
-		Capabilities: []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_EMBED}}
-}
-
-// Embed returns the unit vector of every text. It costs nothing.
-func (p *Hash) Embed(_ context.Context, req *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
-	out := &gatewayv1.EmbedResponse{Model: p.emb.Version(), Provider: HashName, Usage: &gatewayv1.Usage{}}
-	for _, t := range req.GetTexts() {
-		out.Vectors = append(out.Vectors, &gatewayv1.Vector{Values: p.emb.Embed(t)})
-	}
-	return out, nil
+	return d.Limiter.Set(ctx, scope.Scope{Tenant: tenant}, gatewayv1.Reach_REACH_WORKSPACE, nil, "")
 }

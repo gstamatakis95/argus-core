@@ -37,7 +37,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="flow" d="M350 105L373 105"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(380 105) rotate(0)"/>
 <rect class="box store" x="560" y="60" width="150" height="90" rx="8"/>
-<text class="strong" x="574" y="98.5">Everybody</text>
+<text class="strong" x="574" y="98.5">The key</text>
 <text class="body" x="574" y="120.5">and last here</text>
 <path class="flow" d="M530 105L553 105"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(560 105) rotate(0)"/>
@@ -47,7 +47,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="flow" d="M710 105L753 105"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(760 105) rotate(0)"/>
 <rect class="box quiet" x="560" y="220" width="370" height="80" rx="8"/>
-<text class="strong" x="574" y="243.5">The model pauses, for all processes</text>
+<text class="strong" x="574" y="243.5">The model pauses for this key</text>
 <text class="body" x="574" y="265.5">as long as the provider asks, else 5 seconds and</text>
 <text class="body" x="574" y="285.5">longer each time</text>
 <path class="flow dash" d="M845 150L845 213"/>

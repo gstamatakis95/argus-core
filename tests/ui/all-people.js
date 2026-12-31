@@ -146,27 +146,6 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await press("Newer")
   await check("Newer comes back", async () => /Team 59\b/.test(await page.locator("[data-testid=log]").innerText()))
 
-  // ---- limits for models ----
-  await press("Workspaces")
-  await closes("the limits", () => press("Model limits"))
-  await press("Model limits")
-  await press("Add a limit", dialog)
-  await press("Add a limit", dialog)
-  const limits = dialog.locator("[data-testid=limit]")
-  await limits.nth(1).getByRole("button", { name: "Remove" }).click()
-  await check("a limit can be left out again", async () => await limits.count() === 1)
-  await field("Provider", dialog).selectOption({ label: "All" })
-  await field("Model", dialog).fill("some-model")
-  await field("Requests a minute", dialog).fill("30")
-  await field("Tokens a minute", dialog).fill("90000")
-  await press("Save", dialog)
-  await says("Saved 1 limit")
-  await press("Model limits")
-  await check("the limit is kept", async () => await field("Tokens a minute", dialog).inputValue() === "90000" && await field("Model", dialog).inputValue() === "some-model")
-  await press("Remove", dialog)
-  await press("Save", dialog)
-  await says("This workspace has no limits of its own now")
-
   // ---- namespaces ----
   const picker = page.locator("[data-testid=namespace-picker]"), choice = page.locator("#ns-select")
   await open("overview")

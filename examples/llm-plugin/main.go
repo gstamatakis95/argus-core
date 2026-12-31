@@ -1,8 +1,8 @@
 // Command llm-plugin is an example out-of-process LLM provider written in Go. It serves
-// argus.llmgateway.v1.ProviderService with internal/llmgateway.ServeProvider: generate repeats the last user message
+// argus.llmgateway.v1.ProviderService with ports/llmgateway/providers.Serve: generate repeats the last user message
 // (streamed word by word), embed uses the hashing embedder and decide picks the option that shares the most words
-// with the input. Replace the three methods with calls to a real upstream. The server, the capability list and the
-// error codes come from ProviderServer.
+// with the input. Replace the methods with calls to a real upstream. The server, the capability list and the
+// error codes come from providers.Serve.
 package main
 
 import (
@@ -14,10 +14,12 @@ import (
 	"strings"
 	"syscall"
 
+	"google.golang.org/protobuf/types/known/structpb"
+
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
-	gateway "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 )
 
 // echo is the example provider.
@@ -27,7 +29,8 @@ type echo struct {
 
 // Info names the provider. The capabilities are found from the methods it implements.
 func (e echo) Info() *gatewayv1.ProviderInfo {
-	return &gatewayv1.ProviderInfo{Name: "echo", Version: "0.1.0", Models: []string{"echo-1"}}
+	return &gatewayv1.ProviderInfo{Name: "echo", Version: "0.1.0", Models: []*gatewayv1.Model{{Id: "echo-1",
+		Name: "Echo", Description: "Says what it was told", ContextTokens: 100_000, AnswerTokens: 100_000}}}
 }
 
 // lastText is the text of the last message of a request.
@@ -36,16 +39,33 @@ func lastText(req *gatewayv1.GenerateRequest) string {
 	if len(msgs) == 0 {
 		return ""
 	}
-	return gateway.TextOf(msgs[len(msgs)-1].GetContent())
+	return llmgateway.TextOf(msgs[len(msgs)-1].GetContent())
 }
 
 // Generate repeats the last message.
 func (e echo) Generate(_ context.Context, req *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
 	text := lastText(req)
-	return &gatewayv1.GenerateResponse{Content: []*gatewayv1.ContentPart{gateway.TextPart(text)},
-		StopReason: "end_turn",
-		Model:      "echo-1", Provider: "echo",
+	return &gatewayv1.GenerateResponse{Content: []*gatewayv1.ContentPart{llmgateway.TextPart(text)},
+		Structured: inForm(req, text), StopReason: "end_turn", Model: "echo-1", Provider: "echo",
 		Usage: &gatewayv1.Usage{InputTokens: int32(len(strings.Fields(text)))}}, nil
+}
+
+// inForm answers in the form that a request asks for: the first of the choices of each field, or else the text. A real
+// model gets the schema and fills it in itself.
+func inForm(req *gatewayv1.GenerateRequest, text string) *structpb.Struct {
+	if req.GetOutputSchema() == nil {
+		return nil
+	}
+	fields, _ := llmgateway.StructMap(req.GetOutputSchema())["properties"].(map[string]any)
+	for name, about := range fields {
+		fields[name] = text
+		if m, ok := about.(map[string]any); ok {
+			if choices, ok := m["enum"].([]any); ok && len(choices) > 0 {
+				fields[name] = choices[0]
+			}
+		}
+	}
+	return llmgateway.MapStruct(fields)
 }
 
 // Stream repeats the last message word by word, then sends the whole answer.
@@ -105,7 +125,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	slog.Info("llm plug-in serving", "addr", *addr)
-	if err := llmgateway.ServeProvider(ctx, *addr, echo{emb: textutil.NewLabelEmbedder(256)}); err != nil {
+	if err := providers.Serve(ctx, *addr, echo{emb: textutil.NewLabelEmbedder(256)}); err != nil {
 		slog.Error("llm plug-in failed", "err", err)
 		stop()
 		os.Exit(1)

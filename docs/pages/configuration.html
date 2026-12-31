@@ -29,8 +29,8 @@
 <tr><td><code>ARGUS_DATABASE_URL</code></td><td>Postgres, for example <code>postgres://user@host:5432/argus</code>. Each domain works in its own schema, and <code>argus migrate</code> applies every pending migration. Connect directly or through a pooler in session mode: Argus holds locks for the length of a connection, and a pooler in transaction mode breaks them. <code>memory://</code> runs without a server and forgets everything when the process ends.</td></tr>
 <tr><td><code>ARGUS_API_TOKEN</code></td><td>A token for programs you trust with everything. Every request needs it, a <a href="people-and-access.html#sign-in">password</a> or a <a href="people-and-access.html#tokens">personal token</a>. While <code>admin</code> still has the password <code>admin</code>, a start with this token makes it the password. Only the health checks, the pages of the workbench and the API docs stay open.</td></tr>
 <tr><td><code>ARGUS_SECRETS_KEY</code></td><td>32 bytes in base64 (<code>openssl rand -base64 32</code>). The secrets of connected apps, such as a Slack token, are encrypted with it before they are stored. Without it a connection that needs a secret is refused.</td></tr>
-<tr><td><code>ANTHROPIC_API_KEY</code></td><td>Turns on the provider <code>anthropic</code>.</td></tr>
-<tr><td><code>OPENAI_API_KEY</code></td><td>Turns on the provider <code>openai</code>.</td></tr>
+<tr><td><code>ANTHROPIC_API_KEY</code></td><td>The key of every provider of kind <code>anthropic</code> that names no other. When the file registers none, it adds one with all current Claude models.</td></tr>
+<tr><td><code>OPENAI_API_KEY</code></td><td>The key of every provider of kind <code>openai</code> that names no other. The provider and its models have to be in the file.</td></tr>
 </tbody>
 </table>
 <p>Any other key has the name you give it in the file, with <code>key_env</code>.</p>
@@ -90,28 +90,49 @@ sign_in:                    # how people come in: with a username and password, 
 models:
   budget_usd: 10            # the most one run may spend
   routes:                   # who serves a capability or a step, first choice first
-    generate: [anthropic, local]
+    generate: [team, batch, local]
     embed: [local]
-  prices:                   # dollars per million tokens, input and output, over the list prices of Claude
-    my-model: [0.5, 1.5]
-  limits:                   # how much may be asked in a minute, by all processes on one database together
-    - {provider: openrouter, model: openai/gpt-6-luna, requests_per_minute: 20}
-    - {provider: anthropic, tokens_per_minute: 400000} # all its models together
-    - {requests_per_minute: 100, each_workspace: true} # each workspace for itself, over all models
-  providers:                # a key in the environment adds its provider without an entry here
-    - kind: anthropic
+  limits:                   # how much each workspace may ask in a minute, so that none uses up everything
+    - {requests_per_minute: 100}
+    - {provider: batch, model: careful, tokens_per_minute: 400000}
+  providers:                # who can be asked, see llm-gateway.html. As many of one kind as you like, each with its own key
+    - name: team            # what routes, settings and requests call it (the kind)
+      kind: anthropic       # anthropic, openai, openrouter, http or plugin. Without models it has all current Claude models
+      key_env: TEAM_KEY     # the variable with the key (ANTHROPIC_API_KEY or OPENAI_API_KEY, when there is no url)
+    - name: batch           # a second account of the same company
+      kind: anthropic
       url: https://gateway.example # instead of the official address
-      key_env: GATEWAY_TOKEN       # the variable with the key, needed when url is set
-      bearer: true                 # send the key as a bearer token
-    - kind: openai                 # any server that speaks the OpenAI API
-      name: local                  # openai and http can have a name of their own, and be there more than once
+      key_env: BATCH_TOKEN
+      bearer: true          # send the key as a bearer token, as some gateways in between want it
+      requests_per_minute: 50 # what the account allows, for everybody together. Over it a call goes to the next provider
+      tokens_per_minute: 400000
+      models:               # the only ones that this account is asked for
+        - id: claude-opus-5-6 # what the provider calls it
+          name: careful     # what Argus calls it (the id). The same model can be there twice with other settings
+          description: For merges and hard questions # shown to people who choose
+          stands_for: [strong, judge] # the sizes it takes when a step names no model: fast, strong or judge
+          effort: high      # low, medium, high, xhigh, max, or none for a model that takes no effort (what the step asks for)
+          answer_tokens: 32000 # the longest answer
+          requests_per_minute: 20
+          tokens_per_minute: 100000
+    - name: local
+      kind: openai          # any server that speaks the OpenAI API
       url: http://localhost:8000/v1
-      models: {fast: my-model, "*": my-model} # what to send instead, "*" is any other model
-      embed_model: my-embedder     # settings.llm.models.steps.embed can name another
-      max_tokens_field: max_tokens
-      no_effort: true              # for servers that refuse reasoning_effort
-    - kind: plugin                 # examples/llm-plugin
-      url: http://127.0.0.1:9090
+      max_tokens_field: max_tokens # what the server calls the longest answer. OpenAI itself wants max_completion_tokens
+      models:
+        - id: my-model
+          stands_for: [fast]
+          effort: none
+          temperature: 0.2
+          context_tokens: 32000
+          input_usd: 0.5    # dollars per million tokens. Those of Claude models are known
+          output_usd: 1.5
+          cached_usd: 0.05  # of the prompt that comes from the cache
+          long_prompt_times: 2 # how many times as much a call with a prompt of over 100,000 tokens costs
+          features: [FEATURE_TOOLS, FEATURE_STRUCTURED_OUTPUT] # shown to people who choose
+          options: {strict: "false"} # settings of the kind. This server takes no strict schemas
+        - {id: my-embedder, embeds: true} # makes vectors, for settings.search.embedder
+    - {name: mine, kind: plugin, url: "http://127.0.0.1:9090"} # examples/llm-plugin. It says itself which models it has
 
 rerank:                     # what the reranker service asks. /rerank is added, in the format of Cohere and vLLM
   url: http://localhost:8001
@@ -145,7 +166,7 @@ streams:                    # queues whose messages come in as entries, see stre
 <p>Every setting of a namespace can stand under <code>settings</code>, with the names of <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
 <p>A provider with a <code>url</code> gets the key that <code>key_env</code> names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.</p>
 
-<p>Which models people can choose from on the screens is <code>settings.llm.choices</code>, see <a href="llm-gateway.html#on-a-screen-of-the-workbench">the LLM Gateway</a>.</p>
+<p>A workspace can also <a href="llm-gateway.html#registering-a-provider">register providers of its own</a> while Argus runs, on the screen <strong>Models</strong> or with <code>PutProvider</code>.</p>
 
 <h3 id="folders-and-sites-that-can-be-read">Folders and sites that can be read</h3>
 <p>People who may add sources can also ask Argus to read a whole folder or a Confluence space (<code>sync_source</code>). They can only name a folder that is in <code>sync_folders</code>, or one inside it. Without that setting no folder can be read. Links that lead out of the folder are not followed.</p>
@@ -160,7 +181,7 @@ streams:                    # queues whose messages come in as entries, see stre
 <h3 id="one-value-for-one-run">One value for one run</h3>
 <p><code>--set path=value</code> puts one value on top of the file. The value can be a list or a map too:</p>
 <pre><code class="language-bash">argus demo --set settings.extraction.backend=model --set models.budget_usd=2
-argus serve --set 'models.routes={generate: [anthropic, openai]}'
+argus serve --set 'models.routes={generate: [team, local]}'
 </code></pre>
 
 <h2 id="stopping">Stopping</h2>

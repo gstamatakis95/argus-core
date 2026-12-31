@@ -21,6 +21,7 @@ async function beside({ page, here, open, press, button, links, pretend, check, 
     await graph()
     await what.click()
     await button("Hide", side).waitFor()
+    await side.getByText("Loading", { exact: true }).waitFor({ state: "hidden" })
   }
   await graph()
   if (!await group.count()) console.log("     the graph lists: " + (await side.locator(".gtop button").allInnerTexts()).join(", "))

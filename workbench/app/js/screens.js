@@ -7,7 +7,7 @@ export const MENU = [
   ["Knowledge", [["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["sources", "Sources"], ["clusters", "Clusters"], ["taxonomies", "Taxonomies"], ["live", "Live documents"], ["ontology", "Ontology"]]],
   ["Work", [["inbox", "Inbox"], ["review", "Review"], ["automations", "Automations"]]],
   ["Checks", [["quality", "Quality"], ["history", "History"]]],
-  ["Setup", [["people", "People"], ["connect", "Connect an agent"], ["guidance", "Prompts and guidance"]]],
+  ["Setup", [["people", "People"], ["connect", "Connect an agent"], ["models", "Models"]]],
 ]
 
 // A place with several screens shows them as tabs. The key is its link in the menu. A tab is a screen, a label, and
@@ -18,6 +18,7 @@ export const TABS = {
   inbox: [["inbox", "For you"], ["alerts", "Alerts"], ["discussions", "Discussions"]],
   review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Conflicts", { tab: "conflicts" }],
     ["review", "Schema changes", { tab: "schema" }], ["proposals", "Proposals"]],
+  models: [["models", "Providers"], ["guidance", "Prompts and guidance"]],
   quality: [["quality", "Progress"], ["trust", "Trust"], ["tests", "Answer tests"]],
 }
 
