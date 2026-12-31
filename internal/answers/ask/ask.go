@@ -366,6 +366,9 @@ func (r *run) understand(tm QuestionTime) error {
 		r.unread = append(r.unread, fmt.Sprintf("The words “%s” were not read as a time.", t))
 	}
 	r.u.Notes = append(r.u.Notes, r.unread...)
+	r.u.missing = slices.DeleteFunc(r.u.missing, func(n string) bool {
+		return slices.ContainsFunc(tm.Unread, func(t string) bool { return strings.Contains(t, n) })
+	})
 	r.notes = append([]string{}, r.u.Notes...)
 	r.pids = map[string]bool{}
 	r.interp = Interpretation{Intent: r.intent, Entities: basic.OrEmpty(r.u.Entities), Properties: []PropertyName{},
@@ -429,6 +432,9 @@ func (r *run) answer() (*Answer, error) {
 	if err := r.candidates(); err != nil {
 		return nil, err
 	}
+	if r.lost() {
+		r.cand, r.raw = r.mentioning(r.cand), r.mentioning(r.raw)
+	}
 	r.narrow()
 	u := r.u
 	if len(r.cand) == 0 || (r.relaxed && r.intent != "history") {
@@ -460,6 +466,8 @@ func (r *run) special() (*Answer, bool, error) {
 			len(a.Options)))
 	case !yes(r.req.Facts, true):
 		return nil, false, nil
+	case r.lost():
+		return nil, false, nil
 	case r.intent == "changes":
 		out, err := r.changes()
 		return out, true, err
@@ -472,6 +480,26 @@ func (r *run) special() (*Answer, bool, error) {
 	}
 	out, err := r.finish()
 	return out, true, err
+}
+
+// lost tells whether the question is only about names that nothing on record goes by.
+func (r *run) lost() bool {
+	return len(r.u.missing) > 0 && len(r.u.Entities) == 0
+}
+
+// unknown says which names of the question nothing on record goes by.
+func (r *run) unknown() string {
+	return "Nothing on record is called “" + strings.Join(r.u.missing, "” or “") + "”"
+}
+
+// mentioning keeps the facts in which a name stands that is no entity, such as one inside a text.
+func (r *run) mentioning(fs []Fact) []Fact {
+	return slices.DeleteFunc(fs, func(f Fact) bool {
+		text := " " + strings.Join(key(f.Subject.Name), " ") + " | " + strings.Join(key(value(f)), " ") + " "
+		return !slices.ContainsFunc(r.u.missing, func(name string) bool {
+			return strings.Contains(text, " "+strings.Join(key(name), " ")+" ")
+		})
+	})
 }
 
 // tooEarly tells whether the question is about knowledge from before anything was known.
@@ -529,6 +557,10 @@ func (r *run) finish() (*Answer, error) {
 		if err := r.extras(); err != nil {
 			return nil, err
 		}
+	}
+	if len(r.u.missing) > 0 && !r.lost() && r.status == statusAnswered {
+		r.status = statusPartial
+		r.notes = append(r.notes, r.unknown()+", so this answer leaves that out.")
 	}
 	stats, err := r.stats()
 	if err != nil {
@@ -3933,9 +3965,9 @@ func (r *run) nothing() (*Answer, error) {
 		r.otherFacts(pivot)
 	default:
 		r.status = statusNone
-		why := "No fact on record answers this."
-		if r.scope != "" {
-			why = "No fact on record answers this" + r.scope + "."
+		why := "No fact on record answers this" + r.scope + "."
+		if r.lost() && len(r.raw) == 0 {
+			why = r.unknown() + ", and no fact mentions it" + r.scope + "."
 		}
 		if err := r.passages(why); err != nil {
 			return nil, err
@@ -6413,6 +6445,7 @@ type lexicon struct {
 	ents    map[string]knowledge.EntityView
 	names   map[string][]string
 	byToken map[string]map[string]bool
+	byAlias map[string]map[string]bool // the words of other names
 	tokens  []string
 	longest int
 	classes []form
@@ -6438,7 +6471,8 @@ func newLexicon(ctx context.Context, x *search.Explorer) (*lexicon, error) {
 		return nil, err
 	}
 	lx := &lexicon{O: g.Schema, ents: map[string]knowledge.EntityView{}, names: map[string][]string{},
-		byToken: map[string]map[string]bool{}, longest: 1, vocab: map[string]bool{}}
+		byToken: map[string]map[string]bool{}, byAlias: map[string]map[string]bool{}, longest: 1,
+		vocab: map[string]bool{}}
 	for _, e := range g.Active() {
 		lx.addEntity(e)
 	}
@@ -6466,6 +6500,14 @@ func (lx *lexicon) addEntity(e store.Row) {
 				lx.tokens = append(lx.tokens, t)
 			}
 			lx.byToken[t][id] = true
+		}
+	}
+	for _, n := range store.Strings(e, "aliases") {
+		for _, t := range key(n) {
+			if lx.byAlias[t] == nil {
+				lx.byAlias[t] = map[string]bool{}
+			}
+			lx.byAlias[t][id] = true
 		}
 	}
 }
@@ -6538,9 +6580,12 @@ type understood struct {
 	YesNo      bool
 	Keywords   []string
 	unread     []string
+	missing    []string // names that nothing on record goes by, as the question writes them
 }
 
 var (
+	// backRe finds a word that points at what was said before.
+	backRe   = regexp.MustCompile(`(?i)\b(?:it|its|it's|they|their|them|that|those|this one|the same)\b`)
 	followRe = regexp.MustCompile(`(?i)^\s*(?:and|what about|how about|then|also|same)\b|` +
 		`\b(?:it|its|it's|they|their|them|that|those|this one|the same)\b`)
 	countRe   = regexp.MustCompile(`(?i)\bhow many\b|\bnumber of\b|\bcount\b`)
@@ -6561,10 +6606,13 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 	}
 	lx.classesOf(free, u)
 	props := lx.propsOf(free)
+	sp := lx.spellingOf(question, words)
 	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 {
-		lx.partial(free, u)
+		lx.partial(sp, u)
 	}
-	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 && followRe.MatchString(question) {
+	u.missing = lx.missing(sp, u)
+	if len(u.Entities) == 0 && len(u.Ambiguous) == 0 && followRe.MatchString(question) &&
+		(len(u.missing) == 0 || backRe.MatchString(question)) {
 		lx.carry(u, ctxEnts)
 	}
 	u.Entities = dedupe(u.Entities)
@@ -6774,8 +6822,8 @@ func (lx *lexicon) propsOf(free []*word) []scored {
 }
 
 // partial reads a name given in part ("Juniper") or with a typo ("Junipr Retail") by its words.
-func (lx *lexicon) partial(free []*word, u *understood) {
-	cs := lx.coulds(free)
+func (lx *lexicon) partial(sp *spelling, u *understood) {
+	cs := lx.coulds(sp)
 	if len(cs) == 0 {
 		return
 	}
@@ -6811,11 +6859,12 @@ type could struct {
 }
 
 // coulds are the free words that may be part of a name. A word with a digit is never a typo: INC-12197 is another
-// incident than INC-12987.
-func (lx *lexicon) coulds(free []*word) []could {
+// incident than INC-12987. Neither is a word of a longer name that is another one: Zebra Logistics is not Juniper
+// Logistics.
+func (lx *lexicon) coulds(sp *spelling) []could {
 	var cs []could
-	for _, w := range free {
-		if stopWords[w.n] || utf8.RuneCountInString(w.n) < 4 || lx.vocab[w.s] {
+	for at, w := range sp.words {
+		if w.used != "" || stopWords[w.n] || utf8.RuneCountInString(w.n) < 4 || lx.vocab[w.s] {
 			continue
 		}
 		ids, fuzzy := maps.Clone(lx.byToken[w.n]), false
@@ -6824,11 +6873,193 @@ func (lx *lexicon) coulds(free []*word) []could {
 				ids, fuzzy = maps.Clone(lx.byToken[c]), true
 			}
 		}
+		if len(ids) == 0 {
+			ids = maps.Clone(lx.byAlias[w.n])
+		}
+		maps.DeleteFunc(ids, func(id string, _ bool) bool { return !lx.fits(sp, at, id) })
 		if len(ids) > 0 {
 			cs = append(cs, could{w, ids, fuzzy})
 		}
 	}
 	return cs
+}
+
+// Names that nothing on record goes by. An answer about something else would look like one to the question, so they are
+// told apart from the words of a question by how they are written: with a capital, or as a code such as TCK-9004.
+
+// spelling is the words of a question with those that are written like a name.
+type spelling struct {
+	text  string
+	words []*word
+	name  []bool   // written like a name, and no word of the schema
+	plain bool     // capitals tell nothing, because all words have one or none has
+	other [][2]int // the names that were nearly read as something else
+}
+
+var (
+	// codeRe finds a word that is a code: letters and then a number.
+	codeRe = regexp.MustCompile(`^\p{L}[\p{L}.&-]*\d`)
+	// titles are the words that stand beside a name and are not part of it.
+	titles = map[string]bool{"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true, "sir": true, "inc": true,
+		"corp": true, "corporation": true, "co": true, "company": true, "ltd": true, "limited": true, "llc": true,
+		"plc": true, "gmbh": true, "ag": true, "sa": true, "bv": true, "group": true, "holdings": true}
+)
+
+// spellingOf finds the words of a question that are written like a name.
+func (lx *lexicon) spellingOf(question string, words []*word) *spelling {
+	sp := &spelling{text: question, words: words, name: make([]bool, len(words)), plain: allAlike(words)}
+	cond := cmpRe.FindStringIndex(question)
+	for i, w := range words {
+		if w.used == "time" || stopWords[w.n] || lx.vocab[w.s] || (cond != nil && cond[0] <= w.i && w.i < cond[1]) {
+			continue
+		}
+		sp.name[i] = codeRe.MatchString(w.n) || lx.numbers(sp, i) || (w.cap && !sp.plain && !sp.opens(i))
+	}
+	return sp
+}
+
+// allAlike tells whether all words but the first have a capital, or none has.
+func allAlike(words []*word) bool {
+	upper, lower := 0, 0
+	for _, w := range words[min(1, len(words)):] {
+		if w.cap {
+			upper++
+		} else if !unicode.IsDigit([]rune(w.raw)[0]) {
+			lower++
+		}
+	}
+	return upper == 0 || lower == 0
+}
+
+// numbers tells whether a word is the number in a name, as in Apollo 11 or ticket 9004.
+func (lx *lexicon) numbers(sp *spelling, i int) bool {
+	n := sp.words[i].n
+	if numRe.FindString(n) != n || !sp.beside(i) {
+		return false
+	}
+	before := sp.words[i-1]
+	return sp.name[i-1] || lx.byToken[before.n] != nil || (len(n) > 2 && lx.isClass(before.s))
+}
+
+// isClass tells whether a word is the name of a class.
+func (lx *lexicon) isClass(stem string) bool {
+	return slices.ContainsFunc(lx.classes, func(f form) bool { return firstOf(f.forms, []string{stem}) == 0 })
+}
+
+// beside tells whether only a space is between a word and the one before it.
+func (sp *spelling) beside(i int) bool {
+	return i > 0 && strings.TrimSpace(sp.text[sp.words[i-1].j:sp.words[i].i]) == ""
+}
+
+// opens tells whether a word is the first of its sentence, which has a capital anyway.
+func (sp *spelling) opens(i int) bool {
+	before := strings.TrimRight(sp.text[:sp.words[i].i], " \t\"“'(")
+	return before == "" || strings.ContainsAny(before[len(before)-1:], ".!?:\n")
+}
+
+// run is the stretch of words around one that are written as one name, from the first to behind the last.
+func (sp *spelling) run(at int) (int, int) {
+	lo, hi := at, at+1
+	for sp.beside(lo) && sp.name[lo-1] {
+		lo--
+	}
+	for hi < len(sp.words) && sp.beside(hi) && sp.name[hi] {
+		hi++
+	}
+	return lo, hi
+}
+
+// fits tells whether an entity may be meant by a word: every word of the name around it is one of the entity's, or the
+// name is a longer form of the entity's own.
+func (lx *lexicon) fits(sp *spelling, at int, id string) bool {
+	own := key(lx.ents[id].Name)
+	lo, hi := lx.around(sp, at, own[0])
+	var said []string
+	for _, w := range sp.words[lo:hi] {
+		said = append(said, w.n)
+	}
+	strange := slices.ContainsFunc(said, func(n string) bool {
+		return !titles[n] && !lx.byAlias[n][id] && !lx.like(n, own)
+	})
+	short := slices.ContainsFunc(own, func(n string) bool { return !titles[n] && !lx.like(n, said) })
+	if strange && short {
+		sp.other = append(sp.other, [2]int{lo, hi})
+		return false
+	}
+	return true
+}
+
+// around is the name around a word that may stand for an entity whose name begins with first. Where capitals tell
+// nothing, the word before counts as part of the name when it stands where the entity has another word.
+func (lx *lexicon) around(sp *spelling, at int, first string) (int, int) {
+	lo, hi := sp.run(at)
+	if lo < at || !sp.beside(at) || (!sp.plain && at != 1) || lx.like(sp.words[at].n, []string{first}) {
+		return lo, hi
+	}
+	if w := sp.words[at-1]; w.used == "" && !stopWords[w.n] && !lx.vocab[w.s] {
+		lo--
+	}
+	return lo, hi
+}
+
+// roman are the numbers that a name may have in letters: Artemis 2 is Artemis II.
+var roman = strings.Fields("0 i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx")
+
+// numeral writes a short number in roman letters, and leaves any other word as it is.
+func numeral(n string) string {
+	if i, err := strconv.Atoi(n); err == nil && i > 0 && i < len(roman) {
+		return roman[i]
+	}
+	return n
+}
+
+// like tells whether a word is one of others, or nearly. Numbers and codes have to be the same.
+func (lx *lexicon) like(n string, others []string) bool {
+	if slices.ContainsFunc(others, func(o string) bool { return numeral(o) == numeral(n) }) {
+		return true
+	}
+	if strings.ContainsFunc(n, unicode.IsDigit) {
+		return false
+	}
+	_, ok := textutil.Closest(n, others, 0.82)
+	return ok
+}
+
+// missing are the names of a question that nothing on record goes by. Beside something that was found, a single word
+// with a capital says too little, and so does one right next to its name, such as a title.
+func (lx *lexicon) missing(sp *spelling, u *understood) []string {
+	found := len(u.Entities) > 0 || len(u.Ambiguous) > 0
+	var out []string
+	add := func(lo, hi int) {
+		text := sp.text[sp.words[lo].i:sp.words[hi-1].j]
+		if !slices.ContainsFunc(out, func(o string) bool { return strings.Contains(o, text) }) {
+			out = append(out, text)
+		}
+	}
+	for _, o := range sp.other {
+		if !anyRead(sp.words[o[0]:o[1]]) {
+			add(o[0], o[1])
+		}
+	}
+	for i := 0; i < len(sp.words); i++ {
+		if !sp.name[i] {
+			continue
+		}
+		lo, hi := sp.run(i)
+		i = hi
+		words := sp.words[lo:hi]
+		code := slices.ContainsFunc(words, func(w *word) bool { return codeRe.MatchString(w.n) })
+		named := slices.ContainsFunc(words, func(w *word) bool { return !titles[w.n] })
+		if named && !anyRead(words) && (!found || code || hi-lo > 1) {
+			add(lo, hi)
+		}
+	}
+	return out
+}
+
+// anyRead tells whether a word of a stretch was read as the name of an entity.
+func anyRead(ws []*word) bool {
+	return slices.ContainsFunc(ws, func(w *word) bool { return w.used == "entity" })
 }
 
 // readPartial records what a partial name was read as.

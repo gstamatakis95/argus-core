@@ -133,7 +133,7 @@ async function main() {
 
   // nothing to say
   t = await ask("Who is the CEO of Initech?")
-  ok(/No fact on record answers this/.test(await t.locator(".prose").innerText()) && await t.locator(".evs").count() === 0, "an unknown subject gets no made-up answer")
+  ok(/Nothing on record is called .*“Initech”/.test(await t.locator(".prose").innerText()) && await t.locator(".evs").count() === 0, "an unknown subject gets no made-up answer")
   await shot("09-no-answer")
 
   // the model toggle without a model, the conversation after a reload, follow-up chips, the time bar
