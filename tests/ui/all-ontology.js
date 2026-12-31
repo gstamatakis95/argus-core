@@ -96,7 +96,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await says("Give the class a name")
   await field("Name", dialog).fill("Partner")
   await press("Add class", dialog)
-  await says(/^“Partner” is already the name of something else$/i)
+  await says(/there is already a class “partner”/i)
   await field("Name", dialog).fill("warehouse")
   let sent = 0
   page.on("request", r => r.url().endsWith("/EditOntology") && sent++)
