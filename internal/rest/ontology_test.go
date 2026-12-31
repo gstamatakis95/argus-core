@@ -1058,6 +1058,8 @@ func TestAValueByHandFitsItsProperty(t *testing.T) {
 		l.want(strings.Contains(edit(map[string]any{"property_id": "prp_price", "value": "5 EUR"}),
 			"“monthly price” is a property of “plan”"), "%s: a property of another class", rng)
 	}
+	l.do(200, "KnowledgeService/AddFact", map[string]any{"subject_id": id, "property_id": "prp_money", "value": "90000",
+		"assertion_status": "asserted"})
 }
 
 // TestAnUndoClosesAListAgain merges a fixed list into an open class, and opens it, and takes both back. What waited

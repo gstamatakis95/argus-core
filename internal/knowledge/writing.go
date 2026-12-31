@@ -1174,9 +1174,10 @@ func CheckValue(v any) error {
 
 // valueWords say in plain words what the values of a datatype are.
 var valueWords = map[string]string{"date": "a date, such as 2026-05-31", "integer": "a whole number, such as 12",
-	"number": "a number, such as 1.5", "money": "an amount with its currency, such as 100 EUR", "boolean": "yes or no"}
+	"number": "a number, such as 1.5", "money": "an amount, such as 100 EUR", "boolean": "yes or no"}
 
-// CheckValueOf refuses a value that a person gives a property and that cannot be one of its values.
+// CheckValueOf refuses a value that a person gives a property and that cannot be one of its values. An amount may go
+// without its currency.
 func CheckValueOf(p Property, v any) error {
 	if err := CheckValue(v); err != nil {
 		return err
@@ -1186,7 +1187,9 @@ func CheckValueOf(p Property, v any) error {
 		return fault.Invalid("“%s” is one of %s, and not “%s”", p.Label, strings.Join(p.EnumValues, ", "),
 			clipped(basic.Show(v)))
 	}
-	if words := valueWords[p.Range]; words != "" && !Compatible(p.Range, dtype) {
+	_, _, plain := normNumber(strings.TrimSpace(basic.Show(v)))
+	plain = plain && p.Range == "money"
+	if words := valueWords[p.Range]; words != "" && !plain && !Compatible(p.Range, dtype) {
 		return fault.Invalid("“%s” is %s, and not “%s”", p.Label, words, clipped(basic.Show(v)))
 	}
 	return nil
