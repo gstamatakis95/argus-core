@@ -150,8 +150,7 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
 	found, byReview, byClass := []listedEntity{}, &counter{}, &counter{}
 	for _, e := range w.ents {
-		gone := slices.Contains([]string{"merged", knowledge.Orphaned}, store.Str(e, "status"))
-		if gone || q.usable && knowledge.IsAside(e) || !nameMatches(e, text) {
+		if !q.lists(e, text) {
 			continue
 		}
 		tag, cid := w.tagOf(e), store.Str(e, "class_id")
@@ -178,6 +177,13 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	}
 	out.Total, out.Items = len(out.Items), page(out.Items, q.offset, q.limit)
 	return out, nil
+}
+
+// lists tells whether an entity belongs in the list before its facets are looked at: it is still there, may be used
+// when only such ones are asked for, and has the text in a name.
+func (q entityQuery) lists(e store.Row, text string) bool {
+	gone := slices.Contains([]string{"merged", knowledge.Orphaned}, store.Str(e, "status"))
+	return !gone && (!q.usable || !knowledge.IsAside(e)) && nameMatches(e, text)
 }
 
 // aliases are the other names of an entity, never nil.

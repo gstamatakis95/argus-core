@@ -47,18 +47,7 @@ func TestGraphsAgree(t *testing.T) {
 	past := bitemporal.Point{ValidAt: "2026-05-01", TxAt: store.Str(vs[len(vs)/2], "tx_from")}
 	reached := 0
 	for _, e := range ents {
-		q := "what about " + store.Str(e, "name") + "?"
-		a, err := own.Anchor(env.Ctx, q, 5)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := rows.Anchor(env.Ctx, q, 5)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(a, b) {
-			t.Errorf("%s: Postgres anchors %v, rows anchor %v", q, a, b)
-		}
+		sameAnchors(t, env, own, rows, "what about "+store.Str(e, "name")+"?")
 		for _, p := range []bitemporal.Point{{}, past} {
 			reached += sameWalk(t, env, own, rows, store.Str(e, "id"), p)
 		}
@@ -96,6 +85,22 @@ func TestGraphsAgreeOnAccents(t *testing.T) {
 		if len(a) != 1 || a[0].Name != c[1] || a[0].Via != c[2] || !reflect.DeepEqual(a, b) {
 			t.Errorf("%s: Postgres anchors %v, rows anchor %v, want %s by %s", c[0], a, b, c[1], c[2])
 		}
+	}
+}
+
+// sameAnchors asks both graphs where a question starts.
+func sameAnchors(t *testing.T, env *searchtest.Env, own, rows search.Graph, q string) {
+	t.Helper()
+	a, err := own.Anchor(env.Ctx, q, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := rows.Anchor(env.Ctx, q, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("%s: Postgres anchors %v, rows anchor %v", q, a, b)
 	}
 }
 

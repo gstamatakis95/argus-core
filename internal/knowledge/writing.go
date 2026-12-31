@@ -1332,18 +1332,26 @@ func checkEdit(o Ontology, a store.Row, e FactEdit) (Property, error) {
 			return p, err
 		}
 	}
-	switch {
-	case p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "":
+	if p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "" {
 		return p, fault.Invalid("choose the entity this fact points to")
-	case p.Kind == "data" && e.HasValue && pid == store.Str(a, "property_id") && basic.Show(e.Value) ==
-		basic.Show(a["value"]):
-		return p, CheckValue(e.Value)
-	case p.Kind == "data" && e.HasValue:
-		return p, CheckValueOf(p, e.Value)
-	case p.Kind == "data" && e.PropertyID != "":
-		return p, CheckValueOf(p, a["value"])
+	}
+	if p.Kind == "data" {
+		return p, checkEditedValue(p, pid, a, e)
 	}
 	return p, nil
+}
+
+// checkEditedValue refuses a correction whose value does not fit the property that the corrected fact has.
+func checkEditedValue(p Property, pid string, a store.Row, e FactEdit) error {
+	switch {
+	case e.HasValue && pid == store.Str(a, "property_id") && basic.Show(e.Value) == basic.Show(a["value"]):
+		return CheckValue(e.Value)
+	case e.HasValue:
+		return CheckValueOf(p, e.Value)
+	case e.PropertyID != "":
+		return CheckValueOf(p, a["value"])
+	}
+	return nil
 }
 
 // edit writes a correction once the checks passed.

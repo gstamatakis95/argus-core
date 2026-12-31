@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/jackc/pgx/v5"
 	"github.com/twmb/franz-go/pkg/kfake"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
@@ -203,8 +202,15 @@ func holding(t *testing.T, url, tenant string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	columns, err := pgx.CollectRows(rows, pgx.RowToStructByPos[column])
-	if err != nil {
+	var columns []column
+	for rows.Next() {
+		var c column
+		if err := rows.Scan(&c.Table, &c.Name); err != nil {
+			t.Fatal(err)
+		}
+		columns = append(columns, c)
+	}
+	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
 	var out []string

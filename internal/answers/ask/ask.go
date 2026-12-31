@@ -466,18 +466,9 @@ func (r *run) readDates(t *timeRef) error {
 	if (t == nil && !onDay) || !r.asksDates() {
 		return nil
 	}
-	var keep []knowledge.Property
-	for _, p := range r.u.Properties {
-		ok, err := r.holdsDates(p)
-		if err != nil {
-			return err
-		}
-		if ok {
-			keep = append(keep, p)
-		}
-	}
-	if len(keep) == 0 {
-		return nil
+	keep, err := r.dateProperties()
+	if err != nil || len(keep) == 0 {
+		return err
 	}
 	if onDay {
 		r.unsure = append(r.unsure, "It read “today” as what is on record now, not as a date to look for.")
@@ -502,6 +493,21 @@ func (r *run) readDates(t *timeRef) error {
 	r.notes = append(r.notes, fmt.Sprintf("The time in the question was read as the “%s” to look for.",
 		keep[0].Label))
 	return nil
+}
+
+// dateProperties are the properties that the question names and that hold dates.
+func (r *run) dateProperties() ([]knowledge.Property, error) {
+	var keep []knowledge.Property
+	for _, p := range r.u.Properties {
+		ok, err := r.holdsDates(p)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			keep = append(keep, p)
+		}
+	}
+	return keep, nil
 }
 
 // compareless takes the entities that something is compared with out of what a question about dates is read to be
@@ -5518,14 +5524,6 @@ func (x Statement) inText(follows bool) string {
 	return " " + text + end
 }
 
-// clip cuts a text to a number of characters.
-func clip(text string, most int) string {
-	if r := []rune(text); len(r) > most {
-		return string(r[:most])
-	}
-	return text
-}
-
 // The tools of Reflect. They read the graph and the documents the way the rest of Ask does, within the options and the
 // times of the question, whatever the model asks for: nothing learned after the moment of knowledge asked about is
 // found, and nothing that did not hold on a day set by hand. What they find gets the next numbers.
@@ -7112,8 +7110,7 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 				continue
 			}
 			ids = lx.called(ids, strings.Join(ks, " "))
-			if n == 1 && (stopWords[ks[0]] || utf8.RuneCountInString(ks[0]) < 3 ||
-				(lx.vocab[win[0].s] && !isUpper(win[0].raw))) {
+			if n == 1 && lx.tooPlain(win[0]) {
 				continue
 			}
 			raws := make([]string, n)
@@ -7132,6 +7129,11 @@ func (lx *lexicon) names1(words []*word, u *understood) {
 			u.several(strings.Join(raws, " "), opts)
 		}
 	}
+}
+
+// tooPlain tells whether a word is too common or too short to be read as a name when it stands alone.
+func (lx *lexicon) tooPlain(w *word) bool {
+	return stopWords[w.n] || utf8.RuneCountInString(w.n) < 3 || (lx.vocab[w.s] && !isUpper(w.raw))
 }
 
 // several reads a name that could mean several things. The person asking picks one, unless all have the same name: a

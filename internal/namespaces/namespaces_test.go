@@ -121,16 +121,16 @@ func TestACloneReplacesNothingOfPeople(t *testing.T) {
 	}
 }
 
-// TestASampleThatIsBeingDeletedIsNotCloned: a delete that fails half way leaves the sample marked, so that no clone of
-// it starts and the next delete ends it. A clone whose source is empty by the time it runs fails.
-func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
+// sampling is a service whose samples hold a text, what its namespaces hold, and a function that runs its next job.
+func sampling(t *testing.T) (*Service, *notes, func()) {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, dbtest.Schema(t, registry.Migrations()...), scope.Default,
 		registry.Tables()...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	part, broken := &notes{held: map[string]string{"default": "source"}}, errors.New("disk on fire")
+	part := &notes{held: map[string]string{"default": "source"}}
 	s := &Service{Home: st, Jobs: jobs.NewMemory(), Layers: []Layer{{Name: "all", Parts: []Part{part}}}}
 	s.Fill = func(_ context.Context, sc scope.Scope, _, _ string) error {
 		part.held[sc.Namespace] = "sample"
@@ -143,11 +143,42 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 		}
 		return s.Copy(ctx, j)
 	}}
-	run := func() {
+	return s, part, func() {
 		if _, err := w.RunOnce(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
+}
+
+// newEdition loads a new edition of a sample, which is made once and leaves the old one beside it.
+func newEdition(t *testing.T, s *Service, run func()) {
+	t.Helper()
+	ctx := context.Background()
+	next, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 2, "Moon", "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 2, "Moon", "Ana"); err != nil ||
+		again.Name != next.Name {
+		t.Errorf("the new edition asked for twice is %+v, then %+v, %v", next, again, err)
+	}
+	run()
+	list, err := s.List(ctx, scope.DefaultTenant)
+	titles := map[string]State{}
+	for _, n := range list {
+		titles[n.Title] = n.State
+	}
+	if err != nil || titles["Moon"] != Ready || titles["Moon (older edition)"] != Ready {
+		t.Errorf("beside a new edition the old one is lost or not told apart: %+v, %v", list, err)
+	}
+}
+
+// TestASampleThatIsBeingDeletedIsNotCloned: a delete that fails half way leaves the sample marked, so that no clone of
+// it starts and the next delete ends it. A clone whose source is empty by the time it runs fails.
+func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
+	ctx := context.Background()
+	s, part, run := sampling(t)
+	broken := errors.New("disk on fire")
 	made, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 1, "Moon", "Ana")
 	if err != nil {
 		t.Fatal(err)
@@ -170,20 +201,7 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 		t.Errorf("the second delete gave %v and left %q", err, part.held[made.Name])
 	}
 	run()
-	next, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 2, "Moon", "Ana")
-	if again, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 2, "Moon", "Ana"); err != nil ||
-		again.Name != next.Name {
-		t.Errorf("the new edition asked for twice is %+v, then %+v, %v", next, again, err)
-	}
-	run()
-	list, err := s.List(ctx, scope.DefaultTenant)
-	titles := map[string]State{}
-	for _, n := range list {
-		titles[n.Title] = n.State
-	}
-	if err != nil || titles["Moon"] != Ready || titles["Moon (older edition)"] != Ready {
-		t.Errorf("beside a new edition the old one is lost or not told apart: %+v, %v", list, err)
-	}
+	newEdition(t, s, run)
 	if _, err := s.Clone(ctx, scope.Default, []Target{{Name: "late"}}, "Ana"); err != nil {
 		t.Fatal(err)
 	}

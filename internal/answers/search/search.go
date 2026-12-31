@@ -2693,6 +2693,27 @@ type entityStats struct {
 	summaries map[string]store.Row
 }
 
+// count adds a fact to the counts of its subject and of its object, which is empty when the fact holds a value.
+func (st *entityStats) count(subject, object string) {
+	st.facts[subject]++
+	if object == "" {
+		return
+	}
+	st.facts[object]++
+	if subject != object {
+		st.link(subject, object)
+		st.link(object, subject)
+	}
+}
+
+// link makes one entity a neighbour of another.
+func (st *entityStats) link(id, neighbour string) {
+	if st.nbrs[id] == nil {
+		st.nbrs[id] = map[string]bool{}
+	}
+	st.nbrs[id][neighbour] = true
+}
+
 // entityStats counts live facts, distinct linked neighbours and documents of the entities with the ids (every one when
 // nil), and reads their current summaries.
 func (p *Projector) entityStats(ctx context.Context, g *Lookups, ids []string) (*entityStats, error) {
@@ -2706,24 +2727,9 @@ func (p *Projector) entityStats(ctx context.Context, g *Lookups, ids []string) (
 	if err != nil {
 		return nil, err
 	}
-	add := func(a, b string) {
-		if st.nbrs[a] == nil {
-			st.nbrs[a] = map[string]bool{}
-		}
-		st.nbrs[a][b] = true
-	}
 	for _, a := range facts {
-		if g.Aside(a) {
-			continue
-		}
-		s, o := store.Str(a, "subject_id"), store.Str(a, "object_id")
-		st.facts[s]++
-		if o != "" {
-			st.facts[o]++
-			if s != o {
-				add(s, o)
-				add(o, s)
-			}
+		if !g.Aside(a) {
+			st.count(store.Str(a, "subject_id"), store.Str(a, "object_id"))
 		}
 	}
 	ms, err := p.X.K.Rows(ctx, knowledge.Mentions, store.Query{Where: idFilter("entity_id", ids)})
