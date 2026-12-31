@@ -946,7 +946,8 @@ func (f *film) addFact(id string, vs []store.Row) {
 	})
 	d := store.Map(vs[len(vs)-1], "data")
 	s, ob := f.res(basic.String(d["subject_id"])), f.res(basic.String(d["object_id"]))
-	if s == "" || (basic.Present(d["object_id"]) && (ob == "" || ob == s)) {
+	if s == "" || (basic.Present(d["object_id"]) && (ob == "" || ob == s)) || knowledge.IsAside(f.ents[s]) ||
+		knowledge.IsAside(f.ents[ob]) {
 		return
 	}
 	pid := basic.String(d["property_id"])

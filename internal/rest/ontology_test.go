@@ -4,6 +4,7 @@
 package rest
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 )
 
@@ -828,6 +830,114 @@ func TestAnUnknownNameWaitsForItsList(t *testing.T) {
 	l.want(strings.Contains(refused, "not on the fixed list"), "refused %s", refused)
 	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": id, "review": "ACCEPTED"})
 	l.want(stateOf(id) == "active" && l.status(fact) == "committed", "%s %s", stateOf(id), l.status(fact))
+}
+
+// waitingCalls are what the calls that read take in TestWhatWaitsIsLeftOut, by service and method. Every other one gets
+// an empty message. {id} is an account on the list, {out} one that waits, {fact} a fact about it.
+var waitingCalls = map[string]string{
+	"KnowledgeService/GetEntity": `{"id":"{id}"}`, "KnowledgeService/GetFact": `{"id":"{fact}"}`,
+	"KnowledgeService/GetSummary": `{"id":"{id}"}`, "KnowledgeService/ListSummaries": `{"id":"{id}"}`,
+	"KnowledgeService/ListFactsBetween": `{"ids":["{fact}"]}`,
+	"KnowledgeService/FindPaths":        `{"a":"{id}","b":"{other}"}`,
+	"OntologyService/GetPage":           `{"id":"prp_owner"}`,
+	"SearchService/Similar":             `{"entity_id":"{id}"}`,
+	"SearchService/Search":              `{"query":"owned by Payments API","limit":50}`,
+	"AskService/Ask":                    `{"question":"What is owned by Payments API?"}`,
+	"HistoryService/RunSparql":          `{"query":"SELECT ?s ?p ?o WHERE { ?s ?p ?o }","history":true}`,
+	"HistoryService/GetFilm":            `{"focus":"{id}"}`,
+	"HistoryService/GetTimeline":        `{"entity_id":"{id}"}`,
+	"HistoryService/GetSnapshot":        `{"kind":"assertions"}`,
+	"HistoryService/GetPlane":           `{"entity_id":"{id}","property_id":"prp_owner"}`,
+	"HistoryService/ListVersions":       `{"kind":"assertions","id":"{fact}"}`,
+	"HistoryService/ListLearned":        `{"tx_from":"2020-01-01"}`,
+	"ReasonerService/Describe":          `{"name":"Payments API"}`,
+	"LiveDocsService/PreviewDocument": `{"definition":{"name":"Owners","prompt":"What is owned by Payments API?",
+		"rules_only":true}}`,
+}
+
+// waitingLog are the calls where a person decides about what waits, or reads what was done and decided.
+var waitingLog = []string{"TeamService/ListWork", "WorkbenchService/ListHistory", "WorkbenchService/ListLog",
+	"ReviewService/ListRules"}
+
+// waitingSays are the lists, pages and versions that may give what waits, and say that it waits.
+var waitingSays = []string{"KnowledgeService/ListEntities", "KnowledgeService/GetEntity",
+	"KnowledgeService/ListFacts", "KnowledgeService/GetFact", "KnowledgeService/ListFactsBetween",
+	"OntologyService/GetPage", "HistoryService/GetSnapshot", "HistoryService/ComparePoints",
+	"HistoryService/ListVersions", "HistoryService/ListRange", "HistoryService/ListLearned", "HistoryService/GetPlane",
+	"HistoryService/GetTimeline", "HistoryService/ExplainSnapshot"}
+
+// TestWhatWaitsIsLeftOut has an agent name an account that is not on the list, on both ends of a fact, and asks every
+// call that reads, every agent tool and every export. None may give it, but for those that say that it waits. It is
+// gone when a person rejects it too, and once a person accepts it everybody gets it.
+func TestWhatWaitsIsLeftOut(t *testing.T) {
+	l, id, found, _ := fixedAccounts(t)
+	l.ops(map[string]any{"op": "add_property", "id": "prp_owner", "label": "owned by", "domain": "cls_account",
+		"range": "cls_account", "kind": "object"})
+	out, _ := found("Globex")
+	other, w, fact := l.entity("Billing Desk"), l.wb(), ""
+	for _, ends := range [][2]string{{id, out}, {out, other}} {
+		var err error
+		fact, err = w.k.WriteFact(w.ctx, knowledge.FactIn{SubjectID: ends[0], PropertyID: "prp_owner",
+			ObjectID: ends[1], Origin: "agent", Confidence: 0.9}, knowledge.WriteStats{})
+		l.want(err == nil && l.status(fact) == "pending", "fact %s: %v", fact, err)
+	}
+	fill := strings.NewReplacer("{id}", id, "{out}", out, "{other}", other, "{fact}", fact)
+	l.walks(fill, out, "waiting")
+	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": out, "review": "REJECTED"})
+	l.walks(fill, out, "rejected")
+	l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": out, "review": "ACCEPTED"})
+	for where, answer := range l.answers(fill) {
+		if where == "AskService/Ask" || where == "SearchService/Search" || where == "KnowledgeService/GetGraph" ||
+			where == "KnowledgeService/FindPaths" || strings.HasPrefix(where, "/") {
+			kept := strings.Contains(answer, out) || strings.Contains(answer, "Globex")
+			l.want(kept, "%s leaves out what a person accepted: %s", where, answer)
+		}
+	}
+}
+
+// walks checks what every call, tool and export says about an account that waits or was rejected.
+func (l client) walks(fill *strings.Replacer, out, state string) {
+	l.t.Helper()
+	for where, answer := range l.answers(fill) {
+		if !strings.Contains(answer, "Globex") && !strings.Contains(answer, out) || slices.Contains(waitingLog, where) {
+			continue
+		}
+		says := strings.Contains(answer, state) || strings.Contains(answer, "pending")
+		l.want(says && slices.Contains(waitingSays, where), "%s gives an account that is %s: %s", where, state, answer)
+	}
+}
+
+// answers are the answers of every call that reads, of the agent tools that give facts or entities, and the exports.
+func (l client) answers(fill *strings.Replacer) map[string]string {
+	l.t.Helper()
+	out := map[string]string{}
+	for _, area := range operations.Core().Areas {
+		for _, op := range area.Operations {
+			call := op.At[strings.LastIndex(op.At, ".")+1:]
+			if !op.Reads || strings.Contains(op.At, " ") {
+				continue
+			}
+			body, known := waitingCalls[call]
+			sent := json.RawMessage(fill.Replace(cmp.Or(body, "{}")))
+			code, _, raw := send(l.t, l.srv.URL, step{Call: call, JSON: sent})
+			l.want(code == http.StatusOK || !known, "%s: status %d %s", call, code, raw)
+			out[call] = string(raw)
+		}
+	}
+	for name, args := range map[string]string{"get_entity": `{"entity_id":"{id}"}`, "facts_as_of": `{}`,
+		"neighbours": `{"entity_id":"{id}","depth":2}`, "search": `{"query":"owned by Payments API"}`,
+		"search_facts": `{"query":"owned by Payments API"}`, "search_entities": `{"query":"glob"}`,
+		"ask_graph": `{"question":"What is owned by Payments API?"}`, "entity_timeline": `{"entity_id":"{id}"}`,
+		"what_changed": `{"tx_from":"2020-01-01"}`, "facts_in_range": `{}`, "diff_points": `{"from_tx":"2020-01-01"}`,
+		"sparql": `{"query":"SELECT ?s ?p ?o WHERE { ?s ?p ?o }"}`} {
+		out[name] = fmt.Sprint(l.tool(name, fill.Replace(args))["out"])
+		l.want(!strings.Contains(out[name], "map[error:"), "%s: %s", name, out[name])
+	}
+	for _, path := range []string{"/ui/team/export/facts?format=csv", "/ui/team/export/entities?format=jsonl",
+		"/ontology/export?format=instances", "/temporal/export"} {
+		out[path] = l.file(path)
+	}
+	return out
 }
 
 // TestAnUnknownNameIsAnotherSpelling merges what waits into the account it is, and takes that back.

@@ -39,6 +39,11 @@ func TestGraphsAgree(t *testing.T) {
 		store.Row{"valid_from": future, "valid_to": nil, "status": "committed"}); err != nil || n != 1 {
 		t.Fatalf("%d facts begin later, %v", n, err)
 	}
+	aside := store.Str(env.World.Assertions[1], "subject_id")
+	if n, err := st.Update(env.Ctx, knowledge.Entities, expr.Eq("id", aside), "",
+		store.Row{"status": knowledge.Waiting}); err != nil || n != 1 {
+		t.Fatalf("%d entities wait, %v", n, err)
+	}
 	past := bitemporal.Point{ValidAt: "2026-05-01", TxAt: store.Str(vs[len(vs)/2], "tx_from")}
 	reached := 0
 	for _, e := range ents {

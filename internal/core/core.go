@@ -4798,7 +4798,8 @@ func factVersion(g *rdf.Graph, o *registry.Ontology, v store.Row) {
 	}
 }
 
-// factHistory writes every version of every fact, and returns the open version of each fact by the fact's id.
+// factHistory writes every version of every fact, but for those about what waits for a fixed list or was rejected, and
+// returns the open version of each fact by the fact's id.
 func (d *Domains) factHistory(ctx context.Context, out *rdf.Graph) (map[string]rdf.Term, error) {
 	reg, err := d.RegistryIn(ctx)
 	if err != nil {
@@ -4816,6 +4817,14 @@ func (d *Domains) factHistory(ctx context.Context, out *rdf.Graph) (map[string]r
 	if err != nil {
 		return nil, err
 	}
+	aside, err := knowledge.AsideIn(ctx, k.Store())
+	if err != nil {
+		return nil, err
+	}
+	vs = slices.DeleteFunc(vs, func(v store.Row) bool {
+		d := store.Map(v, "data")
+		return aside[store.Str(d, "subject_id")] || aside[store.Str(d, "object_id")]
+	})
 	for _, p := range []string{"validFrom", "validTo", "txFrom", "txTo"} {
 		out.Add(bt(p), rdf.I(rdf.RDF+"type"), rdf.I(rdf.OWL+"DatatypeProperty"))
 	}

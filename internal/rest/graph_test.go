@@ -1019,7 +1019,7 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 		"Does Artemis III launch in 2028?":         "answered Nothing on record says that “launch date” of",
 		"Who was administrator in 2022?":           "answered In 2022, **NASA** administrator **Bill Nelson**",
 		"Who flies on Artemis II?":                 "partial **Artemis II** rocket **SLS**",
-		"Which missions launch today?":             "partial **8** facts",
+		"Which missions launch today?":             "partial **7** facts",
 		"Why was Artemis II delayed?":              "partial This is what is on record about **Artemis II**",
 		"Who works for NASA today?":                "answered **8** facts",
 		"Who does Reid Wiseman work for?":          "answered **Reid Wiseman** works for **NASA**",

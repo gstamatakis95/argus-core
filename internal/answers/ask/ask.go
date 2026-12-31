@@ -1711,6 +1711,14 @@ func (a *Asker) Labeller(ctx context.Context, extra []store.Row) (func(kind stri
 	}, nil
 }
 
+// told leaves out the versions of entities that wait for a fixed list or were rejected, and of facts about them.
+func (l *labels) told(vs []store.Row) []store.Row {
+	g := knowledge.GraphView{Entities: l.ents}
+	return slices.DeleteFunc(vs, func(v store.Row) bool {
+		return knowledge.IsAside(l.ents[store.Str(v, "id")]) || g.Aside(store.Map(v, "data"))
+	})
+}
+
 // ent is the name of an entity, following merges, empty when there is none.
 func (l *labels) ent(id string) string {
 	return store.Str(knowledge.Survivor(l.ents, id), "name")
@@ -1759,7 +1767,6 @@ func (l *labels) fact(d map[string]any) namedFact {
 func (r *run) changes() (*Answer, error) {
 	known := shown(r.known)
 	frm, to := string(known.From), string(known.At)
-	st := r.a.B.K.Store()
 	ctx := store.Live(r.ctx)
 	nf, _ := bitemporal.NormTime(frm)
 	nt, _ := bitemporal.NormTime(to)
@@ -1767,7 +1774,11 @@ func (r *run) changes() (*Answer, error) {
 	if frm == "" {
 		most = recentChanges
 	}
-	vs, all, err := r.wanted(ctx, st, nf, nt, most)
+	lab, err := newLabels(ctx, r.rd.x)
+	if err != nil {
+		return nil, err
+	}
+	vs, all, err := r.wanted(ctx, lab, nf, nt, most)
 	if err != nil {
 		return nil, err
 	}
@@ -1792,10 +1803,6 @@ func (r *run) changes() (*Answer, error) {
 		}
 		return out, err
 	}
-	lab, err := newLabels(ctx, r.rd.x)
-	if err != nil {
-		return nil, err
-	}
 	r.lines = append(r.lines, changeHead(label, vs))
 	if err := r.changeLines(ctx, lab, vs); err != nil {
 		return nil, err
@@ -1813,7 +1820,8 @@ var changePage, maxChanges = 2000, 20000
 // learned reads the versions of facts about what the question names that began in [from, to), oldest first. It reads
 // the log from its end, so the newest are there whatever the log holds: at most most of them (0 for all). It returns
 // false when it stopped before the start of the window for having read too many.
-func (r *run) learned(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+func (r *run) learned(ctx context.Context, lab *labels, from, to string, most int) ([]store.Row, bool, error) {
+	st := r.a.B.K.Store()
 	w := []expr.Expr{expr.Eq("kind", "assertions"), r.named()}
 	if from != "" {
 		w = append(w, expr.Ge("tx_from", from))
@@ -1830,12 +1838,12 @@ func (r *run) learned(ctx context.Context, st *store.Store, from, to string, mos
 		if err != nil {
 			return nil, false, err
 		}
-		out = append(out, page...)
 		if all = len(page) < changePage; !all {
 			last := store.MarkOf(page[len(page)-1])
 			before = expr.And(expr.Le("tx_from", last.TxFrom), expr.Or(expr.Lt("tx_from", last.TxFrom),
 				expr.Lt("vid", last.VID)))
 		}
+		out = append(out, lab.told(page)...)
 	}
 	if most > 0 && len(out) >= most {
 		out, all = out[:most], true
@@ -1846,11 +1854,11 @@ func (r *run) learned(ctx context.Context, st *store.Store, from, to string, mos
 
 // wanted is learned without the changes of facts that are on record and that the options rule out. Those are taken out
 // before the newest are picked.
-func (r *run) wanted(ctx context.Context, st *store.Store, from, to string, most int) ([]store.Row, bool, error) {
+func (r *run) wanted(ctx context.Context, lab *labels, from, to string, most int) ([]store.Row, bool, error) {
 	if !r.req.narrows() {
-		return r.learned(ctx, st, from, to, most)
+		return r.learned(ctx, lab, from, to, most)
 	}
-	vs, all, err := r.learned(ctx, st, from, to, 0)
+	vs, all, err := r.learned(ctx, lab, from, to, 0)
 	if err != nil {
 		return nil, false, err
 	}
@@ -2099,7 +2107,7 @@ func (r *run) lanes(ctx context.Context, lab *labels, sid string) ([]*lane, erro
 	}
 	byKey := map[string]*lane{}
 	var lanes []*lane
-	for _, v := range vs {
+	for _, v := range lab.told(vs) {
 		d := store.Map(v, "data")
 		if !r.onLane(v, d, sid) {
 			continue
@@ -4967,12 +4975,10 @@ func (r *reader) note(rd Read) {
 	}
 }
 
-// kept leaves out the facts that the options rule out.
+// kept leaves out the facts that the options rule out, and those about something that waits for a fixed list or was
+// rejected.
 func (r *reader) kept(fs []Fact) []Fact {
-	if r.keeps == nil {
-		return fs
-	}
-	return slices.DeleteFunc(fs, func(f Fact) bool { return !r.keeps(f) })
+	return slices.DeleteFunc(fs, func(f Fact) bool { return f.Aside || r.keeps != nil && !r.keeps(f) })
 }
 
 // facts reads the fact views of a query at (validAt, txAt) in a state (live, all or one status).
@@ -6641,6 +6647,7 @@ func (a *Asker) whatChanged(ctx context.Context, in args, _ *commonv1.Models) (a
 	if err != nil {
 		return nil, err
 	}
+	vs = lab.told(vs)
 	return lab.versions(vs, len(vs)), nil
 }
 
@@ -6666,6 +6673,7 @@ func (a *Asker) factsInRange(ctx context.Context, in args, _ *commonv1.Models) (
 	if err != nil {
 		return nil, err
 	}
+	vs = lab.told(vs)
 	return lab.versions(vs, len(vs)), nil
 }
 
@@ -6685,6 +6693,7 @@ func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (an
 	if err != nil {
 		return nil, err
 	}
+	d.Added, d.Removed, d.Changed = lab.told(d.Added), lab.told(d.Removed), lab.told(d.Changed)
 	changed := []any{}
 	for _, c := range d.Changed[:min(200, len(d.Changed))] {
 		label := describe(store.Map(c, "data"))

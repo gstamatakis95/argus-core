@@ -44,7 +44,13 @@ type entityQuery struct {
 	offset, limit            int
 	// fold leaves out the numbered things of a class that has many, unless a name or a class is asked for. Then it says
 	// what they are about.
-	fold bool
+	fold   bool
+	usable bool // none that waits or was rejected
+}
+
+// inUse tells whether a file of a list leaves out what waits or was rejected: not when it asks for what was rejected.
+func inUse(review string) bool {
+	return !search.TagSet(review)["REJECTED"]
 }
 
 // listEntities answers ListEntities.
@@ -141,7 +147,7 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
 	found, byReview, byClass := []listedEntity{}, &counter{}, &counter{}
 	for _, e := range w.ents {
-		if store.Str(e, "status") == "merged" || !nameMatches(e, text) {
+		if store.Str(e, "status") == "merged" || q.usable && knowledge.IsAside(e) || !nameMatches(e, text) {
 			continue
 		}
 		tag, cid := w.tagOf(e), store.Str(e, "class_id")
@@ -665,6 +671,7 @@ type factQuery struct {
 	flagged                                                      *bool
 	minConf, maxConf                                             *float64
 	offset, limit                                                int
+	usable                                                       bool // no facts about what waits or was rejected
 }
 
 // listFacts answers ListFacts.
@@ -706,7 +713,7 @@ func (w *wb) factWhere(q factQuery) (expr.Expr, error) {
 // keep says whether a fact passes the class, flag, confidence and text filters.
 func (q factQuery) keep(f knowledge.FactView, classes map[string]bool, text string) bool {
 	switch {
-	case !f.TouchesClass(classes), q.flagged != nil && f.Flagged != *q.flagged,
+	case q.usable && f.Aside, !f.TouchesClass(classes), q.flagged != nil && f.Flagged != *q.flagged,
 		q.minConf != nil && f.Confidence < *q.minConf, q.maxConf != nil && f.Confidence > *q.maxConf:
 		return false
 	}
@@ -1853,7 +1860,7 @@ func (g *API) getGraph(ctx context.Context, w *wb, m *knowledgev1.GetGraphReques
 		return nil, err
 	}
 	b := &graphBuild{w: w, q: q, keep: basic.SetOf(q.focus), edges: map[string]*graphEdge{}}
-	rows = linkedFacts(rows)
+	rows = slices.DeleteFunc(linkedFacts(rows), w.c.Aside)
 	if q.fold {
 		b.fold(rows)
 	}
@@ -2009,7 +2016,7 @@ func (w *wb) walk(a, b string, hops, limit int) ([][]string, error) {
 	adj := map[string][]pathEdge{}
 	for _, f := range rows {
 		s, o := store.Str(f, "subject_id"), store.Str(f, "object_id")
-		if o == "" {
+		if o == "" || w.c.Aside(f) {
 			continue
 		}
 		adj[s] = append(adj[s], pathEdge{store.Str(f, "id"), o})
@@ -2710,7 +2717,7 @@ func (g *API) searchAll(ctx context.Context, m *workbenchv1.SearchAllRequest) (a
 				basic.String(w.className(store.Str(e, "class_id")))}})
 		}
 	}
-	facts, err := w.facts(factQuery{q: m.GetQ(), state: "live", sort: "-confidence", limit: 6})
+	facts, err := w.facts(factQuery{q: m.GetQ(), state: "live", sort: "-confidence", limit: 6, usable: true})
 	if err != nil {
 		return nil, err
 	}

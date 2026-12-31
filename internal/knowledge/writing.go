@@ -106,8 +106,9 @@ func (k *Knowledge) known(ctx context.Context, rows []store.Row, e NewEntity) (s
 }
 
 // Fixed lists. A person can mark a class as complete: agents link to the entities that it has and add none. What they
-// would have added is kept with its facts and its mentions, but it waits: no list, search, answer or export shows it,
-// and its facts are held, until a person puts it on the list, says whose other name it is, or rejects it.
+// would have added is kept with its facts and its mentions, but it waits, and its facts are held: no search, answer,
+// graph or export shows them, and a list or a page says that they wait, until a person puts it on the list, says whose
+// other name it is, or rejects it.
 
 // Waiting is the status of an entity that an agent found and that is not on the fixed list of its class.
 const Waiting = "waiting"
@@ -119,6 +120,24 @@ var Present = expr.In("status", "active", Waiting)
 func IsPresent(e store.Row) bool {
 	s := store.Str(e, "status")
 	return s == "active" || s == Waiting
+}
+
+// IsAside tells whether an entity waits for the fixed list of its class or was rejected. Answers, searches, the graph
+// and exports show neither it nor what is said about it.
+func IsAside(e store.Row) bool {
+	s := store.Str(e, "status")
+	return s == Waiting || s == "rejected"
+}
+
+// AsideIn are the ids of the entities of a store that are set aside.
+func AsideIn(ctx context.Context, st *store.Store) (map[string]bool, error) {
+	rows, err := st.Rows(ctx, Entities, store.Query{Where: expr.In("status", Waiting, "rejected"),
+		Cols: []string{"id"}})
+	out := map[string]bool{}
+	for _, e := range rows {
+		out[store.Str(e, "id")] = true
+	}
+	return out, err
 }
 
 // FixedList is the class whose fixed list the entities of a class are on: the class itself or the nearest one above it

@@ -175,6 +175,9 @@ func (s *Summaries) facts(eid string, c *sumContext) []*SumFact {
 		if isOut {
 			otherID = store.Str(a, "object_id")
 		}
+		if IsAside(c.ents[otherID]) {
+			continue
+		}
 		other := ""
 		if e := c.ents[otherID]; otherID != "" && e != nil {
 			other = store.Str(e, "name")
@@ -1086,15 +1089,22 @@ func (k *Knowledge) Uses(ctx context.Context, id string) (string, error) {
 	return "the entity " + store.Str(ents[0], "id"), nil
 }
 
-// adjacency loads the live facts between entities, indexed both ways.
+// adjacency loads the live facts between entities that are not set aside, indexed both ways.
 func (k *Knowledge) adjacency(ctx context.Context) (map[string][]hop, map[string]store.Row, error) {
 	rows, err := k.rows(ctx, Assertions, expr.And(expr.In("status", LiveFactStates...), expr.NotNull("object_id")))
+	if err != nil {
+		return nil, nil, err
+	}
+	aside, err := AsideIn(ctx, k.st)
 	if err != nil {
 		return nil, nil, err
 	}
 	adj, byID := map[string][]hop{}, map[string]store.Row{}
 	for _, f := range rows {
 		s, o, id := store.Str(f, "subject_id"), store.Str(f, "object_id"), store.Str(f, "id")
+		if aside[s] || aside[o] {
+			continue
+		}
 		adj[s] = append(adj[s], hop{fact: id, other: o})
 		adj[o] = append(adj[o], hop{fact: id, other: s})
 		byID[id] = f

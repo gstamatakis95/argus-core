@@ -47,6 +47,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **A left out middle name is suggested as a duplicate.** "Christina Koch" and "Christina Hammock Koch" are shown to a person when they have something in common, and are never merged without one.
 - **Accepting facts no longer lowers others.** A fact from a spreadsheet, a record or an agent went from 1.00 to about 0.8 with the first verdicts on other facts. It now stays where its reader put it, until verdicts on facts like it say otherwise.
+- **What waits for a fixed list stays out until a person decides.** A name that is not on the list, or that was rejected, and every fact about it are left out of Ask, search, the graph, paths, the film, summaries, the agent tools and the exports. Before, they came back as if they were true. The search index is built again by itself after the upgrade.
 
 ### Removed
 

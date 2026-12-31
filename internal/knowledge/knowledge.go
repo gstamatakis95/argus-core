@@ -1341,6 +1341,7 @@ type FactView struct {
 	Sentence  string `json:"sentence,omitempty"`
 	TimeSaid  string `json:"-"` // the words that give the start, such as "last week"
 	SourceDay bool   `json:"-"` // whether ValidFrom is only the day of the source
+	Aside     bool   `json:"-"` // whether an end of it waits for a fixed list or was rejected
 }
 
 // EvidenceView is one passage that says a fact.
@@ -1381,6 +1382,11 @@ type GraphView struct {
 // Resolve follows merges to the entity that stands for an id now, nil when there is none.
 func (g *GraphView) Resolve(id string) store.Row {
 	return Survivor(g.Entities, id)
+}
+
+// Aside tells whether an end of a fact is set aside, so that no answer may rest on the fact.
+func (g *GraphView) Aside(a store.Row) bool {
+	return IsAside(g.Resolve(store.Str(a, "subject_id"))) || IsAside(g.Resolve(store.Str(a, "object_id")))
 }
 
 // ReviewTag is the review tag of a fact or an entity.
@@ -1424,7 +1430,7 @@ func (g *GraphView) Fact(a store.Row) FactView {
 		Flagged: basic.Present(features["flagged"]), Violations: store.List(features, "violations"),
 		Support: features["support"], Locked: store.Bool(a, "locked"), Origin: text(a, "origin"),
 		Speaker: text(a, "speaker"), SuggestedBy: text(features, "suggested_by"), ValidFrom: text(a, "valid_from"),
-		ValidTo: text(a, "valid_to"), CreatedAt: text(a, "created_at")}
+		ValidTo: text(a, "valid_to"), CreatedAt: text(a, "created_at"), Aside: g.Aside(a)}
 	f.Sentence = store.Str(features, "sentence")
 	f.TimeSaid = store.Str(store.Map(features, "temporal"), "phrase")
 	f.SourceDay = f.ValidFrom != "" && !f.Locked && !basic.Present(features["temporal"])

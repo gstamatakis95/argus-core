@@ -892,7 +892,7 @@ type FactQuery struct {
 	Limit      int
 }
 
-// Facts lists facts, newest first, with their evidence. The total counts every match.
+// Facts lists the facts that an answer may rest on, newest first, with their evidence. The total counts every match.
 func (x *Explorer) Facts(ctx context.Context, q FactQuery) ([]knowledge.Cited, int, error) {
 	g, err := x.Load(ctx)
 	if err != nil {
@@ -931,7 +931,7 @@ func (g *Lookups) filter(rows []store.Row, q FactQuery) []knowledge.FactView {
 			continue
 		}
 		f := g.Fact(a)
-		if f.TouchesClass(classes) && (len(tags) == 0 || tags[f.Review]) && Mentions(f, text) {
+		if !f.Aside && f.TouchesClass(classes) && (len(tags) == 0 || tags[f.Review]) && Mentions(f, text) {
 			out = append(out, f)
 		}
 	}
@@ -1784,7 +1784,10 @@ func (g RowGraph) links(ctx context.Context, p bitemporal.Point) (map[string][]l
 	}
 	live := []string{"committed", "pending"}
 	var facts []store.Row
-	var err error
+	aside, err := knowledge.AsideIn(store.WithView(ctx, p), g.St)
+	if err != nil {
+		return nil, err
+	}
 	if p.IsNow() {
 		facts, err = g.St.RawRows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
 			expr.Or(expr.IsNull("valid_from"), expr.Le("valid_from", bitemporal.Today())),
@@ -1802,7 +1805,7 @@ func (g RowGraph) links(ctx context.Context, p bitemporal.Point) (map[string][]l
 	out := map[string][]link{}
 	for _, f := range facts {
 		id, a, b := store.Str(f, "id"), store.Str(f, "subject_id"), store.Str(f, "object_id")
-		if b != "" && a != b && slices.Contains(live, store.Str(f, "status")) {
+		if b != "" && a != b && !aside[a] && !aside[b] && slices.Contains(live, store.Str(f, "status")) {
 			out[a], out[b] = append(out[a], link{id, b}), append(out[b], link{id, a})
 		}
 	}
@@ -2578,7 +2581,7 @@ func factDoc(g *Lookups, a store.Row, evidence []knowledge.EvidenceView) Doc {
 	sp, op := path(f.Subject), path(f.Object)
 	d := Doc{"id": f.ID, "property_id": f.Property.ID, "property_label": f.Property.Label,
 		"value_norm": a["value_norm"],
-		"stance":     f.AssertionStatus, "confidence": a["confidence"], "state": f.State, "live": f.Live(),
+		"stance":     f.AssertionStatus, "confidence": a["confidence"], "state": f.State, "live": f.Live() && !f.Aside,
 		"review": f.Review, "flagged": f.Flagged, "flagged_open": f.Flagged && f.Review == "UNREVIEWED",
 		"origin": a["origin"], "locked": f.Locked, "run_id": a["run_id"],
 		"created_at": basic.NilIfBlank(port.ISO(a["created_at"])), "view": store.Normalize(f.Cite(evidence)),
@@ -2637,7 +2640,7 @@ func (p *Projector) entities(ctx context.Context, ids []string) ([]Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := p.entityStats(ctx, ids)
+	st, err := p.entityStats(ctx, c, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -2658,7 +2661,7 @@ type entityStats struct {
 
 // entityStats counts live facts, distinct linked neighbours and documents of the entities with the ids (every one when
 // nil), and reads their current summaries.
-func (p *Projector) entityStats(ctx context.Context, ids []string) (*entityStats, error) {
+func (p *Projector) entityStats(ctx context.Context, g *Lookups, ids []string) (*entityStats, error) {
 	st := &entityStats{facts: map[string]int{}, nbrs: map[string]map[string]bool{}, docs: map[string]map[string]bool{},
 		summaries: map[string]store.Row{}}
 	live := expr.In("status", "committed", "pending")
@@ -2676,6 +2679,9 @@ func (p *Projector) entityStats(ctx context.Context, ids []string) (*entityStats
 		st.nbrs[a][b] = true
 	}
 	for _, a := range facts {
+		if g.Aside(a) {
+			continue
+		}
 		s, o := store.Str(a, "subject_id"), store.Str(a, "object_id")
 		st.facts[s]++
 		if o != "" {
