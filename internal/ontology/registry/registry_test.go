@@ -315,9 +315,9 @@ func BenchmarkApply(b *testing.B) {
 func BenchmarkServe(b *testing.B) {
 	for _, n := range logSizes {
 		s := benchStore(b, n)
-		mux := http.NewServeMux()
-		mux.Handle(registryv1connect.NewRegistryServiceHandler(NewService(s.St)))
-		srv := httptest.NewServer(mux)
+		calls := rpc.NewServer(nil)
+		calls.Mount(NewService(s.St).Calls()...)
+		srv := httptest.NewServer(calls.Mux)
 		b.Cleanup(srv.Close)
 		srv.Client().Transport.(*http.Transport).MaxIdleConnsPerHost = 256
 		c := registryv1connect.NewRegistryServiceClient(srv.Client(), srv.URL)
@@ -689,7 +689,7 @@ func serve(t *testing.T) (registryv1connect.RegistryServiceClient, context.Conte
 		t.Fatal(err)
 	}
 	srv := rpc.NewServer(nil)
-	srv.Mount(NewService(s.St).Mount())
+	srv.Mount(NewService(s.St).Calls()...)
 	go func() { _ = srv.ServeListener(ctx, ln) }()
 	return registryv1connect.NewRegistryServiceClient(rpc.HTTPClient(), "http://"+ln.Addr().String(),
 		rpc.ClientOptions()...), scope.With(ctx, scope.Scope{Tenant: "acme", Namespace: "kb1"})

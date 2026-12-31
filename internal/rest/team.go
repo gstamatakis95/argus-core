@@ -20,6 +20,7 @@ import (
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
@@ -35,11 +36,7 @@ import (
 )
 
 // getMe answers GetMe.
-func (g *API) getMe(ctx context.Context, _ *reviewv1.GetMeRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getMe(ctx context.Context, r *review.Review, _ *reviewv1.GetMeRequest) (any, error) {
 	return g.meOf(ctx, r)
 }
 
@@ -203,11 +200,7 @@ func (g *API) stamp(ctx context.Context, r *review.Review) (string, error) {
 }
 
 // listMembers answers ListMembers.
-func (g *API) listMembers(ctx context.Context, m *reviewv1.ListMembersRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listMembers(ctx context.Context, r *review.Review, m *reviewv1.ListMembersRequest) (any, error) {
 	reg, err := g.d.RegistryIn(ctx)
 	if err != nil {
 		return nil, err
@@ -360,11 +353,7 @@ func (g *API) marksOf(ctx context.Context) (map[string]*mark, error) {
 }
 
 // listComments answers ListComments.
-func (g *API) listComments(ctx context.Context, m *reviewv1.ListCommentsRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listComments(ctx context.Context, r *review.Review, m *reviewv1.ListCommentsRequest) (any, error) {
 	ts, err := r.Threads(ctx, m.GetTargetId())
 	if err != nil {
 		return nil, err
@@ -400,11 +389,7 @@ type commentView struct {
 }
 
 // addComment answers AddComment.
-func (g *API) addComment(ctx context.Context, m *reviewv1.AddCommentRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) addComment(ctx context.Context, r *review.Review, m *reviewv1.AddCommentRequest) (any, error) {
 	row, err := r.Comment(ctx, m.GetTargetKind(), m.GetTargetId(), m.GetBody(), m.GetThreadId(), rpc.NameOf(ctx))
 	if err != nil {
 		return nil, err
@@ -414,11 +399,7 @@ func (g *API) addComment(ctx context.Context, m *reviewv1.AddCommentRequest) (an
 }
 
 // resolveThread answers ResolveThread.
-func (g *API) resolveThread(ctx context.Context, m *reviewv1.ResolveThreadRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) resolveThread(ctx context.Context, r *review.Review, m *reviewv1.ResolveThreadRequest) (any, error) {
 	resolved := m.Resolved == nil || m.GetResolved()
 	if _, err := r.Resolve(ctx, m.GetId(), resolved, rpc.NameOf(ctx)); err != nil {
 		return nil, err
@@ -427,11 +408,7 @@ func (g *API) resolveThread(ctx context.Context, m *reviewv1.ResolveThreadReques
 }
 
 // assign answers Assign.
-func (g *API) assign(ctx context.Context, m *reviewv1.AssignRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) assign(ctx context.Context, r *review.Review, m *reviewv1.AssignRequest) (any, error) {
 	var targets []review.TagTarget
 	for _, it := range m.GetItems() {
 		targets = append(targets, review.TagTarget{Kind: it.GetKind(), ID: it.GetId()})
@@ -444,21 +421,14 @@ func (g *API) assign(ctx context.Context, m *reviewv1.AssignRequest) (any, error
 }
 
 // finishAssignment answers FinishAssignment.
-func (g *API) finishAssignment(ctx context.Context, m *reviewv1.FinishAssignmentRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) finishAssignment(ctx context.Context, r *review.Review, m *reviewv1.FinishAssignmentRequest) (
+	any, error) {
 	n, err := r.Finish(ctx, m.GetId())
 	return map[string]any{"done": n}, err
 }
 
 // setOwner answers SetOwner.
-func (g *API) setOwner(ctx context.Context, m *reviewv1.SetOwnerRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) setOwner(ctx context.Context, r *review.Review, m *reviewv1.SetOwnerRequest) (any, error) {
 	if err := r.SetOwner(ctx, m.GetTargetId(), m.GetOwner(), rpc.NameOf(ctx)); err != nil {
 		return nil, err
 	}
@@ -466,11 +436,7 @@ func (g *API) setOwner(ctx context.Context, m *reviewv1.SetOwnerRequest) (any, e
 }
 
 // markRead answers MarkRead.
-func (g *API) markRead(ctx context.Context, m *reviewv1.MarkReadRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) markRead(ctx context.Context, r *review.Review, m *reviewv1.MarkReadRequest) (any, error) {
 	where := []expr.Expr{expr.Eq("member", rpc.NameOf(ctx)), expr.Eq("read", false)}
 	if len(m.GetIds()) > 0 {
 		where = append(where, expr.In("id", m.GetIds()...))
@@ -597,21 +563,13 @@ func discussionsIn(threads []*discussion, state, who, actor string) *discussionP
 }
 
 // listDiscussions answers ListDiscussions.
-func (g *API) listDiscussions(ctx context.Context, m *reviewv1.ListDiscussionsRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listDiscussions(ctx context.Context, r *review.Review, m *reviewv1.ListDiscussionsRequest) (any, error) {
 	return g.discussions(ctx, r, cmp.Or(m.GetState(), "open"), m.GetWho(), rpc.NameOf(ctx))
 }
 
 // getInbox answers GetInbox: notifications, assigned work, owned classes with what is left to check in
 // them, the actor's open discussions and the open proposals the actor may decide or wrote.
-func (g *API) getInbox(ctx context.Context, _ *reviewv1.GetInboxRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getInbox(ctx context.Context, r *review.Review, _ *reviewv1.GetInboxRequest) (any, error) {
 	actor := rpc.NameOf(ctx)
 	notes, err := r.Notifications(ctx, actor)
 	if err != nil {
@@ -804,20 +762,12 @@ func workItemOf(it *review.QueueItem) workItem {
 }
 
 // getQuality answers GetQuality.
-func (g *API) getQuality(ctx context.Context, _ *reviewv1.GetQualityRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getQuality(ctx context.Context, r *review.Review, _ *reviewv1.GetQualityRequest) (any, error) {
 	return r.Quality(ctx)
 }
 
 // listViews answers ListViews.
-func (g *API) listViews(ctx context.Context, _ *reviewv1.ListViewsRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listViews(ctx context.Context, r *review.Review, _ *reviewv1.ListViewsRequest) (any, error) {
 	rows, err := r.Views(ctx, rpc.NameOf(ctx))
 	if err != nil {
 		return nil, err
@@ -830,11 +780,7 @@ func (g *API) listViews(ctx context.Context, _ *reviewv1.ListViewsRequest) (any,
 }
 
 // saveView answers SaveView.
-func (g *API) saveView(ctx context.Context, m *reviewv1.SaveViewRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) saveView(ctx context.Context, r *review.Review, m *reviewv1.SaveViewRequest) (any, error) {
 	id, err := r.SaveView(ctx, m.GetName(), m.GetView(), m.GetQuery().AsMap(), m.GetShared(), rpc.NameOf(ctx))
 	if err != nil {
 		return nil, err
@@ -843,11 +789,7 @@ func (g *API) saveView(ctx context.Context, m *reviewv1.SaveViewRequest) (any, e
 }
 
 // deleteView answers DeleteView.
-func (g *API) deleteView(ctx context.Context, m *reviewv1.DeleteViewRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) deleteView(ctx context.Context, r *review.Review, m *reviewv1.DeleteViewRequest) (any, error) {
 	me, err := g.meOf(ctx, r)
 	if err != nil {
 		return nil, err
@@ -1197,11 +1139,7 @@ func proposalList(ctx context.Context, r *review.Review, state string) ([]map[st
 }
 
 // listProposals answers ListProposals.
-func (g *API) listProposals(ctx context.Context, m *reviewv1.ListProposalsRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listProposals(ctx context.Context, r *review.Review, m *reviewv1.ListProposalsRequest) (any, error) {
 	return proposalList(ctx, r, m.GetStatus())
 }
 
@@ -1330,11 +1268,7 @@ func elementNames(o *registry.Ontology) map[string]any {
 }
 
 // previewProposal answers PreviewProposal: plain words and ops become resolved ops with a preview.
-func (g *API) previewProposal(ctx context.Context, m *reviewv1.PreviewProposalRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) previewProposal(ctx context.Context, w *wb, m *reviewv1.PreviewProposalRequest) (any, error) {
 	ops := objects(m.GetOps())
 	if strings.TrimSpace(m.GetMessage()) != "" {
 		ops = append(ops, curate(m.GetMessage())...)
@@ -1355,11 +1289,7 @@ func (g *API) previewProposal(ctx context.Context, m *reviewv1.PreviewProposalRe
 }
 
 // propose answers Propose.
-func (g *API) propose(ctx context.Context, m *reviewv1.ProposeRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) propose(ctx context.Context, r *review.Review, m *reviewv1.ProposeRequest) (any, error) {
 	p, problems, err := r.Propose(ctx, m.GetTitle(), m.GetRationale(), objects(m.GetOps()), rpc.NameOf(ctx))
 	if err != nil {
 		return nil, err
@@ -1368,11 +1298,7 @@ func (g *API) propose(ctx context.Context, m *reviewv1.ProposeRequest) (any, err
 }
 
 // getProposal answers GetProposal: the proposal with its votes and a preview of its changes.
-func (g *API) getProposal(ctx context.Context, m *reviewv1.GetProposalRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getProposal(ctx context.Context, w *wb, m *reviewv1.GetProposalRequest) (any, error) {
 	p, err := w.r.Proposal(ctx, m.GetId())
 	if err != nil {
 		return nil, err
@@ -1411,11 +1337,7 @@ func (g *API) getProposal(ctx context.Context, m *reviewv1.GetProposalRequest) (
 }
 
 // vote answers Vote.
-func (g *API) vote(ctx context.Context, m *reviewv1.VoteRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) vote(ctx context.Context, r *review.Review, m *reviewv1.VoteRequest) (any, error) {
 	p, err := r.Vote(ctx, m.GetId(), m.GetVote(), rpc.NameOf(ctx))
 	if err != nil {
 		return nil, err
@@ -1526,11 +1448,7 @@ func (w *wb) versionPeople(frm, to string) (map[string]int, error) {
 }
 
 // listConflicts answers ListConflicts.
-func (g *API) listConflicts(ctx context.Context, _ *reviewv1.ListConflictsRequest) (any, error) {
-	w, err := g.load(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) listConflicts(ctx context.Context, w *wb, _ *reviewv1.ListConflictsRequest) (any, error) {
 	cg, err := w.r.ConflictList(ctx, 40)
 	if err != nil {
 		return nil, err
@@ -1603,11 +1521,7 @@ func (w *wb) conflictGroups(groups [][]store.Row, why string) ([]conflictGroup, 
 // item decisions, the rules, and the run and document lists.
 
 // deleteSource answers DeleteSource: the source goes, and what rested only on it is retracted.
-func (g *API) deleteSource(ctx context.Context, m *knowledgev1.DeleteSourceRequest) (any, error) {
-	in, err := g.d.IngestIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) deleteSource(ctx context.Context, in *ingest.Ingest, m *knowledgev1.DeleteSourceRequest) (any, error) {
 	del, err := in.DeleteDocument(ctx, m.GetId(), m.GetReviewer(), "human", m.GetPurge())
 	if err != nil {
 		return nil, err
@@ -1630,11 +1544,7 @@ func (g *API) deleteSource(ctx context.Context, m *knowledgev1.DeleteSourceReque
 }
 
 // getLearning answers GetLearning: what the Learning screen shows.
-func (g *API) getLearning(ctx context.Context, _ *reviewv1.GetLearningRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) getLearning(ctx context.Context, r *review.Review, _ *reviewv1.GetLearningRequest) (any, error) {
 	return r.Overview(ctx)
 }
 
@@ -1692,11 +1602,7 @@ type errorText string
 func (e errorText) Error() string { return string(e) }
 
 // decideItem answers DecideItem.
-func (g *API) decideItem(ctx context.Context, m *reviewv1.DecideItemRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) decideItem(ctx context.Context, r *review.Review, m *reviewv1.DecideItemRequest) (any, error) {
 	e := m.GetEdit().AsMap()
 	v, hv := e["value"]
 	edit := review.EditIn{Fact: knowledge.FactEdit{PropertyID: basic.String(e["property_id"]),
@@ -1714,11 +1620,7 @@ func (g *API) decideItem(ctx context.Context, m *reviewv1.DecideItemRequest) (an
 }
 
 // deleteRule answers DeleteRule.
-func (g *API) deleteRule(ctx context.Context, m *reviewv1.DeleteRuleRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) deleteRule(ctx context.Context, r *review.Review, m *reviewv1.DeleteRuleRequest) (any, error) {
 	ctx = r.Store().Acting(ctx, "human", rpc.NameOf(ctx), "forget a rule", false)
 	n, err := r.Store().Update(ctx, review.Rules, expr.Eq("id", m.GetId()), "", store.Row{"active": false})
 	if err == nil && n == 0 {
@@ -1966,11 +1868,7 @@ func curate(message string) []registry.Op {
 }
 
 // createDraft answers CreateDraft.
-func (g *API) createDraft(ctx context.Context, m *registryv1.CreateDraftRequest) (any, error) {
-	reg, err := g.d.RegistryIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) createDraft(ctx context.Context, reg *registry.Store, m *registryv1.CreateDraftRequest) (any, error) {
 	o, err := reg.Ontology(ctx, "")
 	if err != nil {
 		return nil, err
@@ -2179,11 +2077,8 @@ func (g *API) listSuggestions(ctx context.Context, m *reviewv1.ListSuggestionsRe
 }
 
 // decideSuggestion answers DecideSuggestion.
-func (g *API) decideSuggestion(ctx context.Context, m *reviewv1.DecideSuggestionRequest) (any, error) {
-	r, err := g.d.ReviewIn(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (g *API) decideSuggestion(ctx context.Context, r *review.Review, m *reviewv1.DecideSuggestionRequest) (
+	any, error) {
 	status, fact, err := r.DecideSuggestion(ctx, m.GetId(), m.GetAction(), m.GetNote(), m.GetReviewer())
 	if err != nil {
 		return nil, err

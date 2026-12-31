@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -26,8 +25,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"connectrpc.com/connect"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
@@ -153,20 +150,6 @@ func (s *Service) file(ctx context.Context, sc scope.Scope, key string, at time.
 
 // argus is the author of what the service does on its own.
 var argus = &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_AGENT, Id: "argus"}
-
-// The access actions of RecordsService. Records are documents, so they take the right that reading the documents
-// takes. Changing a kind adds classes and properties, which is an edit of the ontology.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		recordsv1connect.RecordsServiceFindRecordsProcedure: access.OntologyRead,
-		recordsv1connect.RecordsServiceGetFieldsProcedure:   access.OntologyRead,
-		recordsv1connect.RecordsServiceGetRecordProcedure:   access.OntologyRead,
-		recordsv1connect.RecordsServiceListKindsProcedure:   access.OntologyRead,
-		recordsv1connect.RecordsServiceSetKindProcedure:     access.OntologyEdit,
-	})
-}
 
 // Applying the rules of the kinds. A record is written again whenever its kind has another version than the one it was
 // written with, and writing it brings the graph in line: a rule that is gone takes its facts along.
@@ -1484,59 +1467,25 @@ func (s *Service) clear(ctx context.Context, st *store.Store, until time.Time) (
 	return false, nil
 }
 
-// RecordsService over the domain.
+// The access actions of RecordsService. Records are documents, so they take the right that reading the documents
+// takes. Changing a kind adds classes and properties, which is an edit of the ontology.
 
-// Handler serves the domain.
-type Handler struct {
-	S *Service
-}
-
-var _ recordsv1connect.RecordsServiceHandler = (*Handler)(nil)
-
-// Mount returns the service's route for rpc.Server.
-func (h *Handler) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
-	return recordsv1connect.NewRecordsServiceHandler(h, opts...)
-}
-
-// FindRecords filters the records.
-func (h *Handler) FindRecords(ctx context.Context, r *connect.Request[pb.FindRecordsRequest]) (
-	*connect.Response[pb.FindRecordsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.FindRecordsRequest) (*pb.FindRecordsResponse,
-		error) {
-		return h.S.Find(ctx, sc, m)
-	})
-}
-
-// GetFields lists the fields of the records.
-func (h *Handler) GetFields(ctx context.Context, r *connect.Request[pb.GetFieldsRequest]) (
-	*connect.Response[pb.GetFieldsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetFieldsRequest) (*pb.GetFieldsResponse, error) {
-		return h.S.Fields(ctx, sc, m)
-	})
-}
-
-// GetRecord reads one record.
-func (h *Handler) GetRecord(ctx context.Context, r *connect.Request[pb.GetRecordRequest]) (
-	*connect.Response[pb.Record], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.GetRecordRequest) (*pb.Record, error) {
-		return h.S.Get(ctx, sc, m.Id)
-	})
-}
-
-// ListKinds lists the kinds.
-func (h *Handler) ListKinds(ctx context.Context, r *connect.Request[pb.ListKindsRequest]) (
-	*connect.Response[pb.ListKindsResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, _ *pb.ListKindsRequest) (*pb.ListKindsResponse, error) {
-		return h.S.Kinds(ctx, sc)
-	})
-}
-
-// SetKind changes or makes a kind.
-func (h *Handler) SetKind(ctx context.Context, r *connect.Request[pb.SetKindRequest]) (
-	*connect.Response[pb.SetKindResponse], error) {
-	return rpc.Answer(ctx, r, r.Msg.Scope, func(sc scope.Scope, m *pb.SetKindRequest) (*pb.SetKindResponse, error) {
-		return h.S.Set(ctx, sc, m, rpc.By(ctx, m.Author))
-	})
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Service) Calls() []rpc.Mount {
+	edit, read := access.OntologyEdit, access.OntologyRead
+	return []rpc.Mount{
+		rpc.Call(recordsv1connect.RecordsServiceFindRecordsProcedure, read, rpc.In(s.Find)),
+		rpc.Call(recordsv1connect.RecordsServiceGetFieldsProcedure, read, rpc.In(s.Fields)),
+		rpc.Call(recordsv1connect.RecordsServiceGetRecordProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.GetRecordRequest) (*pb.Record, error) {
+				return s.Get(ctx, sc, m.Id)
+			})),
+		rpc.Call(recordsv1connect.RecordsServiceListKindsProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, _ *pb.ListKindsRequest) (*pb.ListKindsResponse, error) {
+				return s.Kinds(ctx, sc)
+			})),
+		rpc.Call(recordsv1connect.RecordsServiceSetKindProcedure, edit, rpc.Signed(s.Set)),
+	}
 }
 
 // Kinds of records. Which kind a record is of goes by the names of its fields alone: a kind remembers how many of its

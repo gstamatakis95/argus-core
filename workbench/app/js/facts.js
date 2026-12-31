@@ -203,7 +203,7 @@ export function FactsView({ query, graph }) {
       <${KeysButton}/>
     </div>
     <div class="panel"><${Loading} state=${state}>${() => rows.length ? html`<table class="list">
-      <thead><tr><th class="check"><input type="checkbox" aria-label="Select all on this page" checked=${rows.length && rows.every(f => sel.has(f.id))}
+      <thead><tr><th class="check"><input type="checkbox" disabled=${state.old} aria-label="Select all on this page" checked=${rows.length && rows.every(f => sel.has(f.id))}
           onChange=${e => setSel(e.target.checked ? new Set(rows.map(f => f.id)) : new Set())}/></th>
         <th><button aria-sort=${q.sort === "subject" ? "ascending" : null} onClick=${() => set({ sort: "subject" })}>Fact</button></th>
         <th style="width:44%">Where it comes from</th>
@@ -213,7 +213,7 @@ export function FactsView({ query, graph }) {
         const gone = f.state !== "committed" && f.state !== "pending"
         return html`<tr key=${f.id} ref=${list.ref(i)}
             class="${sel.has(f.id) ? "sel" : ""} ${i === list.cur ? "cur" : ""} ${gone ? "gone" : ""}" onClick=${() => list.set(i)}>
-          <td class="check"><input type="checkbox" aria-label="Select this fact" checked=${sel.has(f.id)} onChange=${() => toggle(f.id)}/></td>
+          <td class="check"><input type="checkbox" disabled=${state.old} aria-label="Select this fact" checked=${sel.has(f.id)} onChange=${() => toggle(f.id)}/></td>
           <td><${Triple} f=${f}/>
             <div class="fact-meta">
               ${f.subject && html`<span class="tag class">${f.subject.class}</span>`}

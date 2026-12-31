@@ -15,7 +15,6 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,23 +45,6 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
-
-// The access actions of ExtractionService: reading runs and previews is ontology.read, a run is for
-// who may edit the ontology, and whoever may add sources can stop one.
-
-// init registers the actions of the service's procedures.
-func init() {
-	r := access.OntologyRead
-	access.Register(map[string]string{
-		extractionv1connect.ExtractionServiceGetRunProcedure:          r,
-		extractionv1connect.ExtractionServiceListRunsProcedure:        r,
-		extractionv1connect.ExtractionServiceWatchRunProcedure:        r,
-		extractionv1connect.ExtractionServicePreviewProcedure:         r,
-		extractionv1connect.ExtractionServiceStartDiscoveryProcedure:  access.OntologyEdit,
-		extractionv1connect.ExtractionServiceStartPopulationProcedure: access.OntologyEdit,
-		extractionv1connect.ExtractionServiceCancelRunProcedure:       access.SourcesUpload,
-	})
-}
 
 // Documents as extraction reads them: any document store through kit/docs, and the marks of what population has read,
 // which belong to this layer and not to the store.
@@ -931,29 +913,27 @@ func runOf(r store.Row) *extractionv1.Run {
 }
 
 // reply wraps a run row.
-func reply(r store.Row, err error) (*connect.Response[extractionv1.Run], error) {
+func reply(r store.Row, err error) (*extractionv1.Run, error) {
 	if err != nil {
 		return nil, err
 	}
 	if r == nil {
 		return nil, fault.ErrNotFound
 	}
-	return connect.NewResponse(runOf(r)), nil
+	return runOf(r), nil
 }
 
 // StartDiscovery runs discovery over the documents (all latest ones when none are named).
-func (s *Service) StartDiscovery(ctx context.Context, r *connect.Request[extractionv1.StartDiscoveryRequest]) (
-	*connect.Response[extractionv1.Run], error) {
-	m := r.Msg
+func (s *Service) StartDiscovery(ctx context.Context, m *extractionv1.StartDiscoveryRequest) (
+	*extractionv1.Run, error) {
 	p := paramsOf(m.GetOptions(), m.GetAuthor())
 	p.OnlyNew = m.GetOnlyNew()
 	return reply(s.Run(ctx, m.GetScope(), "discovery", m.GetDocumentIds(), p))
 }
 
 // StartPopulation runs population over the documents (all latest ones when none are named).
-func (s *Service) StartPopulation(ctx context.Context, r *connect.Request[extractionv1.StartPopulationRequest]) (
-	*connect.Response[extractionv1.Run], error) {
-	m := r.Msg
+func (s *Service) StartPopulation(ctx context.Context, m *extractionv1.StartPopulationRequest) (
+	*extractionv1.Run, error) {
 	p := paramsOf(m.GetOptions(), m.GetAuthor())
 	p.OnlyNew = m.GetOnlyNew()
 	return reply(s.Run(ctx, m.GetScope(), "population", m.GetDocumentIds(), p))
@@ -970,16 +950,15 @@ func (s *Service) getRun(ctx context.Context, sc *commonv1.Scope, id string) (*b
 }
 
 // GetRun reads one run.
-func (s *Service) GetRun(ctx context.Context, r *connect.Request[extractionv1.GetRunRequest]) (
-	*connect.Response[extractionv1.Run], error) {
-	_, row, err := s.getRun(ctx, r.Msg.GetScope(), r.Msg.GetId())
+func (s *Service) GetRun(ctx context.Context, m *extractionv1.GetRunRequest) (*extractionv1.Run, error) {
+	_, row, err := s.getRun(ctx, m.GetScope(), m.GetId())
 	return reply(row, err)
 }
 
 // ListRuns lists the runs, newest first, a page at a time.
-func (s *Service) ListRuns(ctx context.Context, r *connect.Request[extractionv1.ListRunsRequest]) (
-	*connect.Response[extractionv1.ListRunsResponse], error) {
-	b, err := s.bind(ctx, r.Msg.GetScope())
+func (s *Service) ListRuns(ctx context.Context, m *extractionv1.ListRunsRequest) (
+	*extractionv1.ListRunsResponse, error) {
+	b, err := s.bind(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
@@ -987,11 +966,11 @@ func (s *Service) ListRuns(ctx context.Context, r *connect.Request[extractionv1.
 	if err != nil {
 		return nil, err
 	}
-	size := int(r.Msg.GetPage().GetSize())
+	size := int(m.GetPage().GetSize())
 	if size <= 0 {
 		size = 50
 	}
-	off, _ := strconv.Atoi(r.Msg.GetPage().GetCursor())
+	off, _ := strconv.Atoi(m.GetPage().GetCursor())
 	off = min(max(off, 0), len(rows))
 	end := min(off+size, len(rows))
 	out := &extractionv1.ListRunsResponse{Page: &commonv1.PageResponse{Total: int64(len(rows))}}
@@ -1001,21 +980,20 @@ func (s *Service) ListRuns(ctx context.Context, r *connect.Request[extractionv1.
 	if end < len(rows) {
 		out.Page.Next = strconv.Itoa(end)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // CancelRun marks a run that has not finished as cancelled, and the run stops before it writes another document. A
 // finished run cannot be cancelled.
-func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1.GetRunRequest]) (
-	*connect.Response[extractionv1.Run], error) {
-	b, row, err := s.getRun(ctx, r.Msg.GetScope(), r.Msg.GetId())
+func (s *Service) CancelRun(ctx context.Context, m *extractionv1.GetRunRequest) (*extractionv1.Run, error) {
+	b, row, err := s.getRun(ctx, m.GetScope(), m.GetId())
 	if err != nil || row == nil {
 		return reply(row, err)
 	}
 	if st := store.Str(row, "status"); st == "done" || st == "failed" || st == "cancelled" {
 		return nil, fault.Conflict("%s", "run already "+st)
 	}
-	n, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", r.Msg.GetId()), expr.In("status", "queued", "running")), "",
+	n, err := b.st.Update(ctx, Runs, expr.And(expr.Eq("id", m.GetId()), expr.In("status", "queued", "running")), "",
 		store.Row{"status": "cancelled", "finished_at": store.Now()})
 	if err != nil {
 		return nil, err
@@ -1023,13 +1001,13 @@ func (s *Service) CancelRun(ctx context.Context, r *connect.Request[extractionv1
 	if n == 0 {
 		return nil, fault.Conflict("run already finished")
 	}
-	return reply(b.st.Get(ctx, Runs, r.Msg.GetId()))
+	return reply(b.st.Get(ctx, Runs, m.GetId()))
 }
 
 // WatchRun sends the run's state. Runs complete within the call that starts them, so one event closes the stream.
-func (s *Service) WatchRun(ctx context.Context, r *connect.Request[extractionv1.GetRunRequest],
+func (s *Service) WatchRun(ctx context.Context, m *extractionv1.GetRunRequest,
 	stream *connect.ServerStream[extractionv1.RunEvent]) error {
-	_, row, err := s.getRun(ctx, r.Msg.GetScope(), r.Msg.GetId())
+	_, row, err := s.getRun(ctx, m.GetScope(), m.GetId())
 	if err != nil {
 		return err
 	}
@@ -1042,9 +1020,7 @@ func (s *Service) WatchRun(ctx context.Context, r *connect.Request[extractionv1.
 }
 
 // Preview reads one document, or a pasted text, against the ontology as it is, writing nothing.
-func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.PreviewRequest]) (
-	*connect.Response[extractionv1.PreviewResponse], error) {
-	m := r.Msg
+func (s *Service) Preview(ctx context.Context, m *extractionv1.PreviewRequest) (*extractionv1.PreviewResponse, error) {
 	b, err := s.bind(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
@@ -1089,7 +1065,7 @@ func (s *Service) Preview(ctx context.Context, r *connect.Request[extractionv1.P
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(previewOf(dx, be)), nil
+	return previewOf(dx, be), nil
 }
 
 // previewOf converts what was read from one document.
@@ -1498,12 +1474,20 @@ type Service struct {
 	learning sync.Map // the lock of each scope's Learn
 }
 
-var _ extractionv1connect.ExtractionServiceHandler = (*Service)(nil)
+// The access actions of ExtractionService: reading runs and previews is ontology.read, a run is for
+// who may edit the ontology, and whoever may add sources can stop one.
 
-// Mount returns the service's route for rpc.Server.
-func (s *Service) Mount() rpc.Mount {
-	return func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return extractionv1connect.NewExtractionServiceHandler(s, opts...)
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Service) Calls() []rpc.Mount {
+	edit, read, upload := access.OntologyEdit, access.OntologyRead, access.SourcesUpload
+	return []rpc.Mount{
+		rpc.Call(extractionv1connect.ExtractionServiceGetRunProcedure, read, s.GetRun),
+		rpc.Call(extractionv1connect.ExtractionServiceListRunsProcedure, read, s.ListRuns),
+		rpc.Stream(extractionv1connect.ExtractionServiceWatchRunProcedure, read, s.WatchRun),
+		rpc.Call(extractionv1connect.ExtractionServicePreviewProcedure, read, s.Preview),
+		rpc.Call(extractionv1connect.ExtractionServiceStartDiscoveryProcedure, edit, s.StartDiscovery),
+		rpc.Call(extractionv1connect.ExtractionServiceStartPopulationProcedure, edit, s.StartPopulation),
+		rpc.Call(extractionv1connect.ExtractionServiceCancelRunProcedure, upload, s.CancelRun),
 	}
 }
 

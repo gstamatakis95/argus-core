@@ -318,7 +318,8 @@ export function useData(fn, deps) {
     shown.add(held.current)
     return () => shown.delete(held.current)
   }, [])
-  return { ...state, reload: load }
+  // old: what is shown is still the answer for the settings before.
+  return { ...state, reload: load, old: !!state.data && state.of !== load }
 }
 
 // Loads again and again while the service works on what is shown (`going`), less and less often. After any change it is

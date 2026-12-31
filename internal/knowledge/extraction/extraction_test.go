@@ -1035,8 +1035,8 @@ func TestACancelledRunStopsAndStaysCancelled(t *testing.T) {
 				t.Errorf("running %v %v", rows, err)
 				return
 			}
-			if _, err := l.s.CancelRun(l.ctx, connect.NewRequest(&extractionv1.GetRunRequest{
-				Id: store.Str(rows[0], "id")})); err != nil {
+			if _, err := l.s.CancelRun(l.ctx, &extractionv1.GetRunRequest{
+				Id: store.Str(rows[0], "id")}); err != nil {
 				t.Error(err)
 			}
 		}, nil)
@@ -1070,9 +1070,9 @@ func TestARunWhoseCallerLeavesIsClosed(t *testing.T) {
 func TestPreviewReadsInTheScopeOfTheRequest(t *testing.T) {
 	onStores(t, func(l *layers) {
 		id := l.mem.Put(scope.Scope{Tenant: "default", Namespace: "other"}, l.input(l.fx.Train[0]))
-		got, err := l.s.Preview(l.ctx, connect.NewRequest(&extractionv1.PreviewRequest{DocumentId: id,
-			Scope: &commonv1.Scope{Tenant: "default", Namespace: "other"}}))
-		if err != nil || len(got.Msg.GetTriples()) == 0 {
+		got, err := l.s.Preview(l.ctx, &extractionv1.PreviewRequest{DocumentId: id,
+			Scope: &commonv1.Scope{Tenant: "default", Namespace: "other"}})
+		if err != nil || len(got.GetTriples()) == 0 {
 			t.Errorf("preview %v %v", got, err)
 		}
 	})
@@ -2406,24 +2406,24 @@ func TestServiceRunsDiscoveryThenPopulation(t *testing.T) {
 	if hasOntology(t, s) {
 		t.Fatal("there is an ontology before discovery")
 	}
-	if _, err := s.StartPopulation(ctx, connect.NewRequest(&extractionv1.StartPopulationRequest{
-		DocumentIds: fx.Train[:1]})); err != nil {
+	if _, err := s.StartPopulation(ctx, &extractionv1.StartPopulationRequest{
+		DocumentIds: fx.Train[:1]}); err != nil {
 		t.Fatal(err)
 	}
 	dID := discover(t, s, fx)
 	pID := populate(t, s, fx)
 	checkRuns(t, s)
 	checkRunMetrics(t, mem)
-	_, err := s.CancelRun(ctx, connect.NewRequest(&extractionv1.GetRunRequest{Id: pID}))
+	_, err := s.CancelRun(ctx, &extractionv1.GetRunRequest{Id: pID})
 	if rpc.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("cancel a finished run: %v", err)
 	}
-	g, err := s.GetRun(ctx, connect.NewRequest(&extractionv1.GetRunRequest{Id: dID}))
-	if err != nil || g.Msg.GetKind() != "discovery" {
+	g, err := s.GetRun(ctx, &extractionv1.GetRunRequest{Id: dID})
+	if err != nil || g.GetKind() != "discovery" {
 		t.Fatalf("get %v %v", g, err)
 	}
-	pr, err := s.Preview(ctx, connect.NewRequest(&extractionv1.PreviewRequest{DocumentId: fx.Test[0]}))
-	if err != nil || len(pr.Msg.GetTriples()) == 0 {
+	pr, err := s.Preview(ctx, &extractionv1.PreviewRequest{DocumentId: fx.Test[0]})
+	if err != nil || len(pr.GetTriples()) == 0 {
 		t.Fatalf("preview %v %v", pr, err)
 	}
 }
@@ -2439,19 +2439,19 @@ func TestPreviewReadsAText(t *testing.T) {
 		return &documents.Document{ID: id, SourceType: "page", Body: text}, []documents.Passage{{ID: id + "-0",
 			DocID: id, End: utf8.RuneCountInString(text), Text: text}}, nil
 	}
-	got, err := s.Preview(t.Context(), connect.NewRequest(&extractionv1.PreviewRequest{
-		Text: "Acme Corp uses Slack. Acme Corp does not use Jira."}))
+	got, err := s.Preview(t.Context(), &extractionv1.PreviewRequest{
+		Text: "Acme Corp uses Slack. Acme Corp does not use Jira."})
 	if err != nil {
 		t.Fatal(err)
 	}
 	stances := map[string]bool{}
-	for _, x := range got.Msg.GetTriples() {
+	for _, x := range got.GetTriples() {
 		stances[x.GetAssertionStatus()] = true
 	}
 	if !stances["asserted"] {
-		t.Errorf("read %v", got.Msg)
+		t.Errorf("read %v", got)
 	}
-	_, err = s.Preview(t.Context(), connect.NewRequest(&extractionv1.PreviewRequest{Text: "x", Format: "docx"}))
+	_, err = s.Preview(t.Context(), &extractionv1.PreviewRequest{Text: "x", Format: "docx"})
 	if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("a format that is no text: %v", err)
 	}
@@ -2461,42 +2461,42 @@ func TestPreviewReadsAText(t *testing.T) {
 func discover(t *testing.T, s *Service, fx *fixture) string {
 	t.Helper()
 	ctx := context.Background()
-	d, err := s.StartDiscovery(ctx, connect.NewRequest(&extractionv1.StartDiscoveryRequest{DocumentIds: fx.Train}))
+	d, err := s.StartDiscovery(ctx, &extractionv1.StartDiscoveryRequest{DocumentIds: fx.Train})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Msg.GetState() != "done" || d.Msg.GetStatementsProposed() != 38 || d.Msg.GetRegistryChangesetId() == "" {
-		t.Fatalf("discovery %v", d.Msg)
+	if d.GetState() != "done" || d.GetStatementsProposed() != 38 || d.GetRegistryChangesetId() == "" {
+		t.Fatalf("discovery %v", d)
 	}
 	if !hasOntology(t, s) {
 		t.Fatal("no ontology after discovery")
 	}
-	return d.Msg.GetId()
+	return d.GetId()
 }
 
 // populate runs population over the training documents, checks it and returns its run id.
 func populate(t *testing.T, s *Service, fx *fixture) string {
 	t.Helper()
 	p, err := s.StartPopulation(context.Background(),
-		connect.NewRequest(&extractionv1.StartPopulationRequest{DocumentIds: fx.Train}))
+		&extractionv1.StartPopulationRequest{DocumentIds: fx.Train})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Msg.GetState() != "done" || p.Msg.GetFactsWritten() != 318 || p.Msg.GetDocuments() != int32(len(fx.Train)) {
-		t.Fatalf("population %v", p.Msg)
+	if p.GetState() != "done" || p.GetFactsWritten() != 318 || p.GetDocuments() != int32(len(fx.Train)) {
+		t.Fatalf("population %v", p)
 	}
-	return p.Msg.GetId()
+	return p.GetId()
 }
 
 // checkRuns fails unless the three runs are listed and only the population before discovery failed.
 func checkRuns(t *testing.T, s *Service) {
 	t.Helper()
-	l, err := s.ListRuns(context.Background(), connect.NewRequest(&extractionv1.ListRunsRequest{}))
-	if err != nil || len(l.Msg.GetRuns()) != 3 {
+	l, err := s.ListRuns(context.Background(), &extractionv1.ListRunsRequest{})
+	if err != nil || len(l.GetRuns()) != 3 {
 		t.Fatalf("runs %v %v", l, err)
 	}
 	failed := 0
-	for _, r := range l.Msg.GetRuns() {
+	for _, r := range l.GetRuns() {
 		if r.GetState() == "failed" {
 			failed++
 			if r.GetError() != ErrNoOntology.Error() {

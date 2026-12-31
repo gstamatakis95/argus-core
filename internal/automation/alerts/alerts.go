@@ -182,31 +182,6 @@ func (a *Alerts) Team() Team {
 	return a.team
 }
 
-// The access actions of AlertsService: reading and following one's own alerts is ontology.read. Keeping a fact
-// that ended changes the knowledge graph, so it is review.decide. So does Scan ask for that right when a call moves its
-// clock or replays the log (MayMove).
-
-// init registers the actions of the service's procedures.
-func init() {
-	r := access.OntologyRead
-	access.Register(map[string]string{
-		alertsv1connect.AlertsServiceWatchProcedure:       r,
-		alertsv1connect.AlertsServiceUnwatchProcedure:     r,
-		alertsv1connect.AlertsServiceListWatchesProcedure: r,
-		alertsv1connect.AlertsServiceListAlertsProcedure:  r,
-		alertsv1connect.AlertsServiceSetStateProcedure:    r,
-		alertsv1connect.AlertsServiceStreamProcedure:      r,
-		alertsv1connect.AlertsServiceWatchingProcedure:    r,
-		alertsv1connect.AlertsServiceScanProcedure:        r,
-		alertsv1connect.AlertsServiceCountProcedure:       r,
-		alertsv1connect.AlertsServiceMarkReadProcedure:    r,
-		alertsv1connect.AlertsServiceDoneAllProcedure:     r,
-		alertsv1connect.AlertsServiceGetPrefsProcedure:    r,
-		alertsv1connect.AlertsServicePutPrefsProcedure:    r,
-		alertsv1connect.AlertsServiceExtendProcedure:      access.ReviewDecide,
-	})
-}
-
 // Whose alerts a call reaches. A person who signed in reaches their own and nobody else's: naming another member is
 // refused. A machine says whom it acts for, and so does everybody where nobody signs in, as on one machine.
 
@@ -246,22 +221,45 @@ func who(ctx context.Context, named string) string {
 	return nobody
 }
 
-// caller returns the domain for a call, and the name of the person it is for as the team has it.
-func (h *Handler) caller(ctx context.Context, sc *commonv1.Scope, named string) (*Alerts, string, error) {
-	a, err := h.bind(ctx, sc)
+// own is the domain for one person, by the name the team has for them.
+type own struct {
+	*Alerts
+	who string
+}
+
+// asking is a message that names the person it is for.
+type asking interface {
+	rpc.Scoped
+	GetMember() string
+}
+
+// ownOf opens the domain for the person that a call is for. Who signed in reads only what is their own.
+func (a *Alerts) ownOf(ctx context.Context, m asking) (own, error) {
+	in, err := rpc.Open(ctx, m, a.For)
 	if err != nil {
-		return nil, "", err
+		return own{}, err
 	}
-	me, ok, err := a.signedIn(ctx)
+	me, ok, err := in.signedIn(ctx)
 	if err != nil {
-		return nil, "", err
+		return own{}, err
 	}
 	if ok {
-		err = OwnOnly(me, named)
+		err = OwnOnly(me, m.GetMember())
 	} else {
-		me, err = a.Person(ctx, who(ctx, named))
+		me, err = in.Person(ctx, who(ctx, m.GetMember()))
 	}
-	return a, me, err
+	return own{Alerts: in, who: me}, err
+}
+
+// mine hands a call to a function of the domain for the person that the call is for.
+func mine[M asking](a *Alerts, do func(own, context.Context, M) (any, error)) func(context.Context, M) (any, error) {
+	return func(ctx context.Context, m M) (any, error) {
+		o, err := a.ownOf(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		return do(o, ctx, m)
+	}
 }
 
 // An event: something that happened to a fact or an entity, with its title, its kind and the cards of the facts
@@ -415,20 +413,42 @@ func firstRow(rs ...store.Row) store.Row {
 // streamPoll is how often Stream looks for new alerts.
 var streamPoll = time.Second
 
-// Handler serves AlertsService over an Alerts.
-type Handler struct {
-	A *Alerts
-}
+// The access actions of AlertsService: reading and following one's own alerts is ontology.read. Keeping a fact
+// that ended changes the knowledge graph, so it is review.decide. So does Scan ask for that right when a call moves its
+// clock or replays the log (MayMove).
 
-var _ alertsv1connect.AlertsServiceHandler = (*Handler)(nil)
-
-// bind returns the domain for the scope of a request.
-func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Alerts, error) {
-	s, err := rpc.ScopeOf(ctx, sc)
-	if err != nil {
-		return nil, err
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (a *Alerts) Calls() []rpc.Mount {
+	decide, read := access.ReviewDecide, access.OntologyRead
+	return []rpc.Mount{
+		rpc.Call(alertsv1connect.AlertsServiceWatchProcedure, read,
+			rpc.Into[alertsv1.WatchDef](mine(a, own.put))),
+		rpc.Call(alertsv1connect.AlertsServiceUnwatchProcedure, read,
+			rpc.Into[alertsv1.UnwatchResponse](mine(a, own.drop))),
+		rpc.Call(alertsv1connect.AlertsServiceListWatchesProcedure, read,
+			rpc.Into[alertsv1.ListWatchesResponse](mine(a, own.list))),
+		rpc.Call(alertsv1connect.AlertsServiceListAlertsProcedure, read,
+			rpc.Into[alertsv1.ListAlertsResponse](mine(a, own.alerts))),
+		rpc.Call(alertsv1connect.AlertsServiceSetStateProcedure, read,
+			rpc.Into[alertsv1.Alert](mine(a, own.move))),
+		rpc.Stream(alertsv1connect.AlertsServiceStreamProcedure, read, a.stream),
+		rpc.Call(alertsv1connect.AlertsServiceWatchingProcedure, read,
+			rpc.Into[alertsv1.WatchingResponse](mine(a, own.watchers))),
+		rpc.Call(alertsv1connect.AlertsServiceScanProcedure, read,
+			rpc.Into[alertsv1.ScanResponse](rpc.On(a.For, (*Alerts).scanNow))),
+		rpc.Call(alertsv1connect.AlertsServiceCountProcedure, read,
+			rpc.Into[alertsv1.CountResponse](mine(a, own.numbers))),
+		rpc.Call(alertsv1connect.AlertsServiceMarkReadProcedure, read,
+			rpc.Into[alertsv1.MarkReadResponse](mine(a, own.read))),
+		rpc.Call(alertsv1connect.AlertsServiceDoneAllProcedure, read,
+			rpc.Into[alertsv1.DoneAllResponse](mine(a, own.closeAll))),
+		rpc.Call(alertsv1connect.AlertsServiceGetPrefsProcedure, read,
+			rpc.Into[alertsv1.Prefs](mine(a, own.prefs))),
+		rpc.Call(alertsv1connect.AlertsServicePutPrefsProcedure, read,
+			rpc.Into[alertsv1.Prefs](mine(a, own.setPrefs))),
+		rpc.Call(alertsv1connect.AlertsServiceExtendProcedure, decide,
+			rpc.Into[alertsv1.ExtendResponse](mine(a, own.keep))),
 	}
-	return h.A.For(ctx, s)
 }
 
 // MayMove refuses a scan from another moment to a caller who may not change the graph: it can raise alerts for
@@ -448,25 +468,14 @@ func (a *Alerts) MayMove(ctx context.Context) error {
 // moveNeeds is the refusal of a scan from another moment.
 const moveNeeds = "Looking for changes as of another moment needs the right to review."
 
-// Watch makes or replaces the caller's watch on a target, or changes one by id.
-func (h *Handler) Watch(ctx context.Context, r *connect.Request[alertsv1.PutWatchRequest]) (
-	*connect.Response[alertsv1.WatchDef], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	w := r.Msg.GetWatch()
-	var row store.Row
+// put makes or replaces the caller's watch on a target, or changes one by id.
+func (o own) put(ctx context.Context, m *alertsv1.PutWatchRequest) (any, error) {
+	w := m.GetWatch()
 	if w.GetId() != "" {
-		row, err = a.PatchWatch(ctx, actor, w.GetId(), patchOf(w, r.Msg.GetFields()))
-	} else {
-		row, err = a.Watch(ctx, actor, WatchIn{Kind: w.GetTargetKind(), ID: w.GetTargetId(), Scope: w.GetScope(),
-			Properties: w.GetProperties(), Kinds: w.GetKinds()})
+		return o.PatchWatch(ctx, o.who, w.GetId(), patchOf(w, m.GetFields()))
 	}
-	if err != nil {
-		return nil, err
-	}
-	return rpc.As[alertsv1.WatchDef](row, nil)
+	return o.Watch(ctx, o.who, WatchIn{Kind: w.GetTargetKind(), ID: w.GetTargetId(), Scope: w.GetScope(),
+		Properties: w.GetProperties(), Kinds: w.GetKinds()})
 }
 
 // patchOf reads the fields of a watch change.
@@ -492,51 +501,30 @@ func patchOf(w *alertsv1.WatchDef, fields []string) WatchPatch {
 	return p
 }
 
-// Unwatch removes one of the caller's watches.
-func (h *Handler) Unwatch(ctx context.Context, r *connect.Request[alertsv1.UnwatchRequest]) (
-	*connect.Response[alertsv1.UnwatchResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	err = a.Unwatch(ctx, actor, r.Msg.GetId())
-	return rpc.Reply(&alertsv1.UnwatchResponse{Removed: r.Msg.GetId()}, err)
+// drop removes one of the caller's watches.
+func (o own) drop(ctx context.Context, m *alertsv1.UnwatchRequest) (any, error) {
+	return &alertsv1.UnwatchResponse{Removed: m.GetId()}, o.Unwatch(ctx, o.who, m.GetId())
 }
 
-// ListWatches lists the caller's watches, newest first.
-func (h *Handler) ListWatches(ctx context.Context, r *connect.Request[alertsv1.ListWatchesRequest]) (
-	*connect.Response[alertsv1.ListWatchesResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	rows, err := a.MyWatches(ctx, actor)
-	return rpc.As[alertsv1.ListWatchesResponse](map[string]any{"watches": rows}, err)
+// list lists the caller's watches, newest first.
+func (o own) list(ctx context.Context, _ *alertsv1.ListWatchesRequest) (any, error) {
+	rows, err := o.MyWatches(ctx, o.who)
+	return map[string]any{"watches": rows}, err
 }
 
-// Watching says who watches a target.
-func (h *Handler) Watching(ctx context.Context, r *connect.Request[alertsv1.WatchingRequest]) (
-	*connect.Response[alertsv1.WatchingResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.As[alertsv1.WatchingResponse](a.Watching(ctx, actor, r.Msg.GetKind(), r.Msg.GetId()))
+// watchers says who watches a target.
+func (o own) watchers(ctx context.Context, m *alertsv1.WatchingRequest) (any, error) {
+	return o.Watching(ctx, o.who, m.GetKind(), m.GetId())
 }
 
-// ListAlerts looks for changes, then returns a page of the caller's alerts with the counts.
-func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.ListAlertsRequest]) (
-	*connect.Response[alertsv1.ListAlertsResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
+// alerts looks for changes, then returns a page of the caller's alerts with the counts.
+func (o own) alerts(ctx context.Context, m *alertsv1.ListAlertsRequest) (any, error) {
+	if _, err := o.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
 		return nil, err
 	}
-	if _, err := a.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
-		return nil, err
-	}
-	size, off := pageOf(r.Msg.GetPage())
-	got, err := a.List(ctx, actor, ListQuery{Kind: r.Msg.GetKind(), State: r.Msg.GetState(),
-		EntityID: r.Msg.GetEntityId(), Limit: size, Offset: off})
+	size, off := pageOf(m.GetPage())
+	got, err := o.List(ctx, o.who, ListQuery{Kind: m.GetKind(), State: m.GetState(),
+		EntityID: m.GetEntityId(), Limit: size, Offset: off})
 	if err != nil {
 		return nil, err
 	}
@@ -544,10 +532,10 @@ func (h *Handler) ListAlerts(ctx context.Context, r *connect.Request[alertsv1.Li
 	if to := off + len(got.Items); to < got.Total {
 		next = strconv.Itoa(to)
 	}
-	return rpc.As[alertsv1.ListAlertsResponse](struct {
+	return struct {
 		Listing
 		Page map[string]any `json:"page"`
-	}{got, map[string]any{"total": got.Total, "next": next}}, nil)
+	}{got, map[string]any{"total": got.Total, "next": next}}, nil
 }
 
 // pageOf reads a page request: its size (200 by default, at most 500) and the offset its cursor holds.
@@ -560,54 +548,49 @@ func pageOf(p *commonv1.PageRequest) (int, int) {
 	return min(size, 500), max(off, 0)
 }
 
-// SetState opens, closes, reads or snoozes one of the caller's alerts and returns it.
-func (h *Handler) SetState(ctx context.Context, r *connect.Request[alertsv1.SetStateRequest]) (
-	*connect.Response[alertsv1.Alert], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	m := r.Msg
+// move opens, closes, reads or snoozes one of the caller's alerts and returns it.
+func (o own) move(ctx context.Context, m *alertsv1.SetStateRequest) (any, error) {
+	var err error
 	switch m.GetState() {
 	case "read":
-		if _, err = a.one(ctx, actor, m.GetId()); err == nil {
-			_, err = a.MarkRead(ctx, actor, []string{m.GetId()})
+		if _, err = o.one(ctx, o.who, m.GetId()); err == nil {
+			_, err = o.MarkRead(ctx, o.who, []string{m.GetId()})
 		}
 	case "snoozed":
 		days := 1
 		if m.SnoozeDays != nil {
 			days = int(m.GetSnoozeDays())
 		}
-		_, err = a.Snooze(ctx, actor, m.GetId(), days)
+		_, err = o.Snooze(ctx, o.who, m.GetId(), days)
 	default:
-		err = a.SetState(ctx, actor, m.GetId(), m.GetState())
+		err = o.SetState(ctx, o.who, m.GetId(), m.GetState())
 	}
 	if err != nil {
 		return nil, err
 	}
-	return rpc.As[alertsv1.Alert](a.Get(ctx, actor, m.GetId()))
+	return o.Get(ctx, o.who, m.GetId())
 }
 
-// Stream sends the caller's alerts as they are raised, looking for changes every streamPoll, until the call ends. The
+// stream sends the caller's alerts as they are raised, looking for changes every streamPoll, until the call ends. The
 // interceptor binds the scope of a message only for calls with one message, so the stream does it for the team.
-func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.StreamRequest],
+func (a *Alerts) stream(ctx context.Context, m *alertsv1.StreamRequest,
 	st *connect.ServerStream[alertsv1.Alert]) error {
-	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return err
 	}
 	ctx = scope.With(ctx, sc)
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
+	o, err := a.ownOf(ctx, m)
 	if err != nil {
 		return err
 	}
 	since := store.Now()
 	sent := map[string]bool{}
 	for {
-		if _, err := a.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
+		if _, err := o.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
 			return err
 		}
-		rows, err := a.mine(ctx, actor, expr.Ge("created_at", since))
+		rows, err := o.mine(ctx, o.who, expr.Ge("created_at", since))
 		if err != nil {
 			return err
 		}
@@ -616,7 +599,7 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 				sent[id] = true
 				msg, err := rpc.As[alertsv1.Alert](row, nil)
 				if err == nil {
-					err = st.Send(msg.Msg)
+					err = st.Send(msg)
 				}
 				if err != nil {
 					return err
@@ -631,95 +614,57 @@ func (h *Handler) Stream(ctx context.Context, r *connect.Request[alertsv1.Stream
 	}
 }
 
-// Scan looks for changes now. Looking from another moment needs the right to change the graph.
-func (h *Handler) Scan(ctx context.Context, r *connect.Request[alertsv1.ScanRequest]) (
-	*connect.Response[alertsv1.ScanResponse], error) {
-	a, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	m := r.Msg
+// scanNow looks for changes now. Looking from another moment needs the right to change the graph.
+func (a *Alerts) scanNow(ctx context.Context, m *alertsv1.ScanRequest) (any, error) {
 	o := ScanOptions{Today: m.GetToday(), Since: m.GetSince(), Skip: m.GetSkip(), IfChanged: m.GetIfChanged()}
 	if o.moved() {
-		err = a.MayMove(ctx)
+		if err := a.MayMove(ctx); err != nil {
+			return nil, err
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	return rpc.As[alertsv1.ScanResponse](a.Scan(ctx, o))
+	return a.Scan(ctx, o)
 }
 
-// Count looks for changes, then returns the caller's open and unread counts and the newest unread.
-func (h *Handler) Count(ctx context.Context, r *connect.Request[alertsv1.CountRequest]) (
-	*connect.Response[alertsv1.CountResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
+// numbers looks for changes, then returns the caller's open and unread counts and the newest unread.
+func (o own) numbers(ctx context.Context, _ *alertsv1.CountRequest) (any, error) {
+	if _, err := o.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
 		return nil, err
 	}
-	if _, err := a.Scan(ctx, ScanOptions{IfChanged: true}); err != nil {
-		return nil, err
-	}
-	open, unread, latest, err := a.Count(ctx, actor)
-	return rpc.As[alertsv1.CountResponse](map[string]any{"open": open, "unread": unread, "latest": latest}, err)
+	open, unread, latest, err := o.Count(ctx, o.who)
+	return map[string]any{"open": open, "unread": unread, "latest": latest}, err
 }
 
-// MarkRead reads the caller's alerts.
-func (h *Handler) MarkRead(ctx context.Context, r *connect.Request[alertsv1.MarkReadRequest]) (
-	*connect.Response[alertsv1.MarkReadResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	n, err := a.MarkRead(ctx, actor, r.Msg.GetIds())
-	return rpc.Reply(&alertsv1.MarkReadResponse{Read: int32(n)}, err)
+// read reads the caller's alerts.
+func (o own) read(ctx context.Context, m *alertsv1.MarkReadRequest) (any, error) {
+	n, err := o.MarkRead(ctx, o.who, m.GetIds())
+	return &alertsv1.MarkReadResponse{Read: int32(n)}, err
 }
 
-// DoneAll closes the caller's open alerts.
-func (h *Handler) DoneAll(ctx context.Context, r *connect.Request[alertsv1.DoneAllRequest]) (
-	*connect.Response[alertsv1.DoneAllResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	n, err := a.DoneAll(ctx, actor, r.Msg.GetIds())
-	return rpc.Reply(&alertsv1.DoneAllResponse{Done: int32(n)}, err)
+// closeAll closes the caller's open alerts.
+func (o own) closeAll(ctx context.Context, m *alertsv1.DoneAllRequest) (any, error) {
+	n, err := o.DoneAll(ctx, o.who, m.GetIds())
+	return &alertsv1.DoneAllResponse{Done: int32(n)}, err
 }
 
-// Extend keeps a fact that ended or is about to.
-func (h *Handler) Extend(ctx context.Context, r *connect.Request[alertsv1.ExtendRequest]) (
-	*connect.Response[alertsv1.ExtendResponse], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	fid, vt, err := a.Extend(ctx, actor, r.Msg.GetId(), r.Msg.GetValidTo())
-	return rpc.Reply(&alertsv1.ExtendResponse{FactId: fid, ValidTo: vt}, err)
+// keep keeps a fact that ended or is about to.
+func (o own) keep(ctx context.Context, m *alertsv1.ExtendRequest) (any, error) {
+	fid, vt, err := o.Extend(ctx, o.who, m.GetId(), m.GetValidTo())
+	return &alertsv1.ExtendResponse{FactId: fid, ValidTo: vt}, err
 }
 
-// GetPrefs returns the caller's preferences.
-func (h *Handler) GetPrefs(ctx context.Context, r *connect.Request[alertsv1.GetPrefsRequest]) (
-	*connect.Response[alertsv1.Prefs], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.As[alertsv1.Prefs](a.GetPrefs(ctx, actor))
+// prefs returns the caller's preferences.
+func (o own) prefs(ctx context.Context, _ *alertsv1.GetPrefsRequest) (any, error) {
+	return o.GetPrefs(ctx, o.who)
 }
 
-// PutPrefs changes the caller's preferences.
-func (h *Handler) PutPrefs(ctx context.Context, r *connect.Request[alertsv1.PutPrefsRequest]) (
-	*connect.Response[alertsv1.Prefs], error) {
-	a, actor, err := h.caller(ctx, r.Msg.GetScope(), r.Msg.GetMember())
-	if err != nil {
-		return nil, err
-	}
-	m := r.Msg
+// setPrefs changes the caller's preferences.
+func (o own) setPrefs(ctx context.Context, m *alertsv1.PutPrefsRequest) (any, error) {
 	in := PrefsIn{Reviewed: m.Reviewed, Assigned: m.Assigned, Owned: m.Owned}
 	if m.SoonDays != nil {
 		d := int(m.GetSoonDays())
 		in.SoonDays = &d
 	}
-	return rpc.As[alertsv1.Prefs](a.SetPrefs(ctx, actor, in))
+	return o.SetPrefs(ctx, o.who, in)
 }
 
 // The lookups one scan shares (ontology, entities, watches, preferences, tags, assignments, owners) and the

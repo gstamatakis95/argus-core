@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"connectrpc.com/connect"
 	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -640,9 +639,9 @@ func (r *replay) assert(ctx context.Context) error {
 	if len(m.Statements) == 0 {
 		return nil
 	}
-	got, err := r.Reasoner.Assert(ctx, connect.NewRequest(m))
-	if err == nil && !got.Msg.Committed {
-		err = fmt.Errorf("they contradict: %v", got.Msg.Contradictions)
+	got, err := r.Reasoner.Assert(ctx, m)
+	if err == nil && !got.Committed {
+		err = fmt.Errorf("they contradict: %v", got.Contradictions)
 	}
 	return err
 }

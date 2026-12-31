@@ -433,16 +433,6 @@ func namesOf(e store.Row) []string {
 	return append([]string{store.Str(e, "name")}, aliasesOf(e)...)
 }
 
-// The access actions of the calls for programs. Those of the screens are beside their handlers in internal/rest.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		knowledgev1connect.KnowledgeServiceWatchProcedure:      access.OntologyRead,
-		knowledgev1connect.KnowledgeServiceWriteFactsProcedure: access.SourcesUpload,
-	})
-}
-
 // Rows to messages and back: entities and facts as argus.knowledge.v1 messages, times as timestamps, review tags
 // as the ReviewStatus enum and authors as the AuthorKind enum.
 
@@ -618,32 +608,19 @@ func valueIn(v *knowledgev1.Value) (string, any, bool) {
 // changes.
 // Each is bound to its scope (the request's, else the call's). What the screens call is served by internal/rest.
 
-// Handler serves KnowledgeService over a Knowledge.
-type Handler struct {
-	knowledgev1connect.UnimplementedKnowledgeServiceHandler
-	K *Knowledge
-}
+// The access actions of the calls for programs. Those of the screens are beside their handlers in internal/rest.
 
-// bind returns the domain for the scope of a request.
-func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Knowledge, error) {
-	s, err := rpc.ScopeOf(ctx, sc)
-	if err != nil {
-		return nil, err
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (k *Knowledge) Calls() []rpc.Mount {
+	read, upload := access.OntologyRead, access.SourcesUpload
+	return []rpc.Mount{
+		rpc.Stream(knowledgev1connect.KnowledgeServiceWatchProcedure, read, k.follow),
+		rpc.Call(knowledgev1connect.KnowledgeServiceWriteFactsProcedure, upload,
+			rpc.On(k.For, (*Knowledge).writeFacts)),
 	}
-	return h.K.For(ctx, s)
 }
 
-// WriteFacts resolves the entities, writes the facts and runs the passes after population.
-func (h *Handler) WriteFacts(ctx context.Context, r *connect.Request[knowledgev1.WriteFactsRequest]) (
-	*connect.Response[knowledgev1.WriteFactsResponse], error) {
-	k, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(k.writeFacts(ctx, r.Msg))
-}
-
-// writeFacts carries out WriteFacts.
+// writeFacts resolves the entities, writes the facts and runs the passes after population.
 func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsRequest) (
 	*knowledgev1.WriteFactsResponse, error) {
 	origin, author := originOf(m.GetAuthor(), "pipeline")
@@ -705,15 +682,15 @@ func factIn(f *knowledgev1.Fact, ids map[string]string, origin, runID string) Fa
 // watchPoll is how often Watch looks for new changes.
 var watchPoll = 500 * time.Millisecond
 
-// Watch streams the ABox log after a sequence number, then every change as it is made, until the call ends.
+// follow streams the ABox log after a sequence number, then every change as it is made, until the call ends.
 // Each event carries the op as its kind and the fact or entity it touched as it is now.
-func (h *Handler) Watch(ctx context.Context, r *connect.Request[knowledgev1.WatchRequest],
+func (k *Knowledge) follow(ctx context.Context, m *knowledgev1.WatchRequest,
 	st *connect.ServerStream[knowledgev1.FactEvent]) error {
-	k, err := h.bind(ctx, r.Msg.GetScope())
+	k, err := rpc.Open(ctx, m, k.For)
 	if err != nil {
 		return err
 	}
-	after, log := r.Msg.GetAfterSeq(), &store.Patience{}
+	after, log := m.GetAfterSeq(), &store.Patience{}
 	for {
 		evs, err := k.Changes(ctx, log, after, 500)
 		if err != nil {

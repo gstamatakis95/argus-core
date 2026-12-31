@@ -56,66 +56,79 @@ type Handler struct {
 	Cap     float64
 }
 
-var _ llmgatewayv1connect.LLMGatewayServiceHandler = (*Handler)(nil)
+// The access actions of LLMGatewayService: a call names its own prompt, provider and budget, so it needs the right to
+// manage settings. People who ask reach a model through the domains, which make their calls inside the process. What is
+// configured and what was spent is workspace.read.
+
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (h *Handler) Calls() []rpc.Mount {
+	manage, see := access.SettingsManage, access.WorkspaceRead
+	return []rpc.Mount{
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceGenerateProcedure, manage, h.Generate),
+		rpc.Stream(llmgatewayv1connect.LLMGatewayServiceStreamProcedure, manage, h.Stream),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceEmbedProcedure, manage, h.Embed),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceDecideProcedure, manage, h.Decide),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceProvidersProcedure, see, h.Providers),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceModelsProcedure, see, h.Models),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceSpendProcedure, see, h.Spend),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceLimitsProcedure, see, h.Limits),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceSetLimitsProcedure, manage, h.SetLimits),
+	}
+}
 
 // Generate answers a chat request.
-func (h *Handler) Generate(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest]) (
-	*connect.Response[gatewayv1.GenerateResponse], error) {
-	req := proto.Clone(r.Msg).(*gatewayv1.GenerateRequest)
+func (h *Handler) Generate(ctx context.Context, m *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	req := proto.Clone(m).(*gatewayv1.GenerateRequest)
 	ctx, req.Context = withScope(ctx, req.GetContext())
 	out, err := h.Gateway.Generate(ctx, req)
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Stream answers a chat request as a stream of events.
-func (h *Handler) Stream(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest],
+func (h *Handler) Stream(ctx context.Context, m *gatewayv1.GenerateRequest,
 	st *connect.ServerStream[gatewayv1.StreamEvent]) error {
-	req := proto.Clone(r.Msg).(*gatewayv1.GenerateRequest)
+	req := proto.Clone(m).(*gatewayv1.GenerateRequest)
 	ctx, req.Context = withScope(ctx, req.GetContext())
 	return codeOf(h.Gateway.Stream(ctx, req, st.Send))
 }
 
 // Embed turns texts into vectors.
-func (h *Handler) Embed(ctx context.Context, r *connect.Request[gatewayv1.EmbedRequest]) (
-	*connect.Response[gatewayv1.EmbedResponse], error) {
-	req := proto.Clone(r.Msg).(*gatewayv1.EmbedRequest)
+func (h *Handler) Embed(ctx context.Context, m *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
+	req := proto.Clone(m).(*gatewayv1.EmbedRequest)
 	ctx, req.Context = withScope(ctx, req.GetContext())
 	out, err := h.Gateway.Embed(ctx, req)
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Decide picks one of a closed set of options.
-func (h *Handler) Decide(ctx context.Context, r *connect.Request[gatewayv1.DecideRequest]) (
-	*connect.Response[gatewayv1.DecideResponse], error) {
-	if len(r.Msg.GetOptions()) == 0 {
+func (h *Handler) Decide(ctx context.Context, m *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
+	if len(m.GetOptions()) == 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("decide needs at least one option"))
 	}
-	req := proto.Clone(r.Msg).(*gatewayv1.DecideRequest)
+	req := proto.Clone(m).(*gatewayv1.DecideRequest)
 	ctx, req.Context = withScope(ctx, req.GetContext())
 	out, err := h.Gateway.Decide(ctx, req)
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Providers lists the registered providers and the static routes.
-func (h *Handler) Providers(context.Context, *connect.Request[gatewayv1.ProvidersRequest]) (
-	*connect.Response[gatewayv1.ProvidersResponse], error) {
-	return connect.NewResponse(h.Gateway.Providers()), nil
+func (h *Handler) Providers(context.Context, *gatewayv1.ProvidersRequest) (*gatewayv1.ProvidersResponse, error) {
+	return h.Gateway.Providers(), nil
 }
 
 // Models lists what a person may choose from for each step.
-func (h *Handler) Models(ctx context.Context, r *connect.Request[gatewayv1.ModelsRequest]) (
-	*connect.Response[gatewayv1.ModelsResponse], error) {
-	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: r.Msg.GetScope()})
-	steps, known := r.Msg.GetSteps(), kset.Steps()
+func (h *Handler) Models(ctx context.Context, m *gatewayv1.ModelsRequest) (*gatewayv1.ModelsResponse, error) {
+	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
+	steps, known := m.GetSteps(), kset.Steps()
 	if len(steps) == 0 {
 		steps = known
 	}
@@ -131,22 +144,21 @@ func (h *Handler) Models(ctx context.Context, r *connect.Request[gatewayv1.Model
 		}
 		out.Steps = append(out.Steps, x)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Spend reports the spend of a run, or of the caller's scope when no run is named.
-func (h *Handler) Spend(ctx context.Context, r *connect.Request[gatewayv1.SpendRequest]) (
-	*connect.Response[gatewayv1.SpendResponse], error) {
-	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: r.Msg.GetScope()})
+func (h *Handler) Spend(ctx context.Context, m *gatewayv1.SpendRequest) (*gatewayv1.SpendResponse, error) {
+	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
 	if h.Ledger == nil {
-		return connect.NewResponse(&gatewayv1.SpendResponse{CapUsd: h.Cap}), nil
+		return &gatewayv1.SpendResponse{CapUsd: h.Cap}, nil
 	}
-	out, err := h.Ledger.Spend(ctx, r.Msg.GetRunId())
+	out, err := h.Ledger.Spend(ctx, m.GetRunId())
 	if err != nil {
 		return nil, codeOf(err)
 	}
 	out.CapUsd = h.Cap
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // withScope puts the call's scope on both the context and the call context: the context's scope (set by the
@@ -182,25 +194,6 @@ func codeOf(err error) error {
 		return connect.NewError(connect.CodeDeadlineExceeded, err)
 	}
 	return connect.NewError(connect.CodeUnknown, err)
-}
-
-// The access actions of LLMGatewayService: a call names its own prompt, provider and budget, so it needs the right to
-// manage settings. People who ask reach a model through the domains, which make their calls inside the process. What is
-// configured and what was spent is workspace.read.
-
-// init registers the actions of the service's procedures.
-func init() {
-	access.Register(map[string]string{
-		llmgatewayv1connect.LLMGatewayServiceGenerateProcedure:  access.SettingsManage,
-		llmgatewayv1connect.LLMGatewayServiceStreamProcedure:    access.SettingsManage,
-		llmgatewayv1connect.LLMGatewayServiceEmbedProcedure:     access.SettingsManage,
-		llmgatewayv1connect.LLMGatewayServiceDecideProcedure:    access.SettingsManage,
-		llmgatewayv1connect.LLMGatewayServiceProvidersProcedure: access.WorkspaceRead,
-		llmgatewayv1connect.LLMGatewayServiceModelsProcedure:    access.WorkspaceRead,
-		llmgatewayv1connect.LLMGatewayServiceSpendProcedure:     access.WorkspaceRead,
-		llmgatewayv1connect.LLMGatewayServiceLimitsProcedure:    access.WorkspaceRead,
-		llmgatewayv1connect.LLMGatewayServiceSetLimitsProcedure: access.SettingsManage,
-	})
 }
 
 // The spend ledger behind the budget hook and the Spend call: in memory for a single process, or in the database so a
@@ -1089,28 +1082,26 @@ func (l *Limiter) Show(ctx context.Context, s scope.Scope) (*gatewayv1.LimitsRes
 }
 
 // Limits lists the limits that hold in the caller's scope.
-func (h *Handler) Limits(ctx context.Context, r *connect.Request[gatewayv1.LimitsRequest]) (
-	*connect.Response[gatewayv1.LimitsResponse], error) {
+func (h *Handler) Limits(ctx context.Context, m *gatewayv1.LimitsRequest) (*gatewayv1.LimitsResponse, error) {
 	if h.Limiter == nil {
-		return connect.NewResponse(&gatewayv1.LimitsResponse{}), nil
+		return &gatewayv1.LimitsResponse{}, nil
 	}
-	ctx, cc := withScope(ctx, &gatewayv1.CallContext{Scope: r.Msg.GetScope()})
+	ctx, cc := withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
 	out, err := h.Limiter.Show(ctx, scopeOf(ctx, cc))
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // SetLimits replaces the limits of the caller's workspace or namespace. Whoever manages the settings of one namespace
 // only cannot set those of the workspace.
-func (h *Handler) SetLimits(ctx context.Context, r *connect.Request[gatewayv1.SetLimitsRequest]) (
-	*connect.Response[gatewayv1.LimitsResponse], error) {
+func (h *Handler) SetLimits(ctx context.Context, m *gatewayv1.SetLimitsRequest) (*gatewayv1.LimitsResponse, error) {
 	if h.Limiter == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("this gateway keeps no limits"))
 	}
-	ctx, cc := withScope(ctx, &gatewayv1.CallContext{Scope: r.Msg.GetScope()})
-	s, reach := scopeOf(ctx, cc), cmp.Or(r.Msg.GetReach(), gatewayv1.Reach_REACH_WORKSPACE)
+	ctx, cc := withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
+	s, reach := scopeOf(ctx, cc), cmp.Or(m.GetReach(), gatewayv1.Reach_REACH_WORKSPACE)
 	switch reach {
 	case gatewayv1.Reach_REACH_NAMESPACE:
 	case gatewayv1.Reach_REACH_WORKSPACE:
@@ -1125,7 +1116,7 @@ func (h *Handler) SetLimits(ctx context.Context, r *connect.Request[gatewayv1.Se
 		return nil, connect.NewError(connect.CodeInvalidArgument,
 			errors.New("the limits of everybody are in argus.yaml, under models.limits"))
 	}
-	limits := r.Msg.GetLimits()
+	limits := m.GetLimits()
 	err := checkLimits(limits, h.Gateway.Has)
 	if err == nil && len(limits) > maxLimits {
 		err = fmt.Errorf("at most %d limits", maxLimits)
@@ -1137,7 +1128,7 @@ func (h *Handler) SetLimits(ctx context.Context, r *connect.Request[gatewayv1.Se
 	if err := h.Limiter.Set(ctx, s, reach, limits, by.Subject); err != nil {
 		return nil, codeOf(err)
 	}
-	return h.Limits(ctx, connect.NewRequest(&gatewayv1.LimitsRequest{Scope: r.Msg.GetScope()}))
+	return h.Limits(ctx, &gatewayv1.LimitsRequest{Scope: m.GetScope()})
 }
 
 // Writing out-of-process plug-ins in Go: providerServer serves any provider value (the same capability interfaces
@@ -1149,14 +1140,11 @@ type providerServer struct {
 	Provider llmgateway.Provider
 }
 
-var _ llmgatewayv1connect.ProviderServiceHandler = providerServer{}
-
 // errNotServed is returned for a capability the provider does not implement.
 var errNotServed = connect.NewError(connect.CodeUnimplemented, errors.New("the provider does not offer this"))
 
 // Describe says what the provider is and which capabilities it serves.
-func (s providerServer) Describe(context.Context, *connect.Request[gatewayv1.DescribeRequest]) (
-	*connect.Response[gatewayv1.ProviderInfo], error) {
+func (s providerServer) Describe(context.Context, *gatewayv1.DescribeRequest) (*gatewayv1.ProviderInfo, error) {
 	info := s.Provider.Info()
 	out := &gatewayv1.ProviderInfo{Name: info.GetName(), Models: info.GetModels(), Version: info.GetVersion()}
 	for _, c := range []gatewayv1.Capability{gatewayv1.Capability_CAPABILITY_GENERATE,
@@ -1166,34 +1154,34 @@ func (s providerServer) Describe(context.Context, *connect.Request[gatewayv1.Des
 			out.Capabilities = append(out.Capabilities, c)
 		}
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Generate answers a chat request.
-func (s providerServer) Generate(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest]) (
-	*connect.Response[gatewayv1.GenerateResponse], error) {
+func (s providerServer) Generate(ctx context.Context, m *gatewayv1.GenerateRequest) (
+	*gatewayv1.GenerateResponse, error) {
 	g, ok := s.Provider.(llmgateway.Generator)
 	if !ok {
 		return nil, errNotServed
 	}
-	out, err := g.Generate(ctx, r.Msg)
+	out, err := g.Generate(ctx, m)
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Stream answers a chat request as events. A provider that cannot stream answers once.
-func (s providerServer) Stream(ctx context.Context, r *connect.Request[gatewayv1.GenerateRequest],
+func (s providerServer) Stream(ctx context.Context, m *gatewayv1.GenerateRequest,
 	st *connect.ServerStream[gatewayv1.StreamEvent]) error {
 	if sp, ok := s.Provider.(llmgateway.Streamer); ok {
-		return withUsage(sp.Stream(ctx, r.Msg, st.Send))
+		return withUsage(sp.Stream(ctx, m, st.Send))
 	}
 	g, ok := s.Provider.(llmgateway.Generator)
 	if !ok {
 		return errNotServed
 	}
-	out, err := g.Generate(ctx, r.Msg)
+	out, err := g.Generate(ctx, m)
 	if err != nil {
 		return codeOf(err)
 	}
@@ -1219,43 +1207,48 @@ func withUsage(err error) error {
 }
 
 // Embed turns texts into vectors.
-func (s providerServer) Embed(ctx context.Context, r *connect.Request[gatewayv1.EmbedRequest]) (
-	*connect.Response[gatewayv1.EmbedResponse], error) {
+func (s providerServer) Embed(ctx context.Context, m *gatewayv1.EmbedRequest) (*gatewayv1.EmbedResponse, error) {
 	e, ok := s.Provider.(llmgateway.Embedder)
 	if !ok {
 		return nil, errNotServed
 	}
-	out, err := e.Embed(ctx, r.Msg)
+	out, err := e.Embed(ctx, m)
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Decide picks one of a closed set of options.
-func (s providerServer) Decide(ctx context.Context, r *connect.Request[gatewayv1.DecideRequest]) (
-	*connect.Response[gatewayv1.DecideResponse], error) {
+func (s providerServer) Decide(ctx context.Context, m *gatewayv1.DecideRequest) (*gatewayv1.DecideResponse, error) {
 	d, ok := s.Provider.(llmgateway.Decider)
 	if !ok {
 		return nil, errNotServed
 	}
-	out, err := d.Decide(ctx, r.Msg)
+	out, err := d.Decide(ctx, m)
 	if err != nil {
 		return nil, codeOf(err)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
-// ProviderHandler returns the path and HTTP handler that serve a provider as ProviderService.
-func ProviderHandler(p llmgateway.Provider, opts ...connect.HandlerOption) (string, http.Handler) {
-	return llmgatewayv1connect.NewProviderServiceHandler(providerServer{Provider: p}, opts...)
+// ProviderCalls are the procedures that serve a provider as ProviderService. The gateway is the one that calls them.
+func ProviderCalls(p llmgateway.Provider) []rpc.Mount {
+	s, manage := providerServer{Provider: p}, access.SettingsManage
+	return []rpc.Mount{
+		rpc.Call(llmgatewayv1connect.ProviderServiceDescribeProcedure, manage, s.Describe),
+		rpc.Call(llmgatewayv1connect.ProviderServiceGenerateProcedure, manage, s.Generate),
+		rpc.Stream(llmgatewayv1connect.ProviderServiceStreamProcedure, manage, s.Stream),
+		rpc.Call(llmgatewayv1connect.ProviderServiceEmbedProcedure, manage, s.Embed),
+		rpc.Call(llmgatewayv1connect.ProviderServiceDecideProcedure, manage, s.Decide),
+	}
 }
 
 // ServeProvider serves a provider as a plug-in on addr (gRPC, gRPC-Web and Connect, HTTP/1.1 and cleartext HTTP/2)
 // until ctx ends.
 func ServeProvider(ctx context.Context, addr string, p llmgateway.Provider) error {
 	srv := rpc.NewServer(nil)
-	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) { return ProviderHandler(p, opts...) })
+	srv.Mount(ProviderCalls(p)...)
 	return srv.Serve(ctx, addr)
 }
 
@@ -1357,11 +1350,6 @@ func provider(ctx context.Context, c config.Provider, o Options) (llmgateway.Pro
 		return llmgateway.DialPlugin(ctx, client, c.URL, rpc.ClientOptions()...)
 	}
 	return nil, fmt.Errorf("unknown kind %q", c.Kind)
-}
-
-// Mount serves the domain's handler, for rpc.Server.Mount.
-func (d *Domain) Mount(opts ...connect.HandlerOption) (string, http.Handler) {
-	return llmgatewayv1connect.NewLLMGatewayServiceHandler(d.Handler, opts...)
 }
 
 // Erase deletes the rate limits of a namespace. What was spent stays, since the bill for it does.

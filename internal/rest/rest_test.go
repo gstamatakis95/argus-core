@@ -61,17 +61,14 @@ import (
 	ports "github.com/gstamatakis95/argus-knowledge-base/ports/operations"
 )
 
-// rpc calls a method of a service with a body of JSON.
-func (l client) rpc(m rpc.Mount, method, body string) *httptest.ResponseRecorder {
+// rpc calls one of the calls of a service with a body of JSON.
+func (l client) rpc(calls []rpc.Mount, method, body string) *httptest.ResponseRecorder {
 	l.t.Helper()
 	srv := rpc.NewServer(nil)
-	var at string
-	srv.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
-		p, h := m(opts...)
-		at = p
-		return p, h
-	})
-	r := httptest.NewRequestWithContext(l.t.Context(), http.MethodPost, path.Join(at, method), strings.NewReader(body))
+	srv.Mount(calls...)
+	at, _ := calls[0]()
+	r := httptest.NewRequestWithContext(l.t.Context(), http.MethodPost, path.Join(path.Dir(at), method),
+		strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	srv.Mux.ServeHTTP(w, r)
@@ -483,6 +480,7 @@ func everyCall() map[string]string {
 
 // TestAReaderChangesNothing looks for routes that change something and need no more than the right to read.
 func TestAReaderChangesNothing(t *testing.T) {
+	serve(t)
 	reads := []string{access.WorkspaceRead, access.OntologyRead, access.AskQuery, access.ExportRun}
 	for pattern, need := range New(&core.Domains{}, Options{}).served {
 		if !strings.HasPrefix(pattern, "GET ") && slices.Contains(reads, need) {
@@ -1589,13 +1587,13 @@ func TestTheReasonerBuildsOnStatedFactsOnly(t *testing.T) {
 			map[string]any{"name": "Firm " + status, "class_id": "cls_account"})))
 		l.do(200, "KnowledgeService/AddFact",
 			map[string]any{"subject_id": a, "property_id": "prp_owns", "object_id": b, "assertion_status": status})
-		r, err := l.d.Reasoner.Ask(t.Context(), connect.NewRequest(&reasonerv1.AskRequest{Statement: reasoner.Linked(a,
-			"prp_owns", b), Scope: &commonv1.Scope{Tenant: scope.Default.Tenant, Namespace: scope.Default.Namespace}}))
+		r, err := l.d.Reasoner.Ask(t.Context(), &reasonerv1.AskRequest{Statement: reasoner.Linked(a,
+			"prp_owns", b), Scope: &commonv1.Scope{Tenant: scope.Default.Tenant, Namespace: scope.Default.Namespace}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := r.Msg.GetTruth() == reasonerv1.Truth_TRUTH_YES; got != want {
-			t.Errorf("%s: %s", status, r.Msg.GetText())
+		if got := r.GetTruth() == reasonerv1.Truth_TRUTH_YES; got != want {
+			t.Errorf("%s: %s", status, r.GetText())
 		}
 	}
 }

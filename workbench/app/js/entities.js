@@ -91,11 +91,11 @@ export function EntitiesView({ query, graph }) {
     ${common.length > 0 && html`<${Common} list=${common}/>`}
     ${folded.length > 0 && html`<${Folded} list=${folded} set=${set}/>`}
     <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
-      <thead><tr><th class="check"><input type="checkbox" aria-label="Select all on this page" checked=${rows.length && rows.every(e => sel.has(e.id))}
+      <thead><tr><th class="check"><input type="checkbox" disabled=${state.old} aria-label="Select all on this page" checked=${rows.length && rows.every(e => sel.has(e.id))}
         onChange=${ev => setSel(ev.target.checked ? new Map(rows.map(e => [e.id, e])) : new Map())}/></th>
         ${th("name", "Name")}${th("class", "Class")}<th>Also called</th>${th("facts", "Facts", "r")}${th("documents", "Sources", "r")}<th>Status</th></tr></thead>
       <tbody>${d.items.map(e => html`<tr key=${e.id} class="${sel.has(e.id) ? "sel" : ""} ${e.status === "rejected" ? "gone" : ""}">
-        <td class="check"><input type="checkbox" aria-label="Select ${e.name}" checked=${sel.has(e.id)} onChange=${() => toggle(e)}/></td>
+        <td class="check"><input type="checkbox" disabled=${state.old} aria-label="Select ${e.name}" checked=${sel.has(e.id)} onChange=${() => toggle(e)}/></td>
         <td><a class="name" href=${href("entities", e.id)}>${e.name}</a> <${Lock} on=${e.locked}/> <${Marks} kind="entity" id=${e.id} label=${e.name}/>${e.status === "waiting" && html` <span class="tag why" title="Not on the fixed list of its class. Accept it to put it there.">not on the list</span>`}
           ${e.about && html`<div class="dim small">${e.about}</div>`}</td>
         <td><a class="tag class" href=${href("ontology", e.class_id)}>${e.class}</a></td>

@@ -25,15 +25,11 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1/accessv1connect"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/alerts/v1/alertsv1connect"
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	clusterspb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1/ingestv1connect"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1/knowledgev1connect"
 	livedocspb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/rules/v1/rulesv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/answertests"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/livedocs"
@@ -4116,41 +4112,19 @@ func (d *Domains) RevertChangeSet(ctx context.Context, id, by string, force bool
 
 // The Connect handlers of every open domain, for rpc.Server.
 
-// Mounts returns the Connect handler of every domain.
+// Mounts returns the calls of every domain.
 func (d *Domains) Mounts() []rpc.Mount {
-	return []rpc.Mount{
-		d.Settings.Mount(),
-		d.LLM.Mount,
-		d.Registry.Mount(),
-		func(opts ...connect.HandlerOption) (string, http.Handler) {
-			return ingestv1connect.NewIngestServiceHandler(&ingest.Handler{G: d.Ingest},
-				append(opts, connect.WithReadMaxBytes(maxDocument()))...)
-		},
-		func(opts ...connect.HandlerOption) (string, http.Handler) {
-			return knowledgev1connect.NewKnowledgeServiceHandler(&knowledge.Handler{K: d.Knowledge}, opts...)
-		},
-		d.Extraction.Mount(),
-		(&search.Handler{S: d.Search}).Mount,
-		(&ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d},
-			Reads: readings{d}, Extra: d.toolsets()}).Mount,
-		func(opts ...connect.HandlerOption) (string, http.Handler) {
-			return alertsv1connect.NewAlertsServiceHandler(&alerts.Handler{A: d.Alerts}, opts...)
-		},
-		d.Reasoner.Mount(),
-		(&namespaces.Handler{S: d.Namespaces}).Mount,
-		func(opts ...connect.HandlerOption) (string, http.Handler) {
-			opts = append(opts, connect.WithInterceptors(people.Observe()))
-			return accessv1connect.NewAccessServiceHandler(d.Access, opts...)
-		},
-		(&answertests.Handler{S: d.Tests}).Mount,
-		(&livedocs.Handler{S: d.LiveDocs}).Mount,
-		(&clusters.Handler{S: d.Clusters}).Mount,
-		(&records.Handler{S: d.Records}).Mount,
-		(&taxonomies.Handler{S: d.Taxonomies}).Mount,
-		func(opts ...connect.HandlerOption) (string, http.Handler) {
-			return rulesv1connect.NewRulesServiceHandler(&rules.Handler{R: d.Rules}, opts...)
-		},
-	}
+	asker := &ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d},
+		Reads: readings{d}, Extra: d.toolsets()}
+	return slices.Concat(d.Settings.Calls(), d.LLM.Handler.Calls(), d.Registry.Calls(), d.Knowledge.Calls(),
+		d.Extraction.Calls(), d.Search.Calls(), asker.Calls(), d.Alerts.Calls(), d.Reasoner.Calls(),
+		(&namespaces.Handler{S: d.Namespaces}).Calls(), d.Tests.Calls(), d.LiveDocs.Calls(), d.Clusters.Calls(),
+		d.Records.Calls(), d.Taxonomies.Calls(), d.Rules.Calls(),
+		rpc.With(connect.WithReadMaxBytes(maxDocument()), d.Ingest.Calls()...), []rpc.Mount{
+			func(opts ...connect.HandlerOption) (string, http.Handler) {
+				opts = append(opts, connect.WithInterceptors(people.Observe()))
+				return accessv1connect.NewAccessServiceHandler(d.Access, opts...)
+			}})
 }
 
 // besideFile is the room a message has for what goes with its file, 4 MB.

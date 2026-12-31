@@ -751,7 +751,7 @@ func TestService(t *testing.T) {
 		Docs: env.Library})
 	calls := rpc.NewServer(nil)
 	calls.Mount((&ask.Handler{S: svc, Loop: agentloop.Loop{Gen: &scripted{turns: []turn{
-		call("answer", says("stated", 1))}}}}).Mount)
+		call("answer", says("stated", 1))}}}}).Calls()...)
 	mux := httptest.NewServer(calls.Mux)
 	defer mux.Close()
 	c := askv1connect.NewAskServiceClient(mux.Client(), mux.URL)

@@ -360,24 +360,6 @@ func By(ctx context.Context, a *commonv1.Author) *commonv1.Author {
 	return &commonv1.Author{Kind: kind, Id: p.Subject}
 }
 
-// Answer runs a call in the scope that its message names.
-func Answer[Q any, A any](ctx context.Context, r *connect.Request[Q], m *commonv1.Scope,
-	do func(sc scope.Scope, m *Q) (*A, error)) (*connect.Response[A], error) {
-	sc, err := ScopeOf(ctx, m)
-	if err != nil {
-		return nil, err
-	}
-	return Reply(do(sc, r.Msg))
-}
-
-// Reply wraps a message, unless there is an error.
-func Reply[A any](m *A, err error) (*connect.Response[A], error) {
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(m), nil
-}
-
 // codes are the codes of the kinds of refusals.
 var codes = map[error]connect.Code{fault.ErrNotFound: connect.CodeNotFound,
 	fault.ErrInvalid: connect.CodeInvalidArgument, fault.ErrForbidden: connect.CodePermissionDenied,
@@ -601,15 +583,11 @@ func misspelled(m proto.Message, raw []byte, err error) error {
 func As[M any, P interface {
 	*M
 	proto.Message
-}](v any, err error) (*connect.Response[M], error) {
+}](v any, err error) (*M, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, err := Message[M, P](v)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(out), nil
+	return Message[M, P](v)
 }
 
 // Message is a value of the domain in the fields of a message, which have the names of its JSON. A value with a field
@@ -745,8 +723,121 @@ func RouteOf(ctx context.Context) string {
 // The process side: one HTTP server, speaking HTTP/1.1 and cleartext HTTP/2, that mounts every domain's handler,
 // a health check and anything else (files, the static UI) on one mux.
 
-// Mount builds a domain's handler with the shared interceptor. Pass the generated NewXxxServiceHandler.
+// Mount serves one path with the options that every call shares.
 type Mount func(opts ...connect.HandlerOption) (string, http.Handler)
+
+// The table of calls. A domain lists what it serves, one line for each procedure: the right that it takes and the
+// function that answers. In, Signed and On fit a function of the domain to a call.
+
+// Call serves a procedure that takes one message and gives one.
+func Call[Q, A any](procedure, right string, do func(context.Context, *Q) (*A, error)) Mount {
+	return serve(procedure, right, func(opts ...connect.HandlerOption) http.Handler {
+		return connect.NewUnaryHandler(procedure, func(ctx context.Context, r *connect.Request[Q]) (
+			*connect.Response[A], error) {
+			out, err := do(ctx, r.Msg)
+			if err != nil {
+				return nil, err
+			}
+			return connect.NewResponse(out), nil
+		}, opts...)
+	})
+}
+
+// Stream serves a procedure that takes one message and sends many.
+func Stream[Q, A any](procedure, right string,
+	do func(context.Context, *Q, *connect.ServerStream[A]) error) Mount {
+	return serve(procedure, right, func(opts ...connect.HandlerOption) http.Handler {
+		return connect.NewServerStreamHandler(procedure, func(ctx context.Context, r *connect.Request[Q],
+			st *connect.ServerStream[A]) error {
+			return do(ctx, r.Msg, st)
+		}, opts...)
+	})
+}
+
+// Upload serves a procedure that receives many messages and gives one.
+func Upload[Q, A any](procedure, right string,
+	do func(context.Context, *connect.ClientStream[Q]) (*A, error)) Mount {
+	return serve(procedure, right, func(opts ...connect.HandlerOption) http.Handler {
+		return connect.NewClientStreamHandler(procedure, func(ctx context.Context, st *connect.ClientStream[Q]) (
+			*connect.Response[A], error) {
+			out, err := do(ctx, st)
+			if err != nil {
+				return nil, err
+			}
+			return connect.NewResponse(out), nil
+		}, opts...)
+	})
+}
+
+// serve registers the right that a procedure takes and mounts its handler.
+func serve(procedure, right string, handler func(...connect.HandlerOption) http.Handler) Mount {
+	access.Register(map[string]string{procedure: right})
+	return func(opts ...connect.HandlerOption) (string, http.Handler) { return procedure, handler(opts...) }
+}
+
+// Scoped is a message that names the scope it is for.
+type Scoped interface {
+	GetScope() *commonv1.Scope
+}
+
+// In calls a function of a domain in the scope that the message names.
+func In[M Scoped, A any](do func(context.Context, scope.Scope, M) (A, error)) func(context.Context, M) (A, error) {
+	return func(ctx context.Context, m M) (out A, err error) {
+		sc, err := ScopeOf(ctx, m.GetScope())
+		if err != nil {
+			return out, err
+		}
+		return do(scope.With(ctx, sc), sc, m)
+	}
+}
+
+// Signed is In for a function that also asks who does it.
+func Signed[M interface {
+	Scoped
+	GetAuthor() *commonv1.Author
+}, A any](do func(context.Context, scope.Scope, M, *commonv1.Author) (A, error)) func(context.Context, M) (A, error) {
+	return In(func(ctx context.Context, sc scope.Scope, m M) (A, error) {
+		return do(ctx, sc, m, By(ctx, m.GetAuthor()))
+	})
+}
+
+// Open opens a domain in the scope that a message names.
+func Open[T any](ctx context.Context, m Scoped, open func(context.Context, scope.Scope) (T, error)) (out T, err error) {
+	sc, err := ScopeOf(ctx, m.GetScope())
+	if err != nil {
+		return out, err
+	}
+	return open(ctx, sc)
+}
+
+// On opens a domain in the scope that the message names and calls a function of it.
+func On[T any, M Scoped, A any](open func(context.Context, scope.Scope) (T, error),
+	do func(T, context.Context, M) (A, error)) func(context.Context, M) (A, error) {
+	return In(func(ctx context.Context, sc scope.Scope, m M) (out A, err error) {
+		on, err := open(ctx, sc)
+		if err != nil {
+			return out, err
+		}
+		return do(on, ctx, m)
+	})
+}
+
+// Into carries a value of the domain over into the message that answers a call, by the names of its JSON.
+func Into[A, M any, P interface {
+	*A
+	proto.Message
+}](do func(context.Context, M) (any, error)) func(context.Context, M) (*A, error) {
+	return func(ctx context.Context, m M) (*A, error) { return As[A, P](do(ctx, m)) }
+}
+
+// With gives calls one more option, after those that all calls share.
+func With(o connect.HandlerOption, calls ...Mount) []Mount {
+	out := make([]Mount, len(calls))
+	for i, m := range calls {
+		out[i] = func(opts ...connect.HandlerOption) (string, http.Handler) { return m(append(opts, o)...) }
+	}
+	return out
+}
 
 // Server serves every mounted domain on one address.
 type Server struct {

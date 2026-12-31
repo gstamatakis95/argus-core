@@ -37,7 +37,6 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	ingestv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ingest/v1/ingestv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
@@ -308,21 +307,6 @@ func (g *Ingest) Content(ctx context.Context, content, format, ref, title string
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return line
-}
-
-// The access actions of IngestService: reading documents is ontology.read, and adding them sources.upload.
-
-// init registers the actions of the service's procedures.
-func init() {
-	r, w := access.OntologyRead, access.SourcesUpload
-	access.Register(map[string]string{
-		ingestv1connect.IngestServiceGetDocumentProcedure: r,
-		ingestv1connect.IngestServiceWatchProcedure:       r,
-		ingestv1connect.IngestServiceSearchProcedure:      r,
-		ingestv1connect.IngestServiceUploadProcedure:      w,
-		ingestv1connect.IngestServiceParseProcedure:       w,
-		ingestv1connect.IngestServicePutDocumentProcedure: w,
-	})
 }
 
 // Removing a source. Deleting a document is a statement on the transaction axis: from now on it is no longer part of
@@ -1146,26 +1130,24 @@ func (g *Ingest) rename(ctx context.Context, docID, old, ref string) error {
 // The argus.ingest.v1.IngestService handler: each call is bound to its scope (the request's, else the call's) and
 // answered from the domain.
 
-// Handler serves IngestService over an Ingest.
-type Handler struct {
-	G    *Ingest
-	Poll time.Duration // how often Watch looks for new events, 500ms when unset
-}
+// The access actions of IngestService: reading documents is ontology.read, and adding them sources.upload.
 
-var _ ingestv1connect.IngestServiceHandler = (*Handler)(nil)
-
-// bind returns the domain for the scope of a request.
-func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (*Ingest, error) {
-	s, err := rpc.ScopeOf(ctx, sc)
-	if err != nil {
-		return nil, err
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (g *Ingest) Calls() []rpc.Mount {
+	read, upload := access.OntologyRead, access.SourcesUpload
+	return []rpc.Mount{
+		rpc.Call(ingestv1connect.IngestServiceGetDocumentProcedure, read, rpc.On(g.For, (*Ingest).getDocument)),
+		rpc.Stream(ingestv1connect.IngestServiceWatchProcedure, read, g.follow),
+		rpc.Call(ingestv1connect.IngestServiceSearchProcedure, read, rpc.On(g.For, (*Ingest).search)),
+		rpc.Upload(ingestv1connect.IngestServiceUploadProcedure, upload, g.receive),
+		rpc.Call(ingestv1connect.IngestServiceParseProcedure, upload, parsed),
+		rpc.Call(ingestv1connect.IngestServicePutDocumentProcedure, upload, rpc.On(g.For, (*Ingest).putDocument)),
 	}
-	return h.G.For(ctx, s)
 }
 
-// Upload receives a header and the file's bytes, stores them and queues the reading.
-func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.UploadChunk]) (
-	*connect.Response[ingestv1.UploadResponse], error) {
+// receive takes a header and the file's bytes, stores them and queues the reading.
+func (g *Ingest) receive(ctx context.Context, st *connect.ClientStream[ingestv1.UploadChunk]) (
+	*ingestv1.UploadResponse, error) {
 	var head *ingestv1.UploadHeader
 	var data bytes.Buffer
 	for st.Receive() {
@@ -1176,7 +1158,7 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 		if head == nil {
 			return nil, fault.Invalid("the header comes first")
 		}
-		if int64(data.Len()) <= int64(h.G.maxMB(ctx))*1024*1024 {
+		if int64(data.Len()) <= int64(g.maxMB(ctx))*1024*1024 {
 			data.Write(st.Msg().GetData())
 		}
 	}
@@ -1186,7 +1168,7 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 	if head == nil {
 		return nil, fault.Invalid("no header")
 	}
-	g, err := h.bind(ctx, head.GetScope())
+	g, err := rpc.Open(ctx, head, g.For)
 	if err != nil {
 		return nil, err
 	}
@@ -1196,27 +1178,21 @@ func (h *Handler) Upload(ctx context.Context, st *connect.ClientStream[ingestv1.
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&ingestv1.UploadResponse{UploadId: v.ID, Duplicate: v.Duplicate}), nil
+	return &ingestv1.UploadResponse{UploadId: v.ID, Duplicate: v.Duplicate}, nil
 }
 
-// Parse reads a file and writes nothing.
-func (h *Handler) Parse(ctx context.Context, r *connect.Request[ingestv1.ParseRequest]) (
-	*connect.Response[ingestv1.ParseResponse], error) {
-	raw, err := Bytes(ctx, CleanName(r.Msg.GetFilename()), r.Msg.GetData(), "")
+// parsed reads a file and writes nothing.
+func parsed(ctx context.Context, m *ingestv1.ParseRequest) (*ingestv1.ParseResponse, error) {
+	raw, err := Bytes(ctx, CleanName(m.GetFilename()), m.GetData(), "")
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&ingestv1.ParseResponse{Document: rawMessage(raw)}), nil
+	return &ingestv1.ParseResponse{Document: rawMessage(raw)}, nil
 }
 
-// PutDocument stores a document given as text: parsed in its format, else as given.
-func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.PutDocumentRequest]) (
-	*connect.Response[ingestv1.PutDocumentResponse], error) {
-	g, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	m := r.Msg
+// putDocument stores a document given as text: parsed in its format, else as given.
+func (g *Ingest) putDocument(ctx context.Context, m *ingestv1.PutDocumentRequest) (
+	*ingestv1.PutDocumentResponse, error) {
 	content := m.GetContent().GetStringValue()
 	if _, text := m.GetContent().GetKind().(*structpb.Value_StringValue); !text && m.GetContent() != nil {
 		b, err := m.GetContent().MarshalJSON()
@@ -1229,6 +1205,7 @@ func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.P
 		return nil, fault.Invalid("ref and content are required")
 	}
 	var id string
+	var err error
 	if format := givenFormat(m); format != "" {
 		id, err = g.Content(ctx, content, format, m.GetRef(), m.GetTitle(), m.GetMeta().AsMap())
 	} else {
@@ -1238,7 +1215,7 @@ func (h *Handler) PutDocument(ctx context.Context, r *connect.Request[ingestv1.P
 		return nil, err
 	}
 	d, err := g.document(ctx, id)
-	return rpc.Reply(&ingestv1.PutDocumentResponse{Id: id, Revision: d.GetRevision()}, err)
+	return &ingestv1.PutDocumentResponse{Id: id, Revision: d.GetRevision()}, err
 }
 
 // givenFormat is the format that content is read in: the one given, else the one it looks like. It is empty for content
@@ -1290,14 +1267,9 @@ func (g *Ingest) document(ctx context.Context, id string) (*ingestv1.Document, e
 	return docMessage(d, true), nil
 }
 
-// GetDocument reads one document with its body and blocks.
-func (h *Handler) GetDocument(ctx context.Context, r *connect.Request[ingestv1.GetDocumentRequest]) (
-	*connect.Response[ingestv1.Document], error) {
-	g, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	return rpc.Reply(g.document(ctx, r.Msg.GetId()))
+// getDocument reads one document with its body and blocks.
+func (g *Ingest) getDocument(ctx context.Context, m *ingestv1.GetDocumentRequest) (*ingestv1.Document, error) {
+	return g.document(ctx, m.GetId())
 }
 
 // atOf is the time a context looks at.
@@ -1308,21 +1280,16 @@ func atOf(ctx context.Context) documents.At {
 	return documents.At{}
 }
 
-// Search ranks passages, or whole documents, for a text.
-func (h *Handler) Search(ctx context.Context, r *connect.Request[ingestv1.SearchRequest]) (
-	*connect.Response[ingestv1.SearchResponse], error) {
-	g, err := h.bind(ctx, r.Msg.GetScope())
-	if err != nil {
-		return nil, err
-	}
-	limit := int(r.Msg.GetLimit())
+// search ranks passages, or whole documents, for a text.
+func (g *Ingest) search(ctx context.Context, m *ingestv1.SearchRequest) (*ingestv1.SearchResponse, error) {
+	limit := int(m.GetLimit())
 	if limit <= 0 {
 		limit = 10
 	}
-	q := documents.SearchQuery{Text: r.Msg.GetQuery(), Whole: r.Msg.GetWhole(), SourceType: r.Msg.GetSourceType(),
+	q := documents.SearchQuery{Text: m.GetQuery(), Whole: m.GetWhole(), SourceType: m.GetSourceType(),
 		Limit: min(limit, 200), At: atOf(ctx)}
 	q.Pool = max(50, q.Limit)
-	if ids := r.Msg.GetDocumentIds(); len(ids) > 0 {
+	if ids := m.GetDocumentIds(); len(ids) > 0 {
 		q.DocIDs = ids
 	}
 	hits, err := g.Library().Search(ctx, g.st.Scope(), q)
@@ -1333,7 +1300,7 @@ func (h *Handler) Search(ctx context.Context, r *connect.Request[ingestv1.Search
 	for _, x := range hits {
 		out.Hits = append(out.Hits, hitMessage(x))
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // hitMessage shapes one hit.
@@ -1350,18 +1317,17 @@ func hitMessage(x documents.Hit) *ingestv1.SearchHit {
 	return m
 }
 
-// Watch streams document events after a sequence number until the call ends.
-func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRequest],
+// followPoll is how often follow looks for new events.
+var followPoll = 500 * time.Millisecond
+
+// follow streams document events after a sequence number until the call ends.
+func (g *Ingest) follow(ctx context.Context, m *ingestv1.WatchRequest,
 	st *connect.ServerStream[ingestv1.DocumentEvent]) error {
-	g, err := h.bind(ctx, r.Msg.GetScope())
+	g, err := rpc.Open(ctx, m, g.For)
 	if err != nil {
 		return err
 	}
-	poll := h.Poll
-	if poll <= 0 {
-		poll = 500 * time.Millisecond
-	}
-	after, log := r.Msg.GetAfterSeq(), &store.Patience{}
+	after, log := m.GetAfterSeq(), &store.Patience{}
 	for {
 		evs, err := g.settledEvents(ctx, log, after, 500)
 		if err != nil {
@@ -1376,7 +1342,7 @@ func (h *Handler) Watch(ctx context.Context, r *connect.Request[ingestv1.WatchRe
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(poll):
+		case <-time.After(followPoll):
 		}
 	}
 }

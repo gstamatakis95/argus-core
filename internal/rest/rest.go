@@ -335,30 +335,37 @@ func (g *API) calls() []rpc.Mount {
 
 // object serves a call whose answer is an object. Whoever calls it needs the right.
 func object[Q any](procedure, right string, answer func(context.Context, *Q) (any, error)) rpc.Mount {
-	return unary(procedure, right, func(ctx context.Context, m *Q) (*connect.Response[structpb.Struct], error) {
-		return rpc.As[structpb.Struct](answer(ctx, m))
-	})
+	return rpc.Call(procedure, right, rpc.Into[structpb.Struct](checked(answer)))
 }
 
 // list serves a call whose answer is a list of objects.
 func list[Q any](procedure, right string, answer func(context.Context, *Q) (any, error)) rpc.Mount {
-	return unary(procedure, right, func(ctx context.Context, m *Q) (*connect.Response[commonv1.Items], error) {
-		items, err := answer(ctx, m)
-		return rpc.As[commonv1.Items](map[string]any{"items": items}, err)
-	})
+	return rpc.Call(procedure, right, rpc.Into[commonv1.Items](func(ctx context.Context, m *Q) (any, error) {
+		items, err := checked(answer)(ctx, m)
+		return map[string]any{"items": items}, err
+	}))
 }
 
-// unary serves one call.
-func unary[Q, A any](procedure, right string, do func(context.Context, *Q) (*connect.Response[A], error)) rpc.Mount {
-	access.Register(map[string]string{procedure: right})
-	return func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return procedure, connect.NewUnaryHandler(procedure, func(ctx context.Context, r *connect.Request[Q]) (
-			*connect.Response[A], error) {
-			if err := counts(r.Any()); err != nil {
-				return nil, err
-			}
-			return do(ctx, r.Msg)
-		}, opts...)
+// on opens what a call works on, a domain or the whole workbench in the scope of the caller, and hands it to the
+// function that answers.
+func on[T, Q any](open func(context.Context) (T, error),
+	answer func(context.Context, T, *Q) (any, error)) func(context.Context, *Q) (any, error) {
+	return func(ctx context.Context, m *Q) (any, error) {
+		in, err := open(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return answer(ctx, in, m)
+	}
+}
+
+// checked refuses a request with a negative number before it is answered.
+func checked[Q any](answer func(context.Context, *Q) (any, error)) func(context.Context, *Q) (any, error) {
+	return func(ctx context.Context, m *Q) (any, error) {
+		if err := counts(m); err != nil {
+			return nil, err
+		}
+		return answer(ctx, m)
 	}
 }
 
@@ -541,10 +548,11 @@ func (g *API) sourcesCalls() []rpc.Mount {
 	read, upload := access.OntologyRead, access.SourcesUpload
 	return []rpc.Mount{
 		object(knowledgev1connect.SourcesServiceListSourcesProcedure, read, g.listSources),
-		object(knowledgev1connect.SourcesServiceGetSourceProcedure, read, g.getSource),
-		object(knowledgev1connect.SourcesServiceDeleteSourceProcedure, access.SourcesDelete, g.deleteSource),
+		object(knowledgev1connect.SourcesServiceGetSourceProcedure, read, on(g.load, g.getSource)),
+		object(knowledgev1connect.SourcesServiceDeleteSourceProcedure, access.SourcesDelete,
+			on(g.d.IngestIn, g.deleteSource)),
 		object(knowledgev1connect.SourcesServiceListUploadsProcedure, read, g.listUploads),
-		object(knowledgev1connect.SourcesServiceSyncSourcesProcedure, upload, g.syncSources),
+		object(knowledgev1connect.SourcesServiceSyncSourcesProcedure, upload, on(g.d.IngestIn, g.syncSources)),
 	}
 }
 
@@ -553,35 +561,43 @@ func (g *API) knowledgeCalls() []rpc.Mount {
 	read, decide, edit, upload := access.OntologyRead, access.ReviewDecide, access.OntologyEdit, access.SourcesUpload
 	return []rpc.Mount{
 		object(knowledgev1connect.KnowledgeServiceListEntitiesProcedure, read, g.listEntities),
-		object(knowledgev1connect.KnowledgeServiceGetEntityProcedure, read, g.getEntity),
-		object(knowledgev1connect.KnowledgeServiceAddEntityProcedure, upload, g.addEntity),
-		object(knowledgev1connect.KnowledgeServiceEditEntityProcedure, decide, g.editEntity),
+		object(knowledgev1connect.KnowledgeServiceGetEntityProcedure, read, on(g.load, g.getEntity)),
+		object(knowledgev1connect.KnowledgeServiceAddEntityProcedure, upload, on(g.load, g.addEntity)),
+		object(knowledgev1connect.KnowledgeServiceEditEntityProcedure, decide, on(g.load, g.editEntity)),
 		object(knowledgev1connect.KnowledgeServiceMergeEntitiesProcedure, decide, g.mergeEntities),
-		object(knowledgev1connect.KnowledgeServiceKeepEntitiesApartProcedure, decide, g.keepEntitiesApart),
-		object(knowledgev1connect.KnowledgeServiceRetypeEntitiesProcedure, decide, g.retypeEntities),
-		object(knowledgev1connect.KnowledgeServiceSetEntityValidityProcedure, decide, g.setEntityValidity),
-		object(knowledgev1connect.KnowledgeServiceGetSummaryProcedure, read, g.getSummary),
-		list(knowledgev1connect.KnowledgeServiceListSummariesProcedure, read, g.listSummaries),
+		object(knowledgev1connect.KnowledgeServiceKeepEntitiesApartProcedure, decide, on(g.load, g.keepEntitiesApart)),
+		object(knowledgev1connect.KnowledgeServiceRetypeEntitiesProcedure, decide,
+			on(g.d.KnowledgeIn, g.retypeEntities)),
+		object(knowledgev1connect.KnowledgeServiceSetEntityValidityProcedure, decide,
+			on(g.d.KnowledgeIn, g.setEntityValidity)),
+		object(knowledgev1connect.KnowledgeServiceGetSummaryProcedure, read, on(g.d.KnowledgeIn, g.getSummary)),
+		list(knowledgev1connect.KnowledgeServiceListSummariesProcedure, read, on(g.d.KnowledgeIn, g.listSummaries)),
 		object(knowledgev1connect.KnowledgeServiceWriteSummaryProcedure, decide, g.writeSummary),
-		object(knowledgev1connect.KnowledgeServiceRefreshSummaryProcedure, decide, g.refreshSummary),
-		object(knowledgev1connect.KnowledgeServiceReleaseSummaryProcedure, decide, g.releaseSummary),
-		object(knowledgev1connect.KnowledgeServiceListFactsProcedure, read, g.listFacts),
-		object(knowledgev1connect.KnowledgeServiceGetFactProcedure, read, g.getFact),
+		object(knowledgev1connect.KnowledgeServiceRefreshSummaryProcedure, decide,
+			on(g.d.KnowledgeIn, g.refreshSummary)),
+		object(knowledgev1connect.KnowledgeServiceReleaseSummaryProcedure, decide,
+			on(g.d.KnowledgeIn, g.releaseSummary)),
+		object(knowledgev1connect.KnowledgeServiceListFactsProcedure, read, on(g.load, g.listFacts)),
+		object(knowledgev1connect.KnowledgeServiceGetFactProcedure, read, on(g.load, g.getFact)),
 		object(knowledgev1connect.KnowledgeServiceAddFactProcedure, upload, g.addFact),
-		object(knowledgev1connect.KnowledgeServiceAddFactsProcedure, upload, g.addFacts),
-		object(knowledgev1connect.KnowledgeServiceEditFactProcedure, decide, g.editFact),
-		object(knowledgev1connect.KnowledgeServiceSetFactValidityProcedure, decide, g.setFactValidity),
+		object(knowledgev1connect.KnowledgeServiceAddFactsProcedure, upload, on(g.d.ReviewIn, g.addFacts)),
+		object(knowledgev1connect.KnowledgeServiceEditFactProcedure, decide, on(g.load, g.editFact)),
+		object(knowledgev1connect.KnowledgeServiceSetFactValidityProcedure, decide,
+			on(g.d.KnowledgeIn, g.setFactValidity)),
 		list(knowledgev1connect.KnowledgeServiceListCandidatesProcedure, read, g.listCandidates),
-		list(knowledgev1connect.KnowledgeServiceListMergesProcedure, read, g.listMerges),
-		object(knowledgev1connect.KnowledgeServiceUndoMergeProcedure, decide, g.undoMerge),
-		list(knowledgev1connect.KnowledgeServiceListContradictionsProcedure, read, g.listContradictions),
-		object(knowledgev1connect.KnowledgeServiceUndoContradictionProcedure, decide, g.undoContradiction),
-		list(knowledgev1connect.KnowledgeServiceListDuplicateFactsProcedure, read, g.listDuplicateFacts),
-		object(knowledgev1connect.KnowledgeServiceMergeDuplicateFactsProcedure, decide, g.mergeDuplicateFacts),
-		object(knowledgev1connect.KnowledgeServiceRunPassesProcedure, edit, g.runPasses),
-		object(knowledgev1connect.KnowledgeServiceGetGraphProcedure, read, g.getGraph),
+		list(knowledgev1connect.KnowledgeServiceListMergesProcedure, read, on(g.d.KnowledgeIn, g.listMerges)),
+		object(knowledgev1connect.KnowledgeServiceUndoMergeProcedure, decide, on(g.d.KnowledgeIn, g.undoMerge)),
+		list(knowledgev1connect.KnowledgeServiceListContradictionsProcedure, read, on(g.load, g.listContradictions)),
+		object(knowledgev1connect.KnowledgeServiceUndoContradictionProcedure, decide,
+			on(g.d.KnowledgeIn, g.undoContradiction)),
+		list(knowledgev1connect.KnowledgeServiceListDuplicateFactsProcedure, read,
+			on(g.d.KnowledgeIn, g.listDuplicateFacts)),
+		object(knowledgev1connect.KnowledgeServiceMergeDuplicateFactsProcedure, decide,
+			on(g.d.KnowledgeIn, g.mergeDuplicateFacts)),
+		object(knowledgev1connect.KnowledgeServiceRunPassesProcedure, edit, on(g.d.KnowledgeIn, g.runPasses)),
+		object(knowledgev1connect.KnowledgeServiceGetGraphProcedure, read, on(g.load, g.getGraph)),
 		list(knowledgev1connect.KnowledgeServiceListFactsBetweenProcedure, read, g.listFactsBetween),
-		object(knowledgev1connect.KnowledgeServiceFindPathsProcedure, read, g.findPaths),
+		object(knowledgev1connect.KnowledgeServiceFindPathsProcedure, read, on(g.load, g.findPaths)),
 	}
 }
 
@@ -596,7 +612,7 @@ func (g *API) historyCalls() []rpc.Mount {
 		object(knowledgev1connect.HistoryServiceListRangeProcedure, read, g.listRange),
 		object(knowledgev1connect.HistoryServiceListLearnedProcedure, read, g.listLearned),
 		object(knowledgev1connect.HistoryServiceGetPlaneProcedure, read, g.getPlane),
-		object(knowledgev1connect.HistoryServiceGetTimelineProcedure, read, g.getTimeline),
+		object(knowledgev1connect.HistoryServiceGetTimelineProcedure, read, on(g.load, g.getTimeline)),
 		object(knowledgev1connect.HistoryServiceGetFilmProcedure, read, g.getFilm),
 		object(knowledgev1connect.HistoryServiceExplainSnapshotProcedure, read, g.explainSnapshot),
 		object(knowledgev1connect.HistoryServiceCheckVersionsProcedure, read, g.checkVersions),
@@ -609,21 +625,21 @@ func (g *API) ontologyCalls() []rpc.Mount {
 	read, edit := access.OntologyRead, access.OntologyEdit
 	return []rpc.Mount{
 		object(registryv1connect.OntologyServiceGetDocumentProcedure, read, g.getDocument),
-		object(registryv1connect.OntologyServiceGetGraphProcedure, read, g.getOntologyGraph),
-		object(registryv1connect.OntologyServiceGetPageProcedure, read, g.getPage),
-		list(registryv1connect.OntologyServiceListVersionsProcedure, read, g.listOntologyVersions),
+		object(registryv1connect.OntologyServiceGetGraphProcedure, read, on(g.load, g.getOntologyGraph)),
+		object(registryv1connect.OntologyServiceGetPageProcedure, read, on(g.load, g.getPage)),
+		list(registryv1connect.OntologyServiceListVersionsProcedure, read, on(g.d.RegistryIn, g.listOntologyVersions)),
 		object(registryv1connect.OntologyServiceCompareVersionsProcedure, read, g.compareVersions),
-		object(registryv1connect.OntologyServiceCheckOntologyProcedure, read, g.checkOntology),
+		object(registryv1connect.OntologyServiceCheckOntologyProcedure, read, on(g.d.RegistryIn, g.checkOntology)),
 		object(registryv1connect.OntologyServiceEditOntologyProcedure, edit, g.editOntology),
 		object(registryv1connect.OntologyServicePinElementProcedure, edit, g.pinElement),
-		object(registryv1connect.OntologyServiceCreateDraftProcedure, edit, g.createDraft),
+		object(registryv1connect.OntologyServiceCreateDraftProcedure, edit, on(g.d.RegistryIn, g.createDraft)),
 		object(registryv1connect.OntologyServiceApplyDraftProcedure, edit, g.applyDraft),
-		list(registryv1connect.OntologyServiceListChangesProcedure, read, g.listChanges),
-		object(registryv1connect.OntologyServiceGetChangeProcedure, read, g.getChange),
+		list(registryv1connect.OntologyServiceListChangesProcedure, read, on(g.d.RegistryIn, g.listChanges)),
+		object(registryv1connect.OntologyServiceGetChangeProcedure, read, on(g.load, g.getChange)),
 		object(registryv1connect.OntologyServiceDecideChangeProcedure, edit, g.decideChange),
 		object(registryv1connect.OntologyServiceRevertChangeProcedure, edit, g.revertChange),
-		object(registryv1connect.OntologyServiceListDuplicatesProcedure, read, g.listDuplicates),
-		object(registryv1connect.OntologyServiceCompareElementsProcedure, read, g.compareElements),
+		object(registryv1connect.OntologyServiceListDuplicatesProcedure, read, on(g.load, g.listDuplicates)),
+		object(registryv1connect.OntologyServiceCompareElementsProcedure, read, on(g.load, g.compareElements)),
 		object(registryv1connect.OntologyServiceKeepApartProcedure, edit, g.keepApart),
 	}
 }
@@ -633,16 +649,16 @@ func (g *API) reviewCalls() []rpc.Mount {
 	read, decide, edit := access.OntologyRead, access.ReviewDecide, access.OntologyEdit
 	return []rpc.Mount{
 		list(reviewv1connect.ReviewServiceListItemsProcedure, read, g.listItems),
-		object(reviewv1connect.ReviewServiceDecideItemProcedure, decide, g.decideItem),
+		object(reviewv1connect.ReviewServiceDecideItemProcedure, decide, on(g.d.ReviewIn, g.decideItem)),
 		object(reviewv1connect.ReviewServiceTagProcedure, decide, g.tag),
 		object(reviewv1connect.ReviewServiceTagManyProcedure, decide, g.tagMany),
 		object(reviewv1connect.ReviewServiceListSuggestionsProcedure, read, g.listSuggestions),
-		object(reviewv1connect.ReviewServiceDecideSuggestionProcedure, decide, g.decideSuggestion),
-		list(reviewv1connect.ReviewServiceListRulesProcedure, read, g.listRules),
+		object(reviewv1connect.ReviewServiceDecideSuggestionProcedure, decide, on(g.d.ReviewIn, g.decideSuggestion)),
+		list(reviewv1connect.ReviewServiceListRulesProcedure, read, on(g.load, g.listRules)),
 		object(reviewv1connect.ReviewServiceAddRuleProcedure, edit, g.addRule),
-		object(reviewv1connect.ReviewServiceDeleteRuleProcedure, edit, g.deleteRule),
-		object(reviewv1connect.ReviewServiceGetLearningProcedure, read, g.getLearning),
-		object(reviewv1connect.ReviewServiceCalibrateProcedure, decide, g.calibrate),
+		object(reviewv1connect.ReviewServiceDeleteRuleProcedure, edit, on(g.d.ReviewIn, g.deleteRule)),
+		object(reviewv1connect.ReviewServiceGetLearningProcedure, read, on(g.d.ReviewIn, g.getLearning)),
+		object(reviewv1connect.ReviewServiceCalibrateProcedure, decide, on(g.d.ReviewIn, g.calibrate)),
 		object(reviewv1connect.ReviewServiceListAgentChangesProcedure, read, g.listAgentChanges),
 		object(reviewv1connect.ReviewServiceUndoAgentChangeProcedure, read, g.undoAgentChange),
 	}
@@ -652,33 +668,33 @@ func (g *API) reviewCalls() []rpc.Mount {
 func (g *API) teamCalls() []rpc.Mount {
 	read, decide, edit := access.OntologyRead, access.ReviewDecide, access.OntologyEdit
 	return []rpc.Mount{
-		object(reviewv1connect.TeamServiceGetMeProcedure, access.WorkspaceRead, g.getMe),
+		object(reviewv1connect.TeamServiceGetMeProcedure, access.WorkspaceRead, on(g.d.ReviewIn, g.getMe)),
 		object(reviewv1connect.TeamServicePulseProcedure, read, g.pulse),
-		list(reviewv1connect.TeamServiceListMembersProcedure, read, g.listMembers),
-		object(reviewv1connect.TeamServiceGetInboxProcedure, read, g.getInbox),
-		object(reviewv1connect.TeamServiceMarkReadProcedure, read, g.markRead),
+		list(reviewv1connect.TeamServiceListMembersProcedure, read, on(g.d.ReviewIn, g.listMembers)),
+		object(reviewv1connect.TeamServiceGetInboxProcedure, read, on(g.d.ReviewIn, g.getInbox)),
+		object(reviewv1connect.TeamServiceMarkReadProcedure, read, on(g.d.ReviewIn, g.markRead)),
 		object(reviewv1connect.TeamServiceListWorkProcedure, read, g.listWork),
 		object(reviewv1connect.TeamServiceGetMarksProcedure, read, g.getMarks),
-		list(reviewv1connect.TeamServiceListCommentsProcedure, read, g.listComments),
-		object(reviewv1connect.TeamServiceAddCommentProcedure, read, g.addComment),
-		object(reviewv1connect.TeamServiceResolveThreadProcedure, read, g.resolveThread),
-		object(reviewv1connect.TeamServiceListDiscussionsProcedure, read, g.listDiscussions),
-		object(reviewv1connect.TeamServiceAssignProcedure, decide, g.assign),
-		object(reviewv1connect.TeamServiceFinishAssignmentProcedure, decide, g.finishAssignment),
-		object(reviewv1connect.TeamServiceSetOwnerProcedure, edit, g.setOwner),
-		list(reviewv1connect.TeamServiceListProposalsProcedure, read, g.listProposals),
-		object(reviewv1connect.TeamServiceGetProposalProcedure, read, g.getProposal),
-		object(reviewv1connect.TeamServicePreviewProposalProcedure, read, g.previewProposal),
-		object(reviewv1connect.TeamServiceProposeProcedure, read, g.propose),
-		object(reviewv1connect.TeamServiceVoteProcedure, read, g.vote),
+		list(reviewv1connect.TeamServiceListCommentsProcedure, read, on(g.d.ReviewIn, g.listComments)),
+		object(reviewv1connect.TeamServiceAddCommentProcedure, read, on(g.d.ReviewIn, g.addComment)),
+		object(reviewv1connect.TeamServiceResolveThreadProcedure, read, on(g.d.ReviewIn, g.resolveThread)),
+		object(reviewv1connect.TeamServiceListDiscussionsProcedure, read, on(g.d.ReviewIn, g.listDiscussions)),
+		object(reviewv1connect.TeamServiceAssignProcedure, decide, on(g.d.ReviewIn, g.assign)),
+		object(reviewv1connect.TeamServiceFinishAssignmentProcedure, decide, on(g.d.ReviewIn, g.finishAssignment)),
+		object(reviewv1connect.TeamServiceSetOwnerProcedure, edit, on(g.d.ReviewIn, g.setOwner)),
+		list(reviewv1connect.TeamServiceListProposalsProcedure, read, on(g.d.ReviewIn, g.listProposals)),
+		object(reviewv1connect.TeamServiceGetProposalProcedure, read, on(g.load, g.getProposal)),
+		object(reviewv1connect.TeamServicePreviewProposalProcedure, read, on(g.load, g.previewProposal)),
+		object(reviewv1connect.TeamServiceProposeProcedure, read, on(g.d.ReviewIn, g.propose)),
+		object(reviewv1connect.TeamServiceVoteProcedure, read, on(g.d.ReviewIn, g.vote)),
 		object(reviewv1connect.TeamServiceDecideProposalProcedure, edit, g.decideProposal),
-		object(reviewv1connect.TeamServiceListConflictsProcedure, read, g.listConflicts),
+		object(reviewv1connect.TeamServiceListConflictsProcedure, read, on(g.load, g.listConflicts)),
 		object(reviewv1connect.TeamServiceListActivityProcedure, read, g.listActivity),
-		object(reviewv1connect.TeamServiceGetQualityProcedure, read, g.getQuality),
+		object(reviewv1connect.TeamServiceGetQualityProcedure, read, on(g.d.ReviewIn, g.getQuality)),
 		list(reviewv1connect.TeamServiceGetGlossaryProcedure, read, g.getGlossary),
-		list(reviewv1connect.TeamServiceListViewsProcedure, read, g.listViews),
-		object(reviewv1connect.TeamServiceSaveViewProcedure, read, g.saveView),
-		object(reviewv1connect.TeamServiceDeleteViewProcedure, read, g.deleteView),
+		list(reviewv1connect.TeamServiceListViewsProcedure, read, on(g.d.ReviewIn, g.listViews)),
+		object(reviewv1connect.TeamServiceSaveViewProcedure, read, on(g.d.ReviewIn, g.saveView)),
+		object(reviewv1connect.TeamServiceDeleteViewProcedure, read, on(g.d.ReviewIn, g.deleteView)),
 	}
 }
 
@@ -686,10 +702,10 @@ func (g *API) teamCalls() []rpc.Mount {
 func (g *API) workbenchCalls() []rpc.Mount {
 	read := access.OntologyRead
 	return []rpc.Mount{
-		object(workbenchv1connect.WorkbenchServiceGetOverviewProcedure, read, g.getOverview),
+		object(workbenchv1connect.WorkbenchServiceGetOverviewProcedure, read, on(g.load, g.getOverview)),
 		object(workbenchv1connect.WorkbenchServiceGetMetricsProcedure, read, g.getMetrics),
 		object(workbenchv1connect.WorkbenchServiceSearchAllProcedure, read, g.searchAll),
-		object(workbenchv1connect.WorkbenchServiceListHistoryProcedure, read, g.listHistory),
+		object(workbenchv1connect.WorkbenchServiceListHistoryProcedure, read, on(g.load, g.listHistory)),
 		list(workbenchv1connect.WorkbenchServiceListLogProcedure, read, g.listLog),
 	}
 }

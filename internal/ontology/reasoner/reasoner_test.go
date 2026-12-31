@@ -31,7 +31,6 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
@@ -93,12 +92,11 @@ type noData struct {
 }
 
 // Export exports no instances, and everything else as the registry does.
-func (n noData) Export(ctx context.Context, r *connect.Request[registryv1.ExportRequest]) (
-	*connect.Response[registryv1.ExportResponse], error) {
-	if r.Msg.GetFormat() == "instances" {
-		return connect.NewResponse(&registryv1.ExportResponse{}), nil
+func (n noData) Export(ctx context.Context, m *registryv1.ExportRequest) (*registryv1.ExportResponse, error) {
+	if m.GetFormat() == "instances" {
+		return &registryv1.ExportResponse{}, nil
 	}
-	return n.Service.Export(ctx, r)
+	return n.Service.Export(ctx, m)
 }
 
 // boats is an ontology with something for every place an axiom can go.
@@ -127,11 +125,11 @@ const boats = `@prefix : <http://boats.example/#> . @prefix owl: <http://www.w3.
 func importing(t *testing.T, s *Service, m *reasonerv1.ImportRequest) *reasonerv1.ImportResponse {
 	t.Helper()
 	m.Scope, m.Author = acme, &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}
-	r, err := s.Import(context.Background(), connect.NewRequest(m))
+	r, err := s.Import(context.Background(), m)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r.Msg
+	return r
 }
 
 // TestImportRefusesContradictions checks that a document that contradicts itself is not written unless asked to.
@@ -187,7 +185,7 @@ func TestImportXML(t *testing.T) {
 	for _, doc := range []string{"", "<http://a> <http://b> .", "<?xml version=\"1.0\"?><a>",
 		"<http://a> <http://b> 1 ."} {
 		r := &reasonerv1.ImportRequest{Scope: acme, Document: doc}
-		_, err := s.Import(context.Background(), connect.NewRequest(r))
+		_, err := s.Import(context.Background(), r)
 		if rpc.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Errorf("%q: %v", doc, err)
 		}
@@ -215,11 +213,11 @@ func TestOurOwnExportComesBackWhole(t *testing.T) {
 		t.Errorf("skipped %v, statements %v", got.GetSkipped(), got.GetStatements())
 	}
 	ex, err := s.Registry.Export(context.Background(),
-		connect.NewRequest(&registryv1.ExportRequest{Scope: acme, Format: "owl"}))
+		&registryv1.ExportRequest{Scope: acme, Format: "owl"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if back := graphOf(t, string(ex.Msg.GetBody())); !slices.Equal(back, graphOf(t, doc)) {
+	if back := graphOf(t, string(ex.GetBody())); !slices.Equal(back, graphOf(t, doc)) {
 		t.Errorf("came back as\n%s", strings.Join(back, "\n"))
 	}
 	again := importing(t, s, &reasonerv1.ImportRequest{Document: doc})
@@ -274,10 +272,10 @@ type counting struct {
 }
 
 // GetOntology counts and answers.
-func (c *counting) GetOntology(ctx context.Context, r *connect.Request[registryv1.GetOntologyRequest]) (
-	*connect.Response[registryv1.GetOntologyResponse], error) {
+func (c *counting) GetOntology(ctx context.Context, m *registryv1.GetOntologyRequest) (
+	*registryv1.GetOntologyResponse, error) {
 	c.reads++
-	return c.noData.GetOntology(ctx, r)
+	return c.noData.GetOntology(ctx, m)
 }
 
 // events makes statements that hold one after the other, each for a year.
@@ -299,8 +297,8 @@ func TestMomentsShareWhatIsTheSame(t *testing.T) {
 	if len(r.GetStatements()) != maxMoments || reg.reads != 1 || len(s.cache.order) != 1+maxMoments {
 		t.Fatalf("%d statements, %d reads, %d models", len(r.GetStatements()), reg.reads, len(s.cache.order))
 	}
-	_, err := s.Assert(ctx, connect.NewRequest(&reasonerv1.AssertRequest{Scope: acme,
-		Statements: events(maxMoments + 1)}))
+	_, err := s.Assert(ctx, &reasonerv1.AssertRequest{Scope: acme,
+		Statements: events(maxMoments + 1)})
 	if rpc.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "split it") {
 		t.Fatalf("too many moments: %v", err)
 	}
@@ -310,12 +308,12 @@ func TestMomentsShareWhatIsTheSame(t *testing.T) {
 	for _, st := range r.GetStatements() {
 		ids = append(ids, st.GetId())
 	}
-	_, err = s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: ids}))
+	_, err = s.Retract(ctx, &reasonerv1.RetractRequest{Scope: acme, Ids: ids})
 	if rpc.CodeOf(err) != connect.CodeInvalidArgument || reg.reads != 0 {
 		t.Fatalf("retracting at too many moments: %v after %d reads", err, reg.reads)
 	}
-	gone, err := s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: ids[1:]}))
-	if err != nil || !gone.Msg.GetCommitted() || reg.reads != 1 {
+	gone, err := s.Retract(ctx, &reasonerv1.RetractRequest{Scope: acme, Ids: ids[1:]})
+	if err != nil || !gone.GetCommitted() || reg.reads != 1 {
 		t.Fatalf("%v %v after %d reads", gone, err, reg.reads)
 	}
 	var one []*reasonerv1.Statement
@@ -339,14 +337,13 @@ const (
 
 // cars is a registry with one ontology.
 type cars struct {
-	registryv1connect.UnimplementedRegistryServiceHandler
+	Ontologies
 }
 
 // GetOntology returns vehicles, engines and people.
-func (cars) GetOntology(context.Context, *connect.Request[registryv1.GetOntologyRequest]) (
-	*connect.Response[registryv1.GetOntologyResponse], error) {
+func (cars) GetOntology(context.Context, *registryv1.GetOntologyRequest) (*registryv1.GetOntologyResponse, error) {
 	object := registryv1.PropertyKind_PROPERTY_KIND_OBJECT
-	return connect.NewResponse(&registryv1.GetOntologyResponse{Ontology: &registryv1.Ontology{
+	return &registryv1.GetOntologyResponse{Ontology: &registryv1.Ontology{
 		Classes: []*registryv1.ClassDef{
 			{Id: "c_vehicle", Label: "Vehicle"},
 			{Id: "c_car", Label: "Car", Aliases: []string{"Automobile"}, Parent: "c_vehicle"},
@@ -357,7 +354,7 @@ func (cars) GetOntology(context.Context, *connect.Request[registryv1.GetOntology
 		Properties: []*registryv1.PropertyDef{
 			{Id: "p_comp", Label: "component of", Kind: object, Domain: "c_engine"},
 			{Id: "p_owned", Label: "owned by", Kind: object, Range: "c_person"},
-		}}}), nil
+		}}}, nil
 }
 
 // garage is a knowledge graph of one engine in one car.
@@ -395,26 +392,26 @@ var acme = &commonv1.Scope{Tenant: "acme", Namespace: "kb1"}
 // assert adds statements and fails the test when they are refused.
 func assert(t *testing.T, s *Service, sts ...*reasonerv1.Statement) *reasonerv1.ChangeResponse {
 	t.Helper()
-	r, err := s.Assert(context.Background(), connect.NewRequest(&reasonerv1.AssertRequest{Scope: acme, Statements: sts,
-		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}}))
+	r, err := s.Assert(context.Background(), &reasonerv1.AssertRequest{Scope: acme, Statements: sts,
+		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.Msg.GetCommitted() {
-		t.Fatalf("refused: %v", r.Msg.GetContradictions())
+	if !r.GetCommitted() {
+		t.Fatalf("refused: %v", r.GetContradictions())
 	}
-	return r.Msg
+	return r
 }
 
 // isPart asks whether a is part of b.
 func isPart(t *testing.T, s *Service, sc *commonv1.Scope, a, b string, at *commonv1.TimePoint) *reasonerv1.Answer {
 	t.Helper()
-	r, err := s.IsPartOf(context.Background(), connect.NewRequest(&reasonerv1.IsPartOfRequest{Scope: sc, Part: a,
-		Whole: b, At: at}))
+	r, err := s.IsPartOf(context.Background(), &reasonerv1.IsPartOfRequest{Scope: sc, Part: a,
+		Whole: b, At: at})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r.Msg
+	return r
 }
 
 // TestContradictionsAreRefused writes nothing for a change that contradicts, unless it is told to.
@@ -423,17 +420,17 @@ func TestContradictionsAreRefused(t *testing.T) {
 	ctx := context.Background()
 	req := &reasonerv1.AssertRequest{Scope: acme, Statements: []*reasonerv1.Statement{
 		SubClass(Named("Car"), Named("Person"))}}
-	r, err := s.Assert(ctx, connect.NewRequest(req))
-	if err != nil || r.Msg.GetCommitted() || len(r.Msg.GetContradictions()) != 1 ||
-		r.Msg.GetContradictions()[0].GetText() != "there can be no Car" {
+	r, err := s.Assert(ctx, req)
+	if err != nil || r.GetCommitted() || len(r.GetContradictions()) != 1 ||
+		r.GetContradictions()[0].GetText() != "there can be no Car" {
 		t.Fatalf("%v %v", r, err)
 	}
 	req.Policy = reasonerv1.Policy_POLICY_ACCEPT_ALL
-	if r, err = s.Assert(ctx, connect.NewRequest(req)); err != nil || !r.Msg.GetCommitted() {
+	if r, err = s.Assert(ctx, req); err != nil || !r.GetCommitted() {
 		t.Fatalf("accept all: %v %v", r, err)
 	}
-	c, err := s.Consistency(ctx, connect.NewRequest(&reasonerv1.ConsistencyRequest{Scope: acme}))
-	if err != nil || c.Msg.GetConsistent() || len(c.Msg.GetContradictions()[0].GetBecause()) != 3 {
+	c, err := s.Consistency(ctx, &reasonerv1.ConsistencyRequest{Scope: acme})
+	if err != nil || c.GetConsistent() || len(c.GetContradictions()[0].GetBecause()) != 3 {
 		t.Fatalf("%v %v", c, err)
 	}
 }
@@ -450,8 +447,8 @@ func TestBothTimeAxes(t *testing.T) {
 		t.Fatalf("the same statement twice: %v", again)
 	}
 	known := timestamppb.Now()
-	r, err := s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: []string{id}}))
-	if err != nil || !r.Msg.GetCommitted() || len(r.Msg.GetLost()) == 0 {
+	r, err := s.Retract(ctx, &reasonerv1.RetractRequest{Scope: acme, Ids: []string{id}})
+	if err != nil || !r.GetCommitted() || len(r.GetLost()) == 0 {
 		t.Fatalf("%v %v", r, err)
 	}
 	for _, c := range []struct {
@@ -467,7 +464,7 @@ func TestBothTimeAxes(t *testing.T) {
 		}
 	}
 	for _, id := range []string{id, "registry:c_car/parent", "fact:f_1"} {
-		_, err := s.Retract(ctx, connect.NewRequest(&reasonerv1.RetractRequest{Scope: acme, Ids: []string{id}}))
+		_, err := s.Retract(ctx, &reasonerv1.RetractRequest{Scope: acme, Ids: []string{id}})
 		if rpc.CodeOf(err) != connect.CodeNotFound {
 			t.Fatalf("retracting %s: %v", id, err)
 		}
@@ -479,15 +476,15 @@ func TestListAndRefusals(t *testing.T) {
 	s := newService(t)
 	ctx := context.Background()
 	assert(t, s, partOf("Engine", "Car", ""), partOf("Wheel", "Car", ""), partOf("Spoke", "Wheel", ""))
-	l, err := s.ListStatements(ctx, connect.NewRequest(&reasonerv1.ListStatementsRequest{Scope: acme, About: "wheel",
-		Page: &commonv1.PageRequest{Size: 1}}))
-	if err != nil || l.Msg.GetPage().GetTotal() != 2 || l.Msg.GetPage().GetNext() != "1" ||
-		l.Msg.GetStatements()[0].GetProvenance().GetAuthor().GetId() != "m1" {
+	l, err := s.ListStatements(ctx, &reasonerv1.ListStatementsRequest{Scope: acme, About: "wheel",
+		Page: &commonv1.PageRequest{Size: 1}})
+	if err != nil || l.GetPage().GetTotal() != 2 || l.GetPage().GetNext() != "1" ||
+		l.GetStatements()[0].GetProvenance().GetAuthor().GetId() != "m1" {
 		t.Fatalf("%v %v", l, err)
 	}
 	for _, st := range []*reasonerv1.Statement{partOf("Bank", "Car", ""), partOf("", "Car", ""), {}, nil} {
-		if _, err := s.Ask(ctx, connect.NewRequest(&reasonerv1.AskRequest{Scope: acme,
-			Statement: st})); rpc.CodeOf(err) != connect.CodeInvalidArgument {
+		if _, err := s.Ask(ctx, &reasonerv1.AskRequest{Scope: acme,
+			Statement: st}); rpc.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("%v: %v", st, err)
 		}
 	}
@@ -497,12 +494,12 @@ func TestListAndRefusals(t *testing.T) {
 func TestStatementsSayNames(t *testing.T) {
 	s := newService(t)
 	assert(t, s, partOf("e_1", "e_3", ""), partOf("Wheel 7", "e_2", ""))
-	r, err := s.ListStatements(context.Background(), connect.NewRequest(&reasonerv1.ListStatementsRequest{Scope: acme}))
+	r, err := s.ListStatements(context.Background(), &reasonerv1.ListStatementsRequest{Scope: acme})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, st := range r.Msg.GetStatements() {
+	for _, st := range r.GetStatements() {
 		got = append(got, st.GetText())
 	}
 	said := strings.Join(got, "; ")
@@ -577,25 +574,24 @@ id:e_3 rdfs:label "Ann" .
 id:e_4 a ont:c_car, ont:c_vehicle ; rdfs:label "Blue car" ; ont:p_comp id:e_2 .`
 
 // Export writes the shapes and the data above.
-func (cars) Export(_ context.Context, r *connect.Request[registryv1.ExportRequest]) (
-	*connect.Response[registryv1.ExportResponse], error) {
-	body := map[string]string{"shacl": carShapes, "instances": carData}[r.Msg.GetFormat()]
-	return connect.NewResponse(&registryv1.ExportResponse{Body: []byte(body)}), nil
+func (cars) Export(_ context.Context, m *registryv1.ExportRequest) (*registryv1.ExportResponse, error) {
+	body := map[string]string{"shacl": carShapes, "instances": carData}[m.GetFormat()]
+	return &registryv1.ExportResponse{Body: []byte(body)}, nil
 }
 
 // validate runs a validation and returns the answer with its results in words.
 func validate(t *testing.T, s *Service, m *reasonerv1.ValidateRequest) (*reasonerv1.ValidateResponse, string) {
 	t.Helper()
 	m.Scope = acme
-	r, err := s.Validate(context.Background(), connect.NewRequest(m))
+	r, err := s.Validate(context.Background(), m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var said []string
-	for _, x := range r.Msg.GetResults() {
+	for _, x := range r.GetResults() {
 		said = append(said, x.GetText())
 	}
-	return r.Msg, strings.Join(said, "\n")
+	return r, strings.Join(said, "\n")
 }
 
 // TestValidateOntology checks the shapes of the ontology on the data.
@@ -630,8 +626,8 @@ func TestValidateRefuses(t *testing.T) {
 		`ont:S a sh:NodeShape ; sh:targetClass ont:owned_by .`:               `"owned_by" among the classes`,
 		`ont:S a sh:NodeShape ; sh:targetSubjectsOf ont:Car .`:               `"Car" among the relations`,
 	} {
-		_, err := s.Validate(context.Background(), connect.NewRequest(&reasonerv1.ValidateRequest{Scope: acme,
-			Shapes: shapes}))
+		_, err := s.Validate(context.Background(), &reasonerv1.ValidateRequest{Scope: acme,
+			Shapes: shapes})
 		if err == nil || rpc.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", shapes, err)
 		}
@@ -645,20 +641,19 @@ type garageOf struct {
 }
 
 // GetOntology adds the class "Owned By".
-func (g garageOf) GetOntology(ctx context.Context, r *connect.Request[registryv1.GetOntologyRequest]) (
-	*connect.Response[registryv1.GetOntologyResponse], error) {
-	o, err := g.cars.GetOntology(ctx, r)
-	o.Msg.Ontology.Classes = append(o.Msg.Ontology.Classes, &registryv1.ClassDef{Id: "c_owned", Label: "Owned By"})
+func (g garageOf) GetOntology(ctx context.Context, m *registryv1.GetOntologyRequest) (
+	*registryv1.GetOntologyResponse, error) {
+	o, err := g.cars.GetOntology(ctx, m)
+	o.Ontology.Classes = append(o.Ontology.Classes, &registryv1.ClassDef{Id: "c_owned", Label: "Owned By"})
 	return o, err
 }
 
 // Export writes the data.
-func (g garageOf) Export(ctx context.Context, r *connect.Request[registryv1.ExportRequest]) (
-	*connect.Response[registryv1.ExportResponse], error) {
-	if g.data != "" && r.Msg.GetFormat() == "instances" {
-		return connect.NewResponse(&registryv1.ExportResponse{Body: []byte(shapePrefixes + g.data)}), nil
+func (g garageOf) Export(ctx context.Context, m *registryv1.ExportRequest) (*registryv1.ExportResponse, error) {
+	if g.data != "" && m.GetFormat() == "instances" {
+		return &registryv1.ExportResponse{Body: []byte(shapePrefixes + g.data)}, nil
 	}
-	return g.cars.Export(ctx, r)
+	return g.cars.Export(ctx, m)
 }
 
 // TestValidateKeepsTerms checks that a node that is no entity keeps its IRI in what follows, and that a value that is

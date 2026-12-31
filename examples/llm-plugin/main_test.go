@@ -4,13 +4,13 @@ package main
 
 import (
 	"context"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"connectrpc.com/connect"
 
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	models "github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
@@ -18,9 +18,9 @@ import (
 
 // TestEcho dials the plug-in and calls stream, embed and decide on it.
 func TestEcho(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.Handle(models.ProviderHandler(echo{emb: textutil.NewLabelEmbedder(8)}))
-	srv := httptest.NewServer(mux)
+	calls := rpc.NewServer(nil)
+	calls.Mount(models.ProviderCalls(echo{emb: textutil.NewLabelEmbedder(8)})...)
+	srv := httptest.NewServer(calls.Mux)
 	defer srv.Close()
 	ctx := context.Background()
 	p, err := llmgateway.DialPlugin(ctx, srv.Client(), srv.URL, connect.WithProtoJSON())

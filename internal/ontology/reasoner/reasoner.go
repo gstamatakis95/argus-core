@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -24,7 +23,6 @@ import (
 	"time"
 	"unicode"
 
-	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -33,7 +31,6 @@ import (
 	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1/reasonerv1connect"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
-	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1/registryv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
@@ -216,27 +213,6 @@ func (s *Store) Retract(ctx context.Context, sc scope.Scope, ids []string, by *c
 	return out, err
 }
 
-// The access actions of ReasonerService: questions read the ontology, statements edit it.
-
-// init registers the actions of the service's procedures.
-func init() {
-	r := access.OntologyRead
-	access.Register(map[string]string{
-		reasonerv1connect.ReasonerServiceAskProcedure:            r,
-		reasonerv1connect.ReasonerServiceIsAProcedure:            r,
-		reasonerv1connect.ReasonerServiceIsPartOfProcedure:       r,
-		reasonerv1connect.ReasonerServiceExplainProcedure:        r,
-		reasonerv1connect.ReasonerServiceWhyNotProcedure:         r,
-		reasonerv1connect.ReasonerServiceDescribeProcedure:       r,
-		reasonerv1connect.ReasonerServiceConsistencyProcedure:    r,
-		reasonerv1connect.ReasonerServiceValidateProcedure:       r,
-		reasonerv1connect.ReasonerServiceListStatementsProcedure: r,
-		reasonerv1connect.ReasonerServiceAssertProcedure:         access.OntologyEdit,
-		reasonerv1connect.ReasonerServiceImportProcedure:         access.OntologyEdit,
-		reasonerv1connect.ReasonerServiceRetractProcedure:        access.OntologyEdit,
-	})
-}
-
 // Changing: adding and retracting statements, with what each change adds to and takes from what follows.
 
 const (
@@ -253,9 +229,7 @@ func checkValidity(v *commonv1.Validity) error {
 }
 
 // Assert adds statements, all or none.
-func (s *Service) Assert(ctx context.Context, r *connect.Request[reasonerv1.AssertRequest]) (
-	*connect.Response[reasonerv1.ChangeResponse], error) {
-	m := r.Msg
+func (s *Service) Assert(ctx context.Context, m *reasonerv1.AssertRequest) (*reasonerv1.ChangeResponse, error) {
 	if n := len(m.GetStatements()); n == 0 || n > maxStatements {
 		return nil, fault.Invalid("between 1 and %d statements are needed, not %d", maxStatements, n)
 	}
@@ -268,7 +242,7 @@ func (s *Service) Assert(ctx context.Context, r *connect.Request[reasonerv1.Asse
 		out, err = s.assert(ctx, sc, m)
 		return err
 	})
-	return rpc.Reply(out, err)
+	return out, err
 }
 
 // assert judges the statements and writes them when they may be. Each is judged at a moment at which it holds, together
@@ -451,18 +425,17 @@ func (v *view) changes(listed []*reasonerv1.Entailment, facts []Fact) ([]*reason
 }
 
 // Retract ends statements that were added here.
-func (s *Service) Retract(ctx context.Context, r *connect.Request[reasonerv1.RetractRequest]) (
-	*connect.Response[reasonerv1.ChangeResponse], error) {
-	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
+func (s *Service) Retract(ctx context.Context, m *reasonerv1.RetractRequest) (*reasonerv1.ChangeResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
 	var out *reasonerv1.ChangeResponse
 	err = s.Store.Change(ctx, sc, func(ctx context.Context) error {
-		out, err = s.retract(ctx, sc, r.Msg)
+		out, err = s.retract(ctx, sc, m)
 		return err
 	})
-	return rpc.Reply(out, err)
+	return out, err
 }
 
 // retract judges the loss of the statements and ends them.
@@ -540,9 +513,8 @@ func missing(id string) string {
 }
 
 // ListStatements lists the statements that hold at a point, oldest first.
-func (s *Service) ListStatements(ctx context.Context, r *connect.Request[reasonerv1.ListStatementsRequest]) (
-	*connect.Response[reasonerv1.ListStatementsResponse], error) {
-	m := r.Msg
+func (s *Service) ListStatements(ctx context.Context, m *reasonerv1.ListStatementsRequest) (
+	*reasonerv1.ListStatementsResponse, error) {
 	v, err := s.viewOf(ctx, m.GetScope(), m.GetAt())
 	if err != nil {
 		return nil, err
@@ -571,7 +543,7 @@ func (s *Service) ListStatements(ctx context.Context, r *connect.Request[reasone
 	if end < len(keep) {
 		out.Page.Next = strconv.Itoa(end)
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // idsOf lists what a name may stand for, of any kind.
@@ -742,22 +714,21 @@ const (
 )
 
 // Import reads an OWL document and writes what it says.
-func (s *Service) Import(ctx context.Context, r *connect.Request[reasonerv1.ImportRequest]) (
-	*connect.Response[reasonerv1.ImportResponse], error) {
-	doc, err := readOWL(r.Msg)
+func (s *Service) Import(ctx context.Context, m *reasonerv1.ImportRequest) (*reasonerv1.ImportResponse, error) {
+	doc, err := readOWL(m)
 	if err != nil {
 		return nil, invalid(err)
 	}
-	sc, err := rpc.ScopeOf(ctx, r.Msg.GetScope())
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
 	if err != nil {
 		return nil, err
 	}
 	var out *reasonerv1.ImportResponse
 	err = s.Store.Change(ctx, sc, func(ctx context.Context) error {
-		out, err = s.imported(ctx, sc, r.Msg, doc)
+		out, err = s.imported(ctx, sc, m, doc)
 		return err
 	})
-	return rpc.Reply(out, err)
+	return out, err
 }
 
 // readOWL reads the document of a request.
@@ -850,16 +821,16 @@ func (s *Service) register(ctx context.Context, v *view, m *reasonerv1.ImportReq
 			break
 		}
 		req.DryRun = trial
-		r, err := s.Registry.Apply(ctx, connect.NewRequest(req))
+		r, err := s.Registry.Apply(ctx, req)
 		if err != nil {
 			return "", err
 		}
-		if f := r.Msg.GetFailures(); len(f) > 0 {
+		if f := r.GetFailures(); len(f) > 0 {
 			return "", fault.Conflict("the ontology refuses %d of %d changes, first: %s", len(f), len(ops),
 				f[0].GetMessage())
 		}
 		if !trial {
-			return r.Msg.GetChangeSet().GetId(), nil
+			return r.GetChangeSet().GetId(), nil
 		}
 	}
 	return "", nil
@@ -1982,21 +1953,40 @@ type Knowledge interface {
 		error)
 }
 
+// Ontologies is where the ontology of a scope is kept: the registry in this process.
+type Ontologies interface {
+	GetOntology(ctx context.Context, m *registryv1.GetOntologyRequest) (*registryv1.GetOntologyResponse, error)
+	Export(ctx context.Context, m *registryv1.ExportRequest) (*registryv1.ExportResponse, error)
+	Apply(ctx context.Context, m *registryv1.ApplyRequest) (*registryv1.ApplyResponse, error)
+}
+
 // Service implements ReasonerService. Registry is the ontology it reasons over. Knowledge may be nil, and then only
 // individuals named in statements are known.
 type Service struct {
 	Store     *Store
-	Registry  registryv1connect.RegistryServiceHandler
+	Registry  Ontologies
 	Knowledge Knowledge
 	cache     cache
 }
 
-var _ reasonerv1connect.ReasonerServiceHandler = (*Service)(nil)
+// The access actions of ReasonerService: questions read the ontology, statements edit it.
 
-// Mount returns the service's route for rpc.Server.
-func (s *Service) Mount() rpc.Mount {
-	return func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return reasonerv1connect.NewReasonerServiceHandler(s, opts...)
+// Calls are the procedures that the domain serves, each with the right it takes.
+func (s *Service) Calls() []rpc.Mount {
+	edit, read := access.OntologyEdit, access.OntologyRead
+	return []rpc.Mount{
+		rpc.Call(reasonerv1connect.ReasonerServiceAskProcedure, read, s.Ask),
+		rpc.Call(reasonerv1connect.ReasonerServiceIsAProcedure, read, s.IsA),
+		rpc.Call(reasonerv1connect.ReasonerServiceIsPartOfProcedure, read, s.IsPartOf),
+		rpc.Call(reasonerv1connect.ReasonerServiceExplainProcedure, read, s.Explain),
+		rpc.Call(reasonerv1connect.ReasonerServiceWhyNotProcedure, read, s.WhyNot),
+		rpc.Call(reasonerv1connect.ReasonerServiceDescribeProcedure, read, s.Describe),
+		rpc.Call(reasonerv1connect.ReasonerServiceConsistencyProcedure, read, s.Consistency),
+		rpc.Call(reasonerv1connect.ReasonerServiceValidateProcedure, read, s.Validate),
+		rpc.Call(reasonerv1connect.ReasonerServiceListStatementsProcedure, read, s.ListStatements),
+		rpc.Call(reasonerv1connect.ReasonerServiceAssertProcedure, edit, s.Assert),
+		rpc.Call(reasonerv1connect.ReasonerServiceImportProcedure, edit, s.Import),
+		rpc.Call(reasonerv1connect.ReasonerServiceRetractProcedure, edit, s.Retract),
 	}
 }
 
@@ -2115,23 +2105,21 @@ func (v *view) worded(st *reasonerv1.Statement) *reasonerv1.Statement {
 }
 
 // Ask says whether a statement follows.
-func (s *Service) Ask(ctx context.Context, r *connect.Request[reasonerv1.AskRequest]) (
-	*connect.Response[reasonerv1.Answer], error) {
-	q, err := s.prepare(ctx, r.Msg.GetScope(), r.Msg.GetAt(), r.Msg.GetStatement())
+func (s *Service) Ask(ctx context.Context, m *reasonerv1.AskRequest) (*reasonerv1.Answer, error) {
+	q, err := s.prepare(ctx, m.GetScope(), m.GetAt(), m.GetStatement())
 	if err != nil {
 		return nil, err
 	}
-	return rpc.Reply(q.answer())
+	return q.answer()
 }
 
 // IsA says whether every member of a class, or one individual, is in another class.
-func (s *Service) IsA(ctx context.Context, r *connect.Request[reasonerv1.IsARequest]) (
-	*connect.Response[reasonerv1.Answer], error) {
-	v, err := s.viewOf(ctx, r.Msg.GetScope(), r.Msg.GetAt())
+func (s *Service) IsA(ctx context.Context, m *reasonerv1.IsARequest) (*reasonerv1.Answer, error) {
+	v, err := s.viewOf(ctx, m.GetScope(), m.GetAt())
 	if err != nil {
 		return nil, err
 	}
-	st, err := v.isA(ctx, r.Msg.GetSub(), r.Msg.GetSup())
+	st, err := v.isA(ctx, m.GetSub(), m.GetSup())
 	if err != nil {
 		return nil, err
 	}
@@ -2139,7 +2127,7 @@ func (s *Service) IsA(ctx context.Context, r *connect.Request[reasonerv1.IsARequ
 	if err != nil {
 		return nil, err
 	}
-	return rpc.Reply(q.answer())
+	return q.answer()
 }
 
 // isA states that something is a member of a class, or every member of it when it is a class itself.
@@ -2157,13 +2145,12 @@ func (v *view) isA(ctx context.Context, sub, sup string) (*reasonerv1.Statement,
 // IsPartOf says whether every member of a class, or one individual, is part of a member of another class, or of
 // another individual. When that does not follow for two classes, it also looks at it from the whole: whether every
 // whole has such a part.
-func (s *Service) IsPartOf(ctx context.Context, r *connect.Request[reasonerv1.IsPartOfRequest]) (
-	*connect.Response[reasonerv1.Answer], error) {
-	v, err := s.viewOf(ctx, r.Msg.GetScope(), r.Msg.GetAt())
+func (s *Service) IsPartOf(ctx context.Context, m *reasonerv1.IsPartOfRequest) (*reasonerv1.Answer, error) {
+	v, err := s.viewOf(ctx, m.GetScope(), m.GetAt())
 	if err != nil {
 		return nil, err
 	}
-	q, err := v.prepare(ctx, partOf(r.Msg.GetPart(), r.Msg.GetWhole(), r.Msg.GetRelation()))
+	q, err := v.prepare(ctx, partOf(m.GetPart(), m.GetWhole(), m.GetRelation()))
 	if err != nil {
 		return nil, err
 	}
@@ -2187,7 +2174,7 @@ func (s *Service) IsPartOf(ctx context.Context, r *connect.Request[reasonerv1.Is
 			out = back
 		}
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // limitOf is a request's limit, the default when unset, at most ten times the default.
@@ -2199,9 +2186,8 @@ func limitOf(n int32, def int) int {
 }
 
 // Explain lists the smallest sets of statements a conclusion follows from.
-func (s *Service) Explain(ctx context.Context, r *connect.Request[reasonerv1.ExplainRequest]) (
-	*connect.Response[reasonerv1.ExplainResponse], error) {
-	q, err := s.prepare(ctx, r.Msg.GetScope(), r.Msg.GetAt(), r.Msg.GetStatement())
+func (s *Service) Explain(ctx context.Context, m *reasonerv1.ExplainRequest) (*reasonerv1.ExplainResponse, error) {
+	q, err := s.prepare(ctx, m.GetScope(), m.GetAt(), m.GetStatement())
 	if err != nil {
 		return nil, err
 	}
@@ -2211,9 +2197,9 @@ func (s *Service) Explain(ctx context.Context, r *connect.Request[reasonerv1.Exp
 	}
 	out := &reasonerv1.ExplainResponse{Truth: got.Truth, Complete: true}
 	if got.Truth != reasonerv1.Truth_TRUTH_YES {
-		return connect.NewResponse(out), nil
+		return out, nil
 	}
-	sets, complete, err := q.b.Explain(ctx, q.st, limitOf(r.Msg.GetLimit(), 5))
+	sets, complete, err := q.b.Explain(ctx, q.st, limitOf(m.GetLimit(), 5))
 	if err != nil {
 		return nil, invalid(err)
 	}
@@ -2221,13 +2207,12 @@ func (s *Service) Explain(ctx context.Context, r *connect.Request[reasonerv1.Exp
 	for _, set := range sets {
 		out.Reasons = append(out.Reasons, &reasonerv1.Justification{Statements: q.v.told(set)})
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // WhyNot lists single statements that would make a statement follow.
-func (s *Service) WhyNot(ctx context.Context, r *connect.Request[reasonerv1.WhyNotRequest]) (
-	*connect.Response[reasonerv1.WhyNotResponse], error) {
-	q, err := s.prepare(ctx, r.Msg.GetScope(), r.Msg.GetAt(), r.Msg.GetStatement())
+func (s *Service) WhyNot(ctx context.Context, m *reasonerv1.WhyNotRequest) (*reasonerv1.WhyNotResponse, error) {
+	q, err := s.prepare(ctx, m.GetScope(), m.GetAt(), m.GetStatement())
 	if err != nil {
 		return nil, err
 	}
@@ -2240,7 +2225,7 @@ func (s *Service) WhyNot(ctx context.Context, r *connect.Request[reasonerv1.WhyN
 	case reasonerv1.Truth_TRUTH_NO:
 		out.Blocker = q.v.proof(got.Proof)
 	case reasonerv1.Truth_TRUTH_UNKNOWN:
-		repairs, err := q.b.WhyNot(ctx, q.st, limitOf(r.Msg.GetLimit(), 5))
+		repairs, err := q.b.WhyNot(ctx, q.st, limitOf(m.GetLimit(), 5))
 		if err != nil {
 			return nil, invalid(err)
 		}
@@ -2249,22 +2234,21 @@ func (s *Service) WhyNot(ctx context.Context, r *connect.Request[reasonerv1.WhyN
 				SideEffects: int32(min(x.SideEffects, 1<<30))})
 		}
 	}
-	return connect.NewResponse(out), nil
+	return out, nil
 }
 
 // Describe lists what follows about one term.
-func (s *Service) Describe(ctx context.Context, r *connect.Request[reasonerv1.DescribeRequest]) (
-	*connect.Response[reasonerv1.DescribeResponse], error) {
-	v, err := s.viewOf(ctx, r.Msg.GetScope(), r.Msg.GetAt())
+func (s *Service) Describe(ctx context.Context, m *reasonerv1.DescribeRequest) (*reasonerv1.DescribeResponse, error) {
+	v, err := s.viewOf(ctx, m.GetScope(), m.GetAt())
 	if err != nil {
 		return nil, err
 	}
-	kind, id, err := v.term(ctx, anyTerm, strings.TrimSpace(r.Msg.GetName()))
+	kind, id, err := v.term(ctx, anyTerm, strings.TrimSpace(m.GetName()))
 	if err != nil {
 		return nil, invalid(err)
 	}
 	if kind == anyTerm {
-		return nil, fault.NotFound("%s", r.Msg.GetName()+" is not known")
+		return nil, fault.NotFound("%s", m.GetName()+" is not known")
 	}
 	b, err := v.base()
 	if err != nil {
@@ -2277,8 +2261,8 @@ func (s *Service) Describe(ctx context.Context, r *connect.Request[reasonerv1.De
 		}
 	}
 	Sort(facts)
-	return connect.NewResponse(&reasonerv1.DescribeResponse{Name: id, Kind: kind,
-		Label: v.names.labels[kind][id], Entailments: v.entailments(facts)}), nil
+	return &reasonerv1.DescribeResponse{Name: id, Kind: kind,
+		Label: v.names.labels[kind][id], Entailments: v.entailments(facts)}, nil
 }
 
 // entailments writes facts as messages.
@@ -2292,9 +2276,9 @@ func (v *view) entailments(facts []Fact) []*reasonerv1.Entailment {
 }
 
 // Consistency lists the contradictions of the ontology and the added statements, and the rules that do not go together.
-func (s *Service) Consistency(ctx context.Context, r *connect.Request[reasonerv1.ConsistencyRequest]) (
-	*connect.Response[reasonerv1.ConsistencyResponse], error) {
-	v, err := s.viewOf(ctx, r.Msg.GetScope(), r.Msg.GetAt())
+func (s *Service) Consistency(ctx context.Context, m *reasonerv1.ConsistencyRequest) (
+	*reasonerv1.ConsistencyResponse, error) {
+	v, err := s.viewOf(ctx, m.GetScope(), m.GetAt())
 	if err != nil {
 		return nil, err
 	}
@@ -2303,8 +2287,8 @@ func (s *Service) Consistency(ctx context.Context, r *connect.Request[reasonerv1
 		return nil, invalid(err)
 	}
 	cs := v.contradictions(b.Conflicts())
-	return connect.NewResponse(&reasonerv1.ConsistencyResponse{Consistent: len(cs) == 0, Contradictions: cs,
-		Warnings: v.warnings()}), nil
+	return &reasonerv1.ConsistencyResponse{Consistent: len(cs) == 0, Contradictions: cs,
+		Warnings: v.warnings()}, nil
 }
 
 // contradictions writes conflicts as messages.
@@ -2462,12 +2446,12 @@ func (t Toolset) isA(ctx context.Context, v *view, in toolArgs) (map[string]any,
 	if err := v.known(ctx, in.Thing, in.Kind); err != nil {
 		return nil, err
 	}
-	r, err := t.S.IsA(ctx, connect.NewRequest(&reasonerv1.IsARequest{Scope: v.scope(), Sub: in.Thing, Sup: in.Kind,
-		At: v.at}))
+	r, err := t.S.IsA(ctx, &reasonerv1.IsARequest{Scope: v.scope(), Sub: in.Thing, Sup: in.Kind,
+		At: v.at})
 	if err != nil {
 		return nil, err
 	}
-	return answerOf(r.Msg), nil
+	return answerOf(r), nil
 }
 
 // isPartOf answers is_part_of.
@@ -2475,13 +2459,13 @@ func (t Toolset) isPartOf(ctx context.Context, v *view, in toolArgs) (map[string
 	if err := errors.Join(v.known(ctx, in.Part, in.Whole), v.relation(in.Relation)); err != nil {
 		return nil, err
 	}
-	r, err := t.S.IsPartOf(ctx, connect.NewRequest(&reasonerv1.IsPartOfRequest{Scope: v.scope(), Part: in.Part,
-		Whole: in.Whole, Relation: in.Relation, At: v.at}))
+	r, err := t.S.IsPartOf(ctx, &reasonerv1.IsPartOfRequest{Scope: v.scope(), Part: in.Part,
+		Whole: in.Whole, Relation: in.Relation, At: v.at})
 	if err != nil {
 		return nil, err
 	}
-	out := answerOf(r.Msg)
-	out["reading"] = r.Msg.GetReading()
+	out := answerOf(r)
+	out["reading"] = r.GetReading()
 	return out, nil
 }
 
@@ -2491,17 +2475,17 @@ func (t Toolset) why(ctx context.Context, v *view, in toolArgs) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	r, err := t.S.Explain(ctx, connect.NewRequest(&reasonerv1.ExplainRequest{Scope: v.scope(), Statement: st,
-		Limit: in.Limit, At: v.at}))
+	r, err := t.S.Explain(ctx, &reasonerv1.ExplainRequest{Scope: v.scope(), Statement: st,
+		Limit: in.Limit, At: v.at})
 	if err != nil {
 		return nil, err
 	}
 	reasons := []any{}
-	for _, x := range r.Msg.GetReasons() {
+	for _, x := range r.GetReasons() {
 		reasons = append(reasons, statementsOf(x.GetStatements()))
 	}
-	return map[string]any{"truth": truthWord(r.Msg.GetTruth()), "reasons": reasons,
-		"complete": r.Msg.GetComplete()}, nil
+	return map[string]any{"truth": truthWord(r.GetTruth()), "reasons": reasons,
+		"complete": r.GetComplete()}, nil
 }
 
 // whyNot answers why_not.
@@ -2510,17 +2494,17 @@ func (t Toolset) whyNot(ctx context.Context, v *view, in toolArgs) (map[string]a
 	if err != nil {
 		return nil, err
 	}
-	r, err := t.S.WhyNot(ctx, connect.NewRequest(&reasonerv1.WhyNotRequest{Scope: v.scope(), Statement: st,
-		Limit: in.Limit, At: v.at}))
+	r, err := t.S.WhyNot(ctx, &reasonerv1.WhyNotRequest{Scope: v.scope(), Statement: st,
+		Limit: in.Limit, At: v.at})
 	if err != nil {
 		return nil, err
 	}
 	would := []any{}
-	for _, x := range r.Msg.GetRepairs() {
+	for _, x := range r.GetRepairs() {
 		would = append(would, map[string]any{"statement": x.GetAdd().GetText(), "side_effects": x.GetSideEffects()})
 	}
-	out := map[string]any{"truth": truthWord(r.Msg.GetTruth()), "would_follow_with": would}
-	if b := r.Msg.GetBlocker(); b != nil {
+	out := map[string]any{"truth": truthWord(r.GetTruth()), "would_follow_with": would}
+	if b := r.GetBlocker(); b != nil {
 		out["ruled_out_by"] = proofLines(nil, b, 0)
 	}
 	return out, nil
@@ -2531,18 +2515,18 @@ func (t Toolset) describe(ctx context.Context, v *view, in toolArgs) (map[string
 	if err := v.known(ctx, in.Name); err != nil {
 		return nil, err
 	}
-	r, err := t.S.Describe(ctx, connect.NewRequest(&reasonerv1.DescribeRequest{Scope: v.scope(), Name: in.Name,
-		At: v.at}))
+	r, err := t.S.Describe(ctx, &reasonerv1.DescribeRequest{Scope: v.scope(), Name: in.Name,
+		At: v.at})
 	if err != nil {
 		return nil, err
 	}
 	follows := []any{}
-	for _, e := range r.Msg.GetEntailments() {
+	for _, e := range r.GetEntailments() {
 		follows = append(follows, map[string]any{"text": e.GetText(), "relation": e.GetRelation(),
 			"object": e.GetObject()})
 	}
-	kind := strings.ToLower(strings.TrimPrefix(r.Msg.GetKind().String(), "TERM_KIND_"))
-	return map[string]any{"id": r.Msg.GetName(), "label": r.Msg.GetLabel(), "kind": kind, "follows": follows}, nil
+	kind := strings.ToLower(strings.TrimPrefix(r.GetKind().String(), "TERM_KIND_"))
+	return map[string]any{"id": r.GetName(), "label": r.GetLabel(), "kind": kind, "follows": follows}, nil
 }
 
 // check answers check_data.
@@ -2551,17 +2535,17 @@ func (t Toolset) check(ctx context.Context, v *view, in toolArgs) (map[string]an
 	if limit <= 0 {
 		limit = 50
 	}
-	r, err := t.S.Validate(ctx, connect.NewRequest(&reasonerv1.ValidateRequest{Scope: v.scope(), Shapes: in.Shapes,
-		Names: in.Names, Limit: limit, At: v.at}))
+	r, err := t.S.Validate(ctx, &reasonerv1.ValidateRequest{Scope: v.scope(), Shapes: in.Shapes,
+		Names: in.Names, Limit: limit, At: v.at})
 	if err != nil {
 		return nil, err
 	}
 	results := []any{}
-	for _, x := range r.Msg.GetResults() {
+	for _, x := range r.GetResults() {
 		results = append(results, map[string]any{"entity": x.GetFocus(), "text": x.GetText(),
 			"severity": x.GetSeverity(), "only_after_reasoning": x.GetAfterReasoning()})
 	}
-	return map[string]any{"conforms": r.Msg.GetConforms(), "total": r.Msg.GetTotal(), "results": results}, nil
+	return map[string]any{"conforms": r.GetConforms(), "total": r.GetTotal(), "results": results}, nil
 }
 
 // answerOf shapes an answer: the verdict, the proof as indented lines and the statements it rests on.
@@ -2623,9 +2607,8 @@ const shapePrefixes = "@prefix sh: <" + rdf.SH + "> . @prefix ont: <" + rdf.ONT 
 	"> . @prefix owl: <" + rdf.OWL + "> . "
 
 // Validate checks the instance data against the ontology's shapes and the caller's own.
-func (s *Service) Validate(ctx context.Context, r *connect.Request[reasonerv1.ValidateRequest]) (
-	*connect.Response[reasonerv1.ValidateResponse], error) {
-	v, err := s.viewOf(ctx, r.Msg.GetScope(), r.Msg.GetAt())
+func (s *Service) Validate(ctx context.Context, m *reasonerv1.ValidateRequest) (*reasonerv1.ValidateResponse, error) {
+	v, err := s.viewOf(ctx, m.GetScope(), m.GetAt())
 	if err != nil {
 		return nil, err
 	}
@@ -2639,19 +2622,19 @@ func (s *Service) Validate(ctx context.Context, r *connect.Request[reasonerv1.Va
 			maxTriples)
 	}
 	v.meet(stated)
-	c := &checking{v: v, m: r.Msg, stated: stated}
-	return rpc.Reply(c.run(ctx))
+	c := &checking{v: v, m: m, stated: stated}
+	return c.run(ctx)
 }
 
 // export reads one of the registry's exports as a graph.
 func (v *view) export(ctx context.Context, format string) (*rdf.Graph, error) {
 	plain := false
-	r, err := v.s.Registry.Export(ctx, connect.NewRequest(&registryv1.ExportRequest{Scope: v.scope(), At: v.at,
-		Format: format, Review: &plain}))
+	r, err := v.s.Registry.Export(ctx, &registryv1.ExportRequest{Scope: v.scope(), At: v.at,
+		Format: format, Review: &plain})
 	if err != nil {
 		return nil, err
 	}
-	return rdf.ReadTurtle(string(r.Msg.GetBody()), "")
+	return rdf.ReadTurtle(string(r.GetBody()), "")
 }
 
 // checking is one validation: the view, the request, the data as stated and the data with what follows.
@@ -3125,12 +3108,12 @@ func (s *Service) open(ctx context.Context, sc scope.Scope, at *commonv1.TimePoi
 // ontology reads the ontology of a scope at a point.
 func (s *Service) ontology(ctx context.Context, sc scope.Scope, at *commonv1.TimePoint) (*registryv1.Ontology,
 	error) {
-	r, err := s.Registry.GetOntology(ctx, connect.NewRequest(&registryv1.GetOntologyRequest{Scope: scopeMsg(sc),
-		At: at}))
+	r, err := s.Registry.GetOntology(ctx, &registryv1.GetOntologyRequest{Scope: scopeMsg(sc),
+		At: at})
 	if err != nil {
 		return nil, err
 	}
-	return r.Msg.GetOntology(), nil
+	return r.GetOntology(), nil
 }
 
 // viewFrom makes a view of an ontology and the added statements that hold with it.

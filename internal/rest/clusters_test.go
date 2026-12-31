@@ -36,7 +36,7 @@ import (
 // grouped calls ClustersService, reads the answer into out and returns the status.
 func (l client) grouped(method, body string, out proto.Message) int {
 	l.t.Helper()
-	w := l.rpc((&clusters.Handler{S: l.d.Clusters}).Mount, method, body)
+	w := l.rpc(l.d.Clusters.Calls(), method, body)
 	return l.answered(method, w, out)
 }
 

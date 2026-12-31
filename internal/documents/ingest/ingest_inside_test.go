@@ -351,10 +351,9 @@ func TestSourceOfAnOlderVersionIsTakenOver(t *testing.T) {
 
 // client serves the handler and returns a client of it.
 func client(t *testing.T, e *env) ingestv1connect.IngestServiceClient {
+	followPoll = 10 * time.Millisecond
 	calls := rpc.NewServer(nil)
-	calls.Mount(func(opts ...connect.HandlerOption) (string, http.Handler) {
-		return ingestv1connect.NewIngestServiceHandler(&Handler{G: e.g, Poll: 10 * time.Millisecond}, opts...)
-	})
+	calls.Mount(e.g.Calls()...)
 	srv := httptest.NewUnstartedServer(calls.Mux)
 	srv.EnableHTTP2 = true
 	srv.StartTLS()
@@ -852,9 +851,8 @@ func TestTheDocumentLayerAnswersByItself(t *testing.T) {
 	e := open(t)
 	v := e.drop(t, Drop{Name: "plans.md", By: "George",
 		Data: []byte("# Plans\n\nAcme runs on the Summit plan.\n\n# Support\n\nGlobex asked for bulk export.\n")})
-	h := &Handler{G: e.g}
 	ask := func(q string, whole bool) []*ingestv1.SearchHit {
-		return must(h.Search(e.ctx, connect.NewRequest(&ingestv1.SearchRequest{Query: q, Whole: whole}))).Msg.GetHits()
+		return must(rpc.On(e.g.For, (*Ingest).search)(e.ctx, &ingestv1.SearchRequest{Query: q, Whole: whole})).GetHits()
 	}
 	hits := ask("which plan is Acme on", false)
 	check(t, all(len(hits) > 0), "nothing found")
