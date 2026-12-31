@@ -971,8 +971,13 @@ func (t testAnswerer) Answer(ctx context.Context, q answertests.Asked) (*answert
 	return replyOf(out), nil
 }
 
-// Check refuses options that no question can be asked with.
-func (testAnswerer) Check(o *pb.AskOptions) error {
+// Check refuses a namespace that nobody made or filled, and options that no question can be asked with.
+func (t testAnswerer) Check(ctx context.Context, target scope.Scope, o *pb.AskOptions) error {
+	if used, err := t.d.used(scope.With(ctx, target), target); err != nil {
+		return err
+	} else if !used {
+		return fault.NotFound("there is no namespace %q", target.Namespace)
+	}
 	if o.GetLimits().GetBudgetUsd() != 0 {
 		return fault.Invalid("a run has one budget for all its questions, budget_usd beside the options")
 	}

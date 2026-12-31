@@ -4295,18 +4295,20 @@ func (s *Store) MaxSeq(ctx context.Context) (int64, error) {
 	return store.Int(store.Row{"v": got[0]}, "v"), nil
 }
 
-// VersionInfo is one version of the ontology: its change set, when it was made and how many ops it has.
+// VersionInfo is one version of the ontology: its change set, when it was made, how many ops it has, and whether a
+// person or an agent made it.
 type VersionInfo struct {
 	Version     string `json:"version"`
 	ChangesetID string `json:"changeset_id"`
 	CreatedAt   string `json:"created_at"`
 	Ops         int    `json:"ops"`
+	AuthorKind  string `json:"author_kind"`
 }
 
 // Versions lists every version in order.
 func (s *Store) Versions(ctx context.Context) ([]VersionInfo, error) {
 	log, err := s.St.Rows(ctx, OpLog, store.Query{Order: []expr.Order{expr.Asc("seq")},
-		Cols: []string{"seq", "version", "changeset_id", "created_at"}})
+		Cols: []string{"seq", "version", "changeset_id", "created_at", "author_kind"}})
 	if err != nil {
 		return nil, err
 	}
@@ -4319,7 +4321,7 @@ func (s *Store) Versions(ctx context.Context) ([]VersionInfo, error) {
 			i = len(out)
 			idx[v] = i
 			out = append(out, VersionInfo{Version: v, ChangesetID: store.Str(r, "changeset_id"),
-				CreatedAt: store.Str(r, "created_at")})
+				CreatedAt: store.Str(r, "created_at"), AuthorKind: store.Str(r, "author_kind")})
 		}
 		out[i].Ops++
 	}

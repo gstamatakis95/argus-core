@@ -1005,6 +1005,27 @@ func TestAllowedValuesInAnyWriting(t *testing.T) {
 	l.want(!strings.Contains(broken, "not allowed"), "violations: %v", broken)
 }
 
+// TestAFactAboutWhatWaitsIsRefusedInWords accepts such a fact alone and with others, and gets the same sentence.
+func TestAFactAboutWhatWaitsIsRefusedInWords(t *testing.T) {
+	l, _, found, _ := fixedAccounts(t)
+	_, fact := found("Globex")
+	one := map[string]any{"kind": "fact", "id": fact, "review": "ACCEPTED"}
+	alone := string(l.do(400, "ReviewService/Tag", one))
+	failed := l.obj("ReviewService/TagMany", map[string]any{"items": []any{one}})["failed"].([]any)
+	l.want(len(failed) == 1, "failed: %v", failed)
+	why := basic.String(failed[0].(map[string]any)["error"])
+	l.want(strings.HasPrefix(why, "“Globex” is not on the fixed list") && strings.Contains(alone, why), "%s, alone %s",
+		why, alone)
+}
+
+// TestAVersionSaysWhoMadeIt changes the ontology by hand and reads who did it.
+func TestAVersionSaysWhoMadeIt(t *testing.T) {
+	l, _ := seats(t)
+	l.ops(map[string]any{"op": "add_class", "id": "cls_open", "label": "supplier"})
+	last := l.items("OntologyService/ListVersions", nil)[0]
+	l.want(last["author_kind"] == "human", "by hand: %v", last)
+}
+
 // TestAnUndoClosesAListAgain merges a fixed list into an open class, and opens it, and takes both back. What waited
 // waits again, unless a person decided about it in between.
 func TestAnUndoClosesAListAgain(t *testing.T) {

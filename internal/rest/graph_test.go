@@ -1422,6 +1422,8 @@ func TestAnswerTestsAskOptions(t *testing.T) {
 		_, err := l.d.Tests.StartRun(t.Context(), scope.Default, &pb.StartRunRequest{DatasetId: "any", Ask: o})
 		l.want(errors.Is(err, fault.ErrInvalid), "refused %v: %v", o, err)
 	}
+	_, err := l.d.Tests.StartRun(t.Context(), scope.Default, &pb.StartRunRequest{DatasetId: "any", Namespace: "nope"})
+	l.want(errors.Is(err, fault.ErrNotFound), "a namespace that nobody made: %v", err)
 }
 
 // Tests of rules over the whole service: a rule from its text

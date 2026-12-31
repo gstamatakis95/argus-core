@@ -1588,18 +1588,11 @@ func (g *API) tagMany(ctx context.Context, m *reviewv1.TagManyRequest) (any, err
 		}
 		done += n
 		for _, x := range f {
-			_, msg := classify(errorText(x.Error))
-			failed = append(failed, map[string]any{"kind": x.Kind, "id": x.ID, "error": msg})
+			failed = append(failed, map[string]any{"kind": x.Kind, "id": x.ID, "error": x.Error})
 		}
 	}
 	return map[string]any{"tagged": done, "failed": failed}, nil
 }
-
-// errorText is an error with a fixed message.
-type errorText string
-
-// Error returns the message.
-func (e errorText) Error() string { return string(e) }
 
 // decideItem answers DecideItem.
 func (g *API) decideItem(ctx context.Context, r *review.Review, m *reviewv1.DecideItemRequest) (any, error) {

@@ -73,8 +73,9 @@ type Reply struct {
 // Answerer answers questions the way a user of the namespace gets them answered.
 type Answerer interface {
 	Answer(ctx context.Context, q Asked) (*Reply, error)
-	// Check refuses options that no question can be asked with. The error is fault.ErrInvalid.
-	Check(o *pb.AskOptions) error
+	// Check refuses a namespace that does not exist with fault.ErrNotFound, and options that no question can be asked
+	// with, which is fault.ErrInvalid.
+	Check(ctx context.Context, target scope.Scope, o *pb.AskOptions) error
 }
 
 // Querier runs a SPARQL query over the graph of the context's scope and returns its rows as text, sorted. A query that
@@ -1246,7 +1247,7 @@ func (s *Service) target(ctx context.Context, sc scope.Scope, m *pb.StartRunRequ
 	case m.KnownAt != nil && (!m.KnownAt.IsValid() || m.KnownAt.AsTime().After(time.Now())):
 		return target, fault.Invalid("known_at must be in the past")
 	}
-	return target, s.Answerer.Check(m.Ask)
+	return target, s.Answerer.Check(ctx, target, m.Ask)
 }
 
 // checkBaseline makes sure that a run can be compared with its baseline.

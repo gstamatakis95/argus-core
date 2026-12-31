@@ -1921,7 +1921,7 @@ type TagTarget struct {
 	ID   string
 }
 
-// TagFailed is a target a bulk tag could not tag, and why.
+// TagFailed is a target a bulk tag could not tag, and why, in the words of the refusal.
 type TagFailed struct {
 	TagTarget
 	Error string

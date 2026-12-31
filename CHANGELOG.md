@@ -50,6 +50,8 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **What waits for a fixed list stays out until a person decides.** A name that is not on the list, or that was rejected, and every fact about it are left out of Ask, search, the graph, paths, the film, summaries, the agent tools and the exports. Before, they came back as if they were true. The search index is built again by itself after the upgrade.
 - **An undo closes a fixed list again.** What had come onto the list only because a merge or a switch had opened it waits again, unless a person decided about it in between.
 - **Allowed values match in any writing.** “High” on the list and “high” in a text are the same value, in every alphabet. A list keeps each value once and no empty ones.
+- **Refusals say why.** Accepting many facts at once gives the same sentence for a refused one as accepting it alone. A report on clusters that the model did not write in a readable form says so. Both said "something went wrong on the server". A run of answer tests on a namespace that does not exist is refused, where it used to finish with every answer wrong.
+- `ListVersions` of the ontology says in `author_kind` whether a person or an agent made a version.
 
 ### Removed
 

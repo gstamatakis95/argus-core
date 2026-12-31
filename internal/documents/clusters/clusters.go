@@ -793,7 +793,7 @@ func listOf(fields map[string]any) map[string]any {
 func oneOf(words ...any) map[string]any { return map[string]any{"type": "string", "enum": words} }
 
 // errUnusable is an answer that nothing can be read from. The next one may well be good.
-var errUnusable = errors.New("the model gave no answer that can be read")
+var errUnusable = fault.Unavailable("the language model did not answer in a form that can be read")
 
 // ask makes the call, with what people say about the namespace, and reads the answer into out.
 func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) error {
@@ -823,7 +823,7 @@ func ask(ctx context.Context, gen llmgateway.Generator, q question, out any) err
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		unusable(q.step)
-		return fmt.Errorf("%w: %w", errUnusable, err)
+		return errUnusable
 	}
 	return nil
 }

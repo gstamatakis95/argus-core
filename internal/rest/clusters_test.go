@@ -401,6 +401,10 @@ func TestClusterNews(t *testing.T) {
 	m := l.scripts(map[string]string{"report_clusters": `{"report":"More sign-ins fail."}`})
 	l.want(l.grouped("GetClusterNews", ask+`,"useModel":true}`, news) == 200 && news.ByModel &&
 		news.Report == "More sign-ins fail." && strings.Contains(m.asked["report_clusters"], "growing"), "%v", news)
+	l.scripts(map[string]string{"report_clusters": `{"report":["a","b"]}`})
+	raw := l.do(503, "ClustersService/GetClusterNews", map[string]any{"useModel": true,
+		"view": map[string]any{"topics": 2}})
+	l.want(strings.Contains(string(raw), "in a form that can be read"), "no JSON: %s", raw)
 	l.want(l.grouped("GetClusterNews", `{"since":"2999-01-01T00:00:00Z"}`, news) == 400, "news from the future")
 }
 

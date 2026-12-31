@@ -42,7 +42,7 @@ type fakes struct {
 }
 
 // Check refuses rounds below zero.
-func (f *fakes) Check(o *pb.AskOptions) error {
+func (f *fakes) Check(_ context.Context, _ scope.Scope, o *pb.AskOptions) error {
 	if o.GetLimits().GetRounds() < 0 {
 		return fault.ErrInvalid
 	}
