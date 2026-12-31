@@ -1120,27 +1120,27 @@ func (d *desk) mark(hash, password string) [sha256.Size]byte {
 	return [sha256.Size]byte(m.Sum(nil))
 }
 
-// known tells whether a password was right for a hash before.
-func (d *desk) known(mark [sha256.Size]byte) bool {
+// try refuses a username that has to wait, whatever the password, since an answer would tell whoever guesses which one
+// is right. Else it tells whether the password was right before, and counts the try when it was not.
+func (d *desk) try(username string, mark [sha256.Size]byte) (known bool, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.right[mark]
-}
-
-// try counts a try before it is made, and tells whether the username may have one.
-func (d *desk) try(username string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if len(d.tried) >= maxKept {
+	if _, ok := d.tried[username]; !ok && len(d.tried) >= maxKept {
 		clear(d.tried)
 	}
 	t := d.tried[username]
 	if now().Sub(t.since) >= tryFor {
 		t = tries{since: now()}
 	}
+	if t.n >= maxWrong {
+		return false, errTries
+	}
+	if d.right[mark] {
+		return true, nil
+	}
 	t.n++
 	d.tried[username] = t
-	return t.n <= maxWrong
+	return false, nil
 }
 
 // was remembers a right password, and forgets the wrong ones before it.
@@ -1175,11 +1175,8 @@ func (d *desk) seat(ctx context.Context) (func(), error) {
 func (d *desk) compare(ctx context.Context, username, hash, password string) (bool, error) {
 	d.open()
 	mark := d.mark(hash, password)
-	if d.known(mark) {
-		return true, nil
-	}
-	if !d.try(username) {
-		return false, errTries
+	if known, err := d.try(username, mark); known || err != nil {
+		return known, err
 	}
 	leave, err := d.seat(ctx)
 	if err != nil {
@@ -2110,7 +2107,7 @@ var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._@+-]{0,99}$`)
 var (
 	errPassword = unauthenticated("the username or the password is wrong")
 	errTries    = connect.NewError(connect.CodeResourceExhausted,
-		errors.New("too many wrong passwords for this username, wait a minute"))
+		errors.New("too many wrong passwords for this username, wait a minute, the right one is refused until then too"))
 	errBusy = connect.NewError(connect.CodeResourceExhausted,
 		errors.New("too many people are signing in right now, try again in a moment"))
 	errNoPasswords = precondition("nobody signs in with a password here")

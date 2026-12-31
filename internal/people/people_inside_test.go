@@ -438,6 +438,33 @@ func TestTheQueueOfPasswordsEnds(t *testing.T) {
 	}
 }
 
+// TestTheWaitRefusesTheRightPassword checks nobody learns during the wait which password is right, though it was right
+// before, and that it works again after the wait. A right one is not counted, so a program may send it with every call.
+func TestTheWaitRefusesTheRightPassword(t *testing.T) {
+	var d desk
+	clock, before := now(), now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = before })
+	hash := must(hashPassword("tulip"))
+	for range 3 * maxWrong {
+		if right, err := d.compare(t.Context(), "dana", hash, "tulip"); !right || err != nil {
+			t.Fatalf("the right password: %v %v", right, err)
+		}
+	}
+	for i := range maxWrong {
+		if right, err := d.compare(t.Context(), "dana", hash, fmt.Sprint(i)); right || err != nil {
+			t.Fatalf("wrong password %d: %v %v", i+1, right, err)
+		}
+	}
+	if right, err := d.compare(t.Context(), "dana", hash, "tulip"); right || !errors.Is(err, errTries) {
+		t.Errorf("the right password during the wait: %v %v", right, err)
+	}
+	clock = clock.Add(tryFor)
+	if right, err := d.compare(t.Context(), "dana", hash, "tulip"); !right || err != nil {
+		t.Errorf("the right password after the wait: %v %v", right, err)
+	}
+}
+
 // Tests of the access service on every store, through its Connect handler: the invite life cycle, the rules that stop
 // escalation and orphaned workspaces, the tenancy wall, team and namespace grants, custom roles and Check.
 

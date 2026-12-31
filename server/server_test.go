@@ -1355,9 +1355,12 @@ func idsByUsername(t *testing.T, members string) map[string]string {
 	return out
 }
 
-// TestGuessingIsSlow checks a username has to wait after many wrong passwords, and nobody else with it.
+// TestGuessingIsSlow checks a username has to wait after many wrong passwords, with the right one too, and nobody else
+// with it: neither other people nor a browser that is signed in already.
 func TestGuessingIsSlow(t *testing.T) {
 	b := house(t, server.Options{})
+	in := b.another()
+	in.want(204, "/sign-in", signIn("admin", "admin"))
 	b.want(200, accessCalls+"Me", "{}", "Authorization", "Basic YWRtaW46YWRtaW4=")
 	done := make(chan int, 21)
 	for range 21 {
@@ -1386,7 +1389,12 @@ func TestGuessingIsSlow(t *testing.T) {
 			t.Errorf("one more wrong password at %s was answered with %d", path, res.StatusCode)
 		}
 	}
-	b.want(200, accessCalls+"Me", "{}", "Authorization", "Basic YWRtaW46YWRtaW4=")
+	b.want(429, accessCalls+"Me", "{}", "Authorization", "Basic YWRtaW46YWRtaW4=")
+	b.want(429, "/sign-in", signIn("admin", "admin"))
+	in.want(200, accessCalls+"Me", "{}")
+	in.want(200, accessCalls+"AddMember",
+		`{"tenant": "default", "name": "Dana", "role": "editor", "username": "dana", "password": "tulip"}`)
+	b.another().want(204, "/sign-in", signIn("dana", "tulip"))
 }
 
 // TestAnInstallationWithATokenDoesNotOpenWithAdmin checks the API token is the first password, also for an account that

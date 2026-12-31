@@ -86,7 +86,7 @@ api AddMember '{"tenant": "default", "name": "Support bot", "kind": "agent", "ro
 <tr><td>None of these</td><td>Nobody, and it is refused. With <code>sign_in.open</code> it is from whoever runs Argus</td></tr>
 </tbody>
 </table>
-<p>After 20 wrong passwords in a minute a username has to wait for the rest of that minute. Whoever is signed in already does not notice. When very many people sign in with a password at once, some have to try again a moment later. Argus answers 429 to both.</p>
+<p>After 20 wrong passwords in a minute a username has to wait for the rest of that minute, and until then the right password is refused too. Whoever is signed in already does not notice, and neither does a program with a <a href="#tokens">token</a>. A program that sends the password with each call has to wait, so give it a token. When very many people sign in with a password at once, some have to try again a moment later. Argus answers 429 to both.</p>
 
 <h2 id="tokens">Tokens</h2>
 <ul>

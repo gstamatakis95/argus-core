@@ -165,6 +165,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - Reading clusters, records and taxonomies takes the right to read the ontology, and downloading a taxonomy the right to export, as the documents they are made of do. A model is asked only for people who may ask questions.
 - What an agent does to a kind or a taxonomy is always marked as done by an agent.
+- **After 20 wrong passwords in a minute the right one is refused too**, until the minute is over. Before, it was let in, so whoever was guessing went on during the wait. A program that sends a password with each call has to wait as well, so give it a token.
 - A copy of a namespace finishes the work on its clusters, records and taxonomies that the original had not done yet.
 
 ## v0.3.0
