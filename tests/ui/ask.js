@@ -2,6 +2,7 @@
 //   ARGUS_DATABASE_URL=postgres://localhost/ask argus demo --team --set sign_in.open=true --domain temporal --backdate --addr 127.0.0.1:8765
 //   node tests/ui/ask.js [base url] [directory for screenshots]
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 
 const base = process.argv[2] || "http://localhost:8765", shots = process.argv[3]
 let failed = 0, n = 0
@@ -40,7 +41,7 @@ async function main() {
   await page.evaluate(() => sessionStorage.clear())
   await page.reload()
   await page.waitForSelector(".starters button")
-  ok(await page.locator(".rail nav a[aria-current=page]").innerText() === "Ask", "Ask is in the navigation and selected")
+  ok(await page.locator(".place > button").innerText() === "Ask", "Ask is in the navigation and selected")
   ok(await page.locator(".starters button").count() >= 6, "starter questions are written from the graph")
   ok((await page.locator(".starters .grp").allInnerTexts()).some(t => /BELIEVED/i.test(t)), "one starter asks about past belief")
   await shot("01-start")

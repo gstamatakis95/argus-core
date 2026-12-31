@@ -123,6 +123,7 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await check("it is a setting of the namespace", async () => await saved() === "large", await saved())
   await check("a live document has it as its standard", async () => (await rpc("LLMGatewayService/Models", { steps: ["document"] })).steps[0].standard.id === "large")
   await panel.scrollIntoViewIfNeeded()
+  await page.locator(".toast").last().waitFor({ state: "detached" })
   await snap("06-everybody")
   await choose("Standard", "Writing a document", panel)
   await says("The standard model does this again")

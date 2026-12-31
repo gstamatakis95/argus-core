@@ -74,7 +74,7 @@ async function main() {
   // ---- the list ----
   await open("merge")
   const pair = page.locator(".mg-pair", { hasText: "subscriber" })
-  check("Merge is a tab of Ontology", await text('.tabs a[aria-current="page"]') === "Merge")
+  check("the bar says Merge", await text(".place > button") === "Merge")
   check("two classes that hold the same things are listed with the reason", /both hold .*Labs/.test(await pair.locator(".mg-why").innerText()))
   await snap("01-list")
 

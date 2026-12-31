@@ -7,6 +7,7 @@
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
@@ -56,9 +57,9 @@ async function main() {
 
   // ---- the whole graph ----
   await page.goto(base + "/")
-  await page.waitForSelector(".rail nav")
-  await page.selectOption(".rail .foot select", "Maria Keller")
-  await page.click('.rail nav a[href="#/graph"]')
+  await page.waitForSelector(".topbar")
+  await bar.become(page, "Maria Keller")
+  await (await bar.places(page)).locator('a[href="#/graph"]').click()
   await still()
   check("graph draws every linked entity", (await ids()).length === all.nodes.length, `${(await ids()).length} vs ${all.nodes.length}`)
   check("count line says what is drawn", (await page.textContent(".gcount")).includes(`${all.edges.length} links`))

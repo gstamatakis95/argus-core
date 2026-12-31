@@ -3,6 +3,7 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-answers.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
+const { bar } = person
 
 const plan = async rpc => (await rpc("KnowledgeService/ListFacts", { limit: 300 })).items.find(f => f.state === "committed" && f.assertion_status === "asserted" && f.object && f.property.label === "subscribes to")
 
@@ -66,11 +67,15 @@ async function tests({ page, open, here, calm, press, button, field, dialog, say
   await done()
   await page.reload()
   await results.first().waitFor()
-  const first = here(), verdicts = page.locator('.seg[aria-label="Which results"] button')
-  for (let i = await verdicts.count() - 1; i >= 0; i--) {
+  const first = here(), verdicts = page.locator('.choice[aria-label="Results"] .options button'), list = page.locator('.choice[aria-label="Results"] .now')
+  await list.click()
+  const many = await verdicts.count()
+  await list.click()
+  for (let i = many - 1; i >= 0; i--) {
+    await list.click()
     const [, n] = /(\d+)$/.exec((await verdicts.nth(i).innerText()).trim())
     await verdicts.nth(i).click()
-    await check(`the results ${await verdicts.nth(i).innerText()}`.replace(/\s+/g, " "), async () => await results.count() === +n)
+    await check(`the results ${await list.innerText()}`.replace(/\s+/g, " "), async () => await results.count() === +n)
   }
   await results.first().locator(".res-head").click()
   await field("Why", results.first()).fill("I know better")
@@ -361,7 +366,7 @@ async function reasoner({ page, open, here, calm, press, field, dialog, says, cl
     await first.fill(s)
     await field("Relation").selectOption(r)
     await second.fill(o)
-    await page.locator("h1").click()
+    await bar.away(page)
     await press("Add", page.locator(".rs-builder"))
     await dialog.locator(".rs-said").waitFor()
     await press(yes, dialog)

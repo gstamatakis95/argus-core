@@ -1,7 +1,7 @@
-// Shell: the menu, the search box, which screen is open, and the messages at the bottom.
-import { html, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, short, tryAgain, chosenTenant, setTenant, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
+// Shell: the one bar with the menu and the search box, which screen is open, and the messages at the bottom.
+import { html, Caret, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, short, tryAgain, chosenTenant, setTenant, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
-import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys } from "./parts.js"
+import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys, Drop, About } from "./parts.js"
 import { PartsView } from "./gallery.js"
 import { OverviewView } from "./overview.js"
 import { OntologyView } from "./ontology.js"
@@ -22,7 +22,7 @@ import { SignIn, Welcome, PasswordBanner, PasswordDialog } from "./signin.js"
 import { ProposalsView } from "./proposals.js"
 import { QualityView, GlossaryView } from "./quality.js"
 import { TrustView } from "./learn.js"
-import { arrive, loadTeam, useTeam, usePulse, Identity, Presence, Bell, ConflictDialog, TalkDrawer, Discussion, AssignControl } from "./team.js"
+import { arrive, loadTeam, useTeam, usePulse, Identity, Avatar, Presence, Bell, ConflictDialog, TalkDrawer, Discussion, AssignControl } from "./team.js"
 import { GraphView } from "./graph.js"
 import { TimeBar, TimeBanner } from "./temporal.js"
 import { AlertsView, useAlerts, WatchButton } from "./alerts.js"
@@ -104,7 +104,7 @@ function Search() {
   }
   return html`<div class="search" ref=${ref} role="search">
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.3 9.3L13 13" stroke="currentColor" stroke-width="1.6"/></svg>
-    <input ref=${input} value=${q} placeholder="Search, or go to a screen" aria-label="Search everything" onInput=${e => type(e.target.value)} onKeyDown=${keys} onFocus=${() => q && type(q)}/>
+    <input ref=${input} value=${q} placeholder="Search" aria-label="Search everything" onInput=${e => type(e.target.value)} onKeyDown=${keys} onFocus=${() => q && type(q)}/>
     ${!q && html`<kbd>/</kbd>`}
     ${res && html`<div class="results">${flat.length ? flat.map((r, n) => html`${r.k !== flat[n - 1]?.k && html`<h3>${SECTION[r.k][0]}</h3>`}<a href=${r.to} aria-selected=${n === cur} onMouseEnter=${() => setCur(n)} onClick=${e => {
         e.preventDefault()
@@ -143,36 +143,22 @@ function ItemView({ id, graph }) {
     <section><h2>Discussion</h2><${Discussion} kind="fact" id=${id} key=${id}/></section></div>`}<//>`
 }
 
-const FOLDED = "argus.nav.folded"
-const folded = () => {
-  try {
-    return JSON.parse(localStorage.getItem(FOLDED) || "[]")
-  } catch {
-    return []
-  }
-}
+// Which groups of places stand in which column of the menu.
+const COLUMNS = [["Read", "Work"], ["Ontology", "Sources"], ["Checks", "Setup"]]
 
-// The links of the sidebar. A group folds away under its name, and stays so on this computer. The screen that is
-// open keeps its link in view even when its group is folded.
-function Sections({ view, counts }) {
-  const [shut, setShut] = useState(folded)
-  const fold = name => {
-    const next = shut.includes(name) ? shut.filter(n => n !== name) : [...shut, name]
-    localStorage.setItem(FOLDED, JSON.stringify(next))
-    setShut(next)
-  }
-  const place = placeOf(view)
-  const count = id => counts[id] > 0 && html`<span class="count ${id === "inbox" ? "pill" : ""}">${counts[id]}</span>`
-  return html`<nav aria-label="Sections">${MENU.map(([name, links]) => html`
-    ${name && html`<button type="button" aria-expanded=${!shut.includes(name)} onClick=${() => fold(name)}>${name}
-      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>`}
-    ${links.filter(([id]) => id === place || !shut.includes(name)).map(([id, label]) => html`<a href=${href(id)} aria-current=${id === place ? "page" : null}>${label}${count(id)}</a>`)}`)}</nav>`
+// The menu of places: one button in the bar with the name of the open one, and under it all of them.
+function Places({ view, counts }) {
+  const place = placeOf(view), all = Object.fromEntries(MENU), name = MENU.flatMap(([, links]) => links).find(([id]) => id === place)
+  const waits = counts[place] ? html`<span class="n">${counts[place]}</span>` : null
+  return html`<${Drop} cls="place" label="Go to a screen" button=${html`<span>${name ? name[1] : "Menu"}</span>${place === "inbox" || place === "review" ? waits : null}<${Caret}/>`}>
+    ${shut => html`<nav class="places pop" aria-label="Sections">${COLUMNS.map(names => html`<div>${names.map(n => html`<section aria-label=${n}><h2>${n}</h2>
+      ${all[n].map(([id, label]) => html`<a href=${href(id)} aria-current=${id === place ? "page" : null} onClick=${shut}>${label}${counts[id] > 0 && html`<span class="count">${counts[id]}</span>`}</a>`)}</section>`)}</div>`)}</nav>`}<//>`
 }
 
 // The name people see, kept in one place: the title of index.html.
 const NAME = document.title
 
-const Brand = () => html`<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span>${NAME}</span>`
+const Brand = () => html`<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28L16 4l13 24" fill="none" stroke="currentColor" stroke-width="4.6"/><circle cx="16" cy="22.6" r="4.2" fill="currentColor"/></svg><span>${NAME.split(" ")[0]}</span>`
 
 // An address that no screen answers to.
 const nowhere = () => html`<${Empty} title="There is no such screen">Pick one from the menu, or press <kbd>/</kbd> to search.<//>`
@@ -227,10 +213,19 @@ function Screen({ route, graph }) {
   return (VIEWS[route.view] || nowhere)(route, graph)
 }
 
-// Which workspace this is. It stands on every screen, for somebody may work in several with namespaces of the same name.
+// Which workspace this is, for somebody may work in several with namespaces of the same name.
 function Workspace({ team }) {
   const here = team.me && team.account && (team.account.workspaces || []).find(w => w.id === team.me.tenant)
   return here && html`<a class="workspace" href=${href("people", "workspaces")} title="The workspace you are in. Go here to open another one.">Workspace <b>${here.name}</b></a>`
+}
+
+// Who is here, behind their picture at the end of the bar: their name, the workspace, the version and the guides.
+function Me({ team, version }) {
+  const me = team.me, name = me && (me.mode === "members" || me.member) ? me.name : "?"
+  return html`<${Drop} bare cls="me" label="You and this workspace" button=${html`<${Avatar} name=${name} size=${24} title="You and this workspace"/>`}>
+    ${shut => html`<div class="who pop right" title="Your name goes on record with every change you make"><${Identity}/><${Workspace} team=${team}/>
+      ${version && html`<a class="version" href=${href("history")} title="Ontology version" onClick=${shut}>Ontology version ${version}</a>`}
+      <a href="/docs/" target="_blank" rel="noopener">Guides</a></div>`}<//>`
 }
 
 // Everything around a screen, for somebody who is in. `away` hides it while they sign in again, and loses nothing that they
@@ -252,9 +247,6 @@ function Shell({ away, onOutside }) {
   const graph = useData(() => ontologyCall("GetGraph"), [])
   const summary = useData(() => benchCall("GetOverview"), [])
   useEffect(() => { window.scrollTo(0, 0) }, [route.view, route.id])
-  const [menu, setMenu] = useState(false)   // the sidebar on a phone
-  useEffect(() => setMenu(false), [route.view, route.id])
-  useEscape(menu, () => setMenu(false))
   const g = graph.data, s = summary.data
   const open = s ? Object.values(s.open_items).reduce((a, b) => a + b, 0) + s.changesets_to_review.length + (s.suggestions || 0) : 0
   const unread = team.unread + alerts.unread
@@ -262,22 +254,15 @@ function Shell({ away, onOutside }) {
   useEffect(() => left(graph.error), [graph.error])
   let view
   if (!g) view = graph.error ? html`<${Empty} title="Could not reach the service" bad>${graph.error.message}<//>` : html`<${Skeleton}/>`
-  else view = html`<${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/><${Screen} route=${route} graph=${g}/>`
-  return html`<div class="shell ${menu ? "nav-open" : ""}" hidden=${away}>
-    <aside class="rail">
-      <a class="brand" href="#/overview"><${Brand}/></a>
-      <${Workspace} team=${team}/>
-      <${NamespacePicker}/>
-      <${Sections} view=${route.view} counts=${{ review: open, inbox: unread }}/>
-      <div class="foot" title="Your name goes on record with every change you make"><${Identity}/>
-        <a href="/docs/" target="_blank" rel="noopener">Guides</a></div>
-    </aside>
-    ${menu && html`<button class="nav-back" aria-label="Close the menu" onClick=${() => setMenu(false)}></button>`}
-    <div class="main">
-      <div class="topbar"><button class="btn nav-toggle" aria-label="Menu" aria-expanded=${menu} onClick=${() => setMenu(true)}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6"/></svg></button><${Search}/><span class="grow"></span><${TimeBar}/><${Presence}/><${Bell} unread=${unread}/>${g && html`<a class="version" href=${href("history")} title="Ontology version">version ${g.version}</a>`}</div>
-      <div class="bars"><${PasswordBanner} account=${team.account}/><${TimeBanner} view=${route.view}/><${Tour}/></div>
-      <main class="page">${view}</main>
-    </div>
+  else view = html`<${Screen} route=${route} graph=${g}/>`
+  return html`<div class="shell" hidden=${away}>
+    <header class="topbar">
+      <a class="brand" href="#/overview" aria-label=${NAME}><${Brand}/></a>
+      <${Places} view=${route.view} counts=${{ review: open, inbox: unread }}/><${ScreenTabs} ...${route} counts=${{ inbox: team.unread, alerts: alerts.unread }}/><${About}/>
+      <span class="grow"></span><${NamespacePicker}/><${Search}/><${TimeBar}/><${Presence}/><${Bell} unread=${unread}/><${Me} team=${team} version=${g?.version}/>
+    </header>
+    <div class="bars"><${PasswordBanner} account=${team.account}/><${TimeBanner} view=${route.view}/><${Tour}/></div>
+    <main class="page">${view}</main>
     ${g && html`<${SourceDrawer} graph=${g}/>`}
     <${Questions}/><${KeysDialog}/><${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/><${GuideDialog}/><${PasswordDialog} tenant=${team.me && team.me.tenant} account=${team.account}/>
     <${UploadTray}/><${DropLayer}/>

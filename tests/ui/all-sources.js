@@ -9,6 +9,11 @@ const person = require("./lib/person.js")
 async function list({ page, here, open, calm, press, field, links, check, rpc }) {
   const rows = page.locator("table.list tbody tr"), total = (await rpc("SourcesService/ListSources", { limit: 1 })).total
   await open("sources")
+  const second = await rows.nth(1).locator("a").first().getAttribute("href")
+  await page.keyboard.press("j")
+  await page.keyboard.press("o")
+  await check("the keys go down the list and open what is picked", () => here() === second)
+  await open("sources")
   const search = field("Search the text of every source")
   await search.fill("Juniper")
   await search.press("Enter")

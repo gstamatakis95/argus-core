@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright, and a fresh demo database (the test changes facts).
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8769"
@@ -79,7 +80,7 @@ async function main() {
   // ---- the list ----
   await page.goto(base + "/#/review")
   await page.reload()
-  const tab = page.locator(".tabs a", { hasText: "Suggested by agents" })
+  const tab = (await bar.tabs(page)).locator("a", { hasText: "Suggested by agents" })
   await tab.waitFor()
   await settle(800)
   check("the tab shows how many wait", /6$/.test(await text(tab)))
@@ -119,10 +120,10 @@ async function main() {
   check("an empty list explains itself", /No suggestions are waiting/.test(await text(page.locator(".panel.empty"))))
 
   // ---- afterwards ----
-  await page.locator(".seg button", { hasText: "Accepted" }).click()
+  await bar.choose(page, "Accepted", "State")
   await page.waitForSelector(".sg")
   check("accepted ones say who decided", await page.locator(".sg").count() === 5 && /Accepted by Dana Okafor/.test(await text(card(add))))
-  await page.locator(".seg button", { hasText: "Rejected" }).click()
+  await bar.choose(page, "Rejected", "State")
   await card(gone).waitFor()
   check("a rejected one keeps the note", /The contract says otherwise/.test(await text(card(gone))))
   await snap("02-rejected")

@@ -4,19 +4,12 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-around.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
+const { bar } = require("./lib/person.js")
 
 // ---- the menu and the search ----
-async function menu({ page, here, open, press, link, field, arrives, check }) {
-  const nav = page.locator('nav[aria-label="Sections"]'), search = field("Search everything"), hits = page.locator(".search .results a")
+async function menu({ page, here, open, links, field, arrives, check }) {
+  const search = field("Search everything"), hits = page.locator(".search .results a")
   await open("overview")
-  await press("Knowledge", nav)
-  await check("a group of the menu folds", async () => !await link("Entities", nav).count())
-  await page.reload()
-  await nav.waitFor()
-  await check("and stays so", async () => !await link("Entities", nav).count())
-  await press("Knowledge", nav)
-  await check("it opens again", () => link("Entities", nav).isVisible())
-
   await page.keyboard.press("/")
   await check("the key / goes to the search", () => search.evaluate(e => e === document.activeElement))
   await search.fill("juniper")
@@ -38,19 +31,30 @@ async function menu({ page, here, open, press, link, field, arrives, check }) {
   await search.press("Escape")
   await check("Escape closes the hits", async () => !await hits.count())
 
-  // on a phone the menu is behind a button
-  const phone = await arrives("George", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), rail = phone.page.locator(".rail")
-  await phone.open("overview")
-  const seen = () => rail.evaluate(r => r.getBoundingClientRect().right > 10)
-  await check("the menu is out of the way", async () => !await seen())
-  const ways = { "a tap beside it": () => phone.page.getByRole("button", { name: "Close the menu" }).click({ position: { x: 370, y: 400 } }), "Escape": phone.escape, "a choice": () => phone.link("Facts", rail).click() }
+  // the lists of the bar, and every link in them
+  const { page: p, open: goes } = await arrives("George"), menu = p.locator(".places"), ways = { "a click beside it": () => p.mouse.click(900, 700), Escape: () => bar.shut(p), "a choice": () => menu.getByRole("link", { name: "Facts" }).click() }
+  await goes("overview")
   for (const [way, act] of Object.entries(ways)) {
-    await phone.press("Menu")
-    await check("the menu opens", seen)
+    await bar.places(p)
     await act()
-    await check(`the menu closes with ${way}`, async () => !await seen())
+    await check(`the menu closes with ${way}`, async () => !await menu.count())
   }
-  await check("and the screen is the chosen one", () => phone.here() === "#/facts")
+  await check("and the screen is the chosen one", () => new URL(p.url()).hash === "#/facts")
+  await p.getByRole("button", { name: "What this screen is for" }).click()
+  await check("the bar says what the screen is for", () => p.locator(".about", { hasText: "Every statement the agents extracted" }).isVisible())
+  await p.context().close()
+  for (const show of [() => bar.places(page), () => bar.tabs(page), () => bar.you(page)]) await links(async () => {
+    await open("alerts")
+    await page.reload()
+    await show()
+  })
+
+  // on a phone the menu fits too
+  const phone = await arrives("George", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  await phone.open("overview")
+  await check("the menu is as wide as the phone at most", async () => await (await bar.places(phone.page)).evaluate(m => m.getBoundingClientRect().right <= innerWidth))
+  await phone.link("Facts", phone.page.locator(".places")).tap()
+  await check("a tap opens a screen", () => phone.here() === "#/facts")
   await phone.page.context().close()
 }
 
@@ -175,19 +179,20 @@ async function parts({ page, base, press, escape, button, dialog, says, check, s
   await page.getByRole("menuitem", { name: "Export" }).click()
   await check("a choice closes the menu", async () => !await page.getByRole("menuitem").count())
   await press("Next")
-  await press(/^Accepted/)
+  await bar.choose(page, "Accepted", "Status")
+  await escape()
   await press(/^Keys/)
   await check("the keys are explained", () => dialog.getByText("Only an example").isVisible())
   await escape()
 }
 
 // ---- discussions ----
-async function discussions({ page, here, open, press, field, links, check, rpc }) {
+async function discussions({ page, choose, here, open, press, field, links, check, rpc }) {
   const f = (await rpc("KnowledgeService/ListFacts", { limit: 1 })).items[0]
   await rpc("TeamService/AddComment", { target_kind: "fact", target_id: f.id, body: "Is this right?" }).catch(e => console.log(e.message))
   await open("discussions")
   for (const name of [/^Resolved/, /^All/, /^Open/]) {
-    await press(name, page.locator(".seg"))
+    await choose(name, "State")
     await check(`the discussions ${name}`, () => here().includes("state=") )
   }
   await field("Only ones I am in").check()
@@ -229,8 +234,9 @@ async function together({ page, open, press, escape, arrives, dialog, check, rpc
 // ---- samples ----
 async function samples({ page, open, press, closes, dialog, check }) {
   await open("overview")
-  await closes("the samples", () => press("Explore a sample"), "Close")
-  await press("Explore a sample")
+  const samples = async () => (await bar.namespace(page)).getByTestId("samples-open").click()
+  await closes("the samples", samples, "Close")
+  await samples()
   await dialog.getByTestId("sample-load").first().click()
   const stop = page.getByTestId("tour-stop"), title = () => stop.locator(".tour-title").innerText()
   page.setDefaultTimeout(60000)

@@ -56,7 +56,7 @@ async function load({ call, enter }) {
   loaded = true
 }
 
-// The screen of the clusters with the payment errors picked, showing one of its pictures from its tabs on.
+// The screen of the clusters with the payment errors picked, showing one of its pictures from its list of pictures on.
 async function shown(at, picture, height) {
   const { page, open, calm, below } = at
   await load(at)
@@ -66,8 +66,9 @@ async function shown(at, picture, height) {
   await page.keyboard.press("Enter")
   await page.evaluate(() => document.activeElement.blur())
   if (picture) {
-    const tab = page.getByRole("button", { name: picture, exact: true }).or(page.getByRole("tab", { name: picture, exact: true })).first()
-    await tab.click()
+    const tab = page.locator('.choice[aria-label="Picture"]')
+    await tab.locator(".now").click()
+    await tab.getByRole("button", { name: picture, exact: true }).click()
     await below(tab, 90)
   }
   await calm()

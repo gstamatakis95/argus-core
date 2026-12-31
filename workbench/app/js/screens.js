@@ -1,20 +1,19 @@
 // The map of the workbench: every screen once, with the place it has in the menu. The menu, the tabs, the search box
 // and the browser suite "screens" all read this list, and docs/pages/design.html says which job each screen serves.
 
-// The menu: groups with a name, in the order of the work. The first group needs none.
+// The menu: groups with a name, in three columns, the first one read first.
 export const MENU = [
-  ["", [["overview", "Overview"], ["ask", "Ask"]]],
-  ["Knowledge", [["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["sources", "Sources"], ["clusters", "Clusters"], ["taxonomies", "Taxonomies"], ["live", "Live documents"], ["ontology", "Ontology"]]],
+  ["Read", [["overview", "Overview"], ["ask", "Ask"], ["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["live", "Live documents"]]],
   ["Work", [["inbox", "Inbox"], ["review", "Review"], ["automations", "Automations"]]],
+  ["Ontology", [["ontology", "Ontology"], ["glossary", "Glossary"], ["merge", "Merge"], ["split", "Split"], ["reasoner", "Reasoner"]]],
+  ["Sources", [["sources", "Sources"], ["records", "Records"], ["clusters", "Clusters"], ["taxonomies", "Taxonomies"]]],
   ["Checks", [["quality", "Quality"], ["history", "History"]]],
   ["Setup", [["people", "People"], ["connect", "Connect an agent"], ["models", "Models"]]],
 ]
 
-// A place with several screens shows them as tabs. The key is its link in the menu. A tab is a screen, a label, and
-// the query when several tabs are one screen.
+// A place with several screens has a second list beside it in the bar. The key is its link in the menu. A tab is a
+// screen, a label, and the query when several tabs are one screen.
 export const TABS = {
-  ontology: [["ontology", "Map"], ["glossary", "Glossary"], ["merge", "Merge"], ["split", "Split"], ["reasoner", "Reasoner"]],
-  sources: [["sources", "Documents"], ["records", "Records"]],
   inbox: [["inbox", "For you"], ["alerts", "Alerts"], ["discussions", "Discussions"]],
   review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Conflicts", { tab: "conflicts" }],
     ["review", "Schema changes", { tab: "schema" }], ["proposals", "Proposals"]],

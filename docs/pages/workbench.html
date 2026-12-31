@@ -14,15 +14,15 @@
 <tr><td><strong>Graph</strong></td><td>The facts as <a href="entities-and-facts.html#the-graph">a picture you can expand</a></td></tr>
 <tr><td><strong>Timeline</strong></td><td>The graph on another day, played back, and <a href="time.html">what changed since a day you pin</a></td></tr>
 <tr><td><strong>Sources</strong></td><td>Read a call or a file with its facts marked in the text</td></tr>
-<tr><td>Records</td><td><a href="records.html">Documents with many fields</a>, filtered by any of them, and which fields go to the graph</td></tr>
+<tr><td><strong>Records</strong></td><td><a href="records.html">Documents with many fields</a>, filtered by any of them, and which fields go to the graph</td></tr>
 <tr><td><strong>Clusters</strong></td><td><a href="clusters.html">Documents that belong together</a>, by their wording and by what they are about</td></tr>
 <tr><td><strong>Taxonomies</strong></td><td><a href="taxonomies.html">Trees of subjects</a> that your documents are filed under</td></tr>
 <tr><td><strong>Live documents</strong></td><td>Pages you describe once, <a href="live-documents.html">written from the graph and kept current</a></td></tr>
 <tr><td><strong>Ontology</strong></td><td><a href="ontology.html">The map of kinds and links</a>: rename, move, lock, add</td></tr>
-<tr><td>Glossary</td><td><a href="ontology.html#the-glossary">Every kind and link</a> with its meaning in plain words</td></tr>
-<tr><td>Merge</td><td>Classes and properties that may be the same, <a href="review.html#merging-classes-and-properties">compared before they are merged</a>, and undone. <a href="ontology.html#merge-and-split-whole-ontologies">Another ontology</a> comes in here too</td></tr>
-<tr><td>Split</td><td><a href="review.html#splitting-a-class-or-property">One class or property into several</a>, or <a href="ontology.html#merge-and-split-whole-ontologies">a part of the ontology</a> into its own namespace</td></tr>
-<tr><td>Reasoner</td><td>Questions that need a proof</td></tr>
+<tr><td><strong>Glossary</strong></td><td><a href="ontology.html#the-glossary">Every kind and link</a> with its meaning in plain words</td></tr>
+<tr><td><strong>Merge</strong></td><td>Classes and properties that may be the same, <a href="review.html#merging-classes-and-properties">compared before they are merged</a>, and undone. <a href="ontology.html#merge-and-split-whole-ontologies">Another ontology</a> comes in here too</td></tr>
+<tr><td><strong>Split</strong></td><td><a href="review.html#splitting-a-class-or-property">One class or property into several</a>, or <a href="ontology.html#merge-and-split-whole-ontologies">a part of the ontology</a> into its own namespace</td></tr>
+<tr><td><strong>Reasoner</strong></td><td>Questions that need a proof</td></tr>
 <tr><td><strong>Inbox</strong></td><td>What waits for you: handed to you, yours to look after, or a talk you are in</td></tr>
 <tr><td>Alerts</td><td>What changed among the things you watch</td></tr>
 <tr><td>Discussions</td><td>Every conversation about a kind, a thing or a fact</td></tr>
@@ -37,25 +37,26 @@
 <tr><td><strong>People</strong></td><td>People, agents and teams, <a href="people-and-access.html">what each may do</a>, what they look after, and who changed that</td></tr>
 <tr><td><strong>Connect an agent</strong></td><td>A name, a role and a token for <a href="agents.html#connect-an-agent">your agent</a>, and the lines to paste into Claude, Cursor or Codex</td></tr>
 <tr><td><strong>Models</strong></td><td>The <a href="llm-gateway.html#registering-a-provider">providers</a> with their keys, limits and models, which model does what, and how much the workspace may ask</td></tr>
-<tr><td><strong>Prompts and guidance</strong></td><td>What you <a href="guidance.html">tell the models in your own words</a>, the whole prompt a model gets, rules learned from corrections, and changes asked for in plain words</td></tr>
+<tr><td>Prompts and guidance</td><td>What you <a href="guidance.html">tell the models in your own words</a>, the whole prompt a model gets, rules learned from corrections, and changes asked for in plain words</td></tr>
 </tbody>
 </table>
-<p>The bold ones are in the menu on the left, in groups that fold. The others are tabs of the bold one above them. On a phone the button at the top left opens the menu.</p>
+<p>The name of the screen you are on stands at the left of the bar at the top. Press it for the menu of all places, which are bold in the table. Inbox, Review, Quality and Models hold several screens, and a second list beside the name goes from one to the next. <strong>?</strong> beside them says what the screen is for.</p>
+<p>Lists are tables with one line for each thing. Click a line, or go there with <code>j</code> and <code>k</code>, and the pane at the right shows everything about it. On a phone the pane comes up from the bottom.</p>
 <p>Press <code>/</code> to search or to go to any screen by name. <code>?</code> shows the keys of the screen you are on. In Review, for example, <code>a</code> accepts, <code>x</code> rejects, and the next fact is there already.</p>
 <p>Most changes happen at once, and the message about them offers <strong>Undo</strong> for ten seconds. <strong>History</strong> undoes older ones. Only what cannot be undone asks first. Controls that change something are missing or switched off on most screens when your role does not allow the change. <a href="design.html">Designing the workbench</a> says why screens look and behave the way they do.</p>
 <p>Click a quote to open the source at that sentence.</p>
 <img src="../img/workbench/source-drawer.png" alt="A quote opened in its source">
 
 <h2 id="namespaces">Namespaces</h2>
-<p>At the top left stands the workspace you are in. Its name leads to the list of your workspaces, where you open another one. A tab stays in its workspace, also when it loads again.</p>
-<p>The menu below it says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. When the namespace of a tab is not there, because somebody deleted it or the browser remembers it from another Argus, the tab goes to <code>default</code> and says so. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
+<p>Your picture at the right end of the bar opens a list with your name and the workspace you are in. The name of the workspace leads to the list of your workspaces, where you open another one. A tab stays in its workspace, also when it loads again.</p>
+<p>The list <strong>Namespace</strong> in the bar says which namespace you are in and switches to another. The button <strong>…</strong> beside it clones a namespace, deletes it, or opens a sample. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. When the namespace of a tab is not there, because somebody deleted it or the browser remembers it from another Argus, the tab goes to <code>default</code> and says so. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
 
 <h3 id="clone-a-namespace">Clone a namespace</h3>
 <p>A clone is a copy of a whole namespace under a new name. Use it to try an idea without touching the original, or to go back to what was known on an earlier day and continue from there.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/clone-moments-phone.svg">
 <img src="../diagrams/clone-moments.svg" alt="One namespace on a line of time. The clone from 15 October holds one fact, the clone from 30 November holds two"></picture>
 <p>A clone keeps its history up to its moment, with the same ids and authors. You can still ask it what was known before then.</p>
-<p>In the workbench, press <strong>Clone</strong> under the namespace menu. Pick now or an earlier moment. <strong>Add another moment</strong> makes more clones in one go, up to 20.</p>
+<p>In the workbench, press <strong>…</strong> beside the namespace and then <strong>Clone</strong>. Pick now or an earlier moment. <strong>Add another moment</strong> makes more clones in one go, up to 20.</p>
 <p>Over the API, the namespace you call from is the one that is cloned:</p>
 <pre><code class="language-bash">curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService/Clone -H 'content-type: application/json' \
   -d '{"targets": [{"name": "today"}, {"name": "november", "as_of": "2026-11-30T00:00:00Z"}]}'

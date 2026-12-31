@@ -1,6 +1,6 @@
 // People: who is in the workspace, in which teams, with which roles on what, what they look after, who was invited, and
 // who changed any of it. Every button here is one call of argus.access.v1.AccessService, which an agent makes the same way.
-import { html, useState, useRef, act, bus, toast, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty, accessCall, teamCall, rows } from "./ui.js"
+import { html, Choice, useState, useRef, act, bus, toast, useData, useRoute, href, go, when, plural, Menu, Modal, Loading, af, Empty, accessCall, teamCall, rows } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 import { enter, askPassword, NewWorkspace } from "./signin.js"
@@ -321,12 +321,12 @@ export function PeopleView() {
     : tab === "workspaces" && d.me.can_create_workspace ? html`<button class="btn primary" onClick=${() => open("workspace")}>New workspace</button>` : null
   return html`<div>
     <${PageHead} title="People" lede=${LEDE[tab]}>${button}<//>
-    <div class="toolbar"><div class="seg" role="group" aria-label="What to show">${TABS.map(([k, label]) => html`<button aria-pressed=${tab === k} onClick=${() => go("people", k === "people" ? null : k)}>${label}
-      ${d && { people: d.people.length, teams: d.teams.length }[k] > 0 && html`<span class="n">${{ people: d.people.length, teams: d.teams.length }[k]}</span>`}</button>`)}</div>
+    <div class="toolbar"><${Choice} label="What to show" bare>${TABS.map(([k, label]) => html`<button aria-pressed=${tab === k} onClick=${() => go("people", k === "people" ? null : k)}>${label}
+      ${d && { people: d.people.length, teams: d.teams.length }[k] > 0 && html`<span class="n">${{ people: d.people.length, teams: d.teams.length }[k]}</span>`}</button>`)}<//>
       <span class="grow"></span>${d && html`<span class="faint small">Workspace ${d.here.name || d.tenant}</span>`}</div>
     <${Loading} state=${state}>${() => html`<div>${tab === "teams" ? html`<${Teams} d=${d} open=${open}/>` : tab === "roles" ? html`<${Roles} d=${d} open=${open}/>` : tab === "invites" ? html`<${Invites} d=${d}/>`
       : tab === "log" ? html`<${Log} d=${d}/>` : tab === "workspaces" ? html`<${Workspaces} d=${d} open=${open}/>` : html`<${People} d=${d} open=${open}/>`}
-      ${tab === "people" && d.me.open && html`<p class="help mt2 lede">Nobody signs in here: people choose who they are at the bottom left, and whoever has chosen nobody may do everything. Start Argus with an <code>ARGUS_API_TOKEN</code>, and each needs the token they were given.</p>`}</div>`}<//>
+      ${tab === "people" && d.me.open && html`<p class="help mt2 lede">Nobody signs in here: people choose who they are at the top right, and whoever has chosen nobody may do everything. Start Argus with an <code>ARGUS_API_TOKEN</code>, and each needs the token they were given.</p>`}</div>`}<//>
     ${dialog && d && (dialog.kind === "person" ? html`<${AddPerson} d=${d} onClose=${close} onToken=${setToken}/>`
       : dialog.kind === "give" ? html`<${GiveRole} d=${d} kind="user" who=${x} onClose=${close}/>` : dialog.kind === "giveTeam" ? html`<${GiveRole} d=${d} kind="team" who=${x} onClose=${close}/>`
       : dialog.kind === "tokens" ? html`<${Tokens} d=${d} who=${x} onClose=${close} onToken=${setToken}/>` : dialog.kind === "rights" ? html`<${Rights} d=${d} who=${x} onClose=${close}/>`

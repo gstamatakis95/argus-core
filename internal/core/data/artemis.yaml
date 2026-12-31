@@ -665,7 +665,7 @@ tour:
     shows: [Phasing out]
   - part: Keep it right
     title: Keep a list closed
-    text: The launch sites are a fixed list. A caption writes Launch Complex 39B, which is not on it. Say that it is another name for Launch Pad 39B.
+    text: The launch sites are a fixed list. A caption writes Launch Complex 39B, which is not on it. Pick it, and say that it is another name for Launch Pad 39B.
     open: {view: review, query: {kind: entity}}
     shows: [Fixed lists]
   - part: Keep it right

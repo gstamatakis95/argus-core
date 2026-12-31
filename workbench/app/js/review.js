@@ -1,9 +1,9 @@
 // Review: what is worth a look, the best first, what does not fit together, and the schema changes the agents made.
 // Nothing here blocks anything. It is a to-do list, not a gate.
 import { PairRow } from "./merge.js"
-import { named, opInWords, html, useState, act, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref, can, mayReview, once, knowledgeCall, ontologyCall, reviewCall, teamCall, rows } from "./ui.js"
-import { PageHead, KeysButton, useCursor, useKeys } from "./parts.js"
-import { FactBody, Triple } from "./facts.js"
+import { named, factValue, opInWords, html, Choice, useState, act, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref, can, mayReview, once, knowledgeCall, ontologyCall, reviewCall, teamCall, rows } from "./ui.js"
+import { PageHead, KeysButton, Pane, useCursor, useKeys } from "./parts.js"
+import { FactBody, FactInFull, Triple } from "./facts.js"
 import { DuplicateItem, ContradictionItem } from "./knowledge.js"
 import { useTeam, Marks } from "./team.js"
 import { ActiveScore, LearnChip, LearnStrip } from "./learn.js"
@@ -121,24 +121,32 @@ const OffList = ({ e, near = e.nearest || [] }) => html`<p class="help">The clas
   ${can("curate") && near.length > 0 && html`<div class="row mt1">${near.map(n => html`<button class="btn sm" key=${n.id} title=${`Merge the two. The sources may go on writing ${e.name}.`}
     onClick=${() => once(e, "answered") && act(() => knowledgeCall("MergeEntities", { target: n.id, sources: [e.id] }), `“${e.name}” is another name for “${n.name}”`)}>Another name for ${n.name}</button>`)}</div>`}`
 
-function NextItem({ it, graph, me, on, pick, rowRef }) {
+// What an item is about, on one line of the list.
+const About = ({ it }) => it.fact ? html`<span class="name">${it.fact.subject ? it.fact.subject.name : "unknown"}</span> <span class="dim">${it.fact.property.label}</span> ${factValue(it.fact)}`
+  : it.entity ? html`<span class="name">${it.entity.name}</span> <span class="dim">${it.entity.class}</span>` : html`<span class="name">${it.element.label}</span> <span class="dim">${it.element.hint}</span>`
+
+const NextRow = ({ it, on, pick, rowRef }) => html`<tr class="next ${on ? "cur" : ""}" aria-current=${on ? "true" : null} ref=${rowRef} onClick=${pick}>
+  <td class="r">${it.learn ? html`<${ActiveScore} it=${it}/>` : html`<${Score} it=${it}/>`}</td><td class="dim">${it.kind}</td><td class="cut wide-cut"><${About} it=${it}/></td>
+  <td class="cut dim whys">${[it.spot && "spot check", ...it.reasons].filter(Boolean).join(", ")}</td><td>${it.fact && it.fact.origin === "agent" && html`<${Conf} value=${it.fact.confidence}/>`}</td>
+  <td class="dim oneline">${it.assignee ? named(it.assignee) : ""}</td></tr>`
+
+function NextItem({ it, graph, me }) {
   const take = () => act(() => teamCall("Assign", { items: [{ kind: it.kind, id: it.id }], assignee: me }), "It is yours")
   const thing = it.entity || it.element
-  return html`<div class="panel next ${on ? "cur" : ""}" aria-current=${on ? "true" : null} ref=${rowRef} onClick=${pick}>${it.learn ? html`<${ActiveScore} it=${it}/>` : html`<${Score} it=${it}/>`}
-    <div class="slim">
-      <div class="row tight-row"><span class="tag class">${it.kind}</span><${LearnChip} it=${it}/>${it.spot && html`<span class="tag spot" title="Drawn at random. Spot checks tell the service how right the facts it does not suspect are.">spot check</span>`}${it.reasons.map(r => html`<span class="tag why">${r}</span>`)}<span class="grow"></span>
-        ${it.owner && html`<span class="faint small">owner ${named(it.owner)}</span>`}${thing && html`<${Marks} kind=${it.kind} id=${it.id} label=${thing.name || thing.label}/>`}
-        ${me && can("curate") && it.assignee !== me && html`<button class="btn sm quiet" onClick=${take}>Take it</button>`}</div>
-      ${it.fact && html`<${FactBody} f=${it.fact} properties=${graph.properties}/>`}
-      ${it.entity && html`<div><a class="name" href=${href("entities", it.entity.id)}>${it.entity.name}</a> <a class="tag class" href=${href("ontology", it.entity.class_id)}>${it.entity.class}</a>
-        <span class="dim small"> ${plural(it.entity.facts, "fact")}${it.entity.aliases.length ? `, also called ${it.entity.aliases.slice(0, 3).join(", ")}` : ""}</span></div>
-        ${it.entity.list && html`<${OffList} e=${it.entity}/>`}`}
-      ${it.element && html`<div><a class="name" href=${href("ontology", it.element.id)}>${it.element.label}</a> <span class="dim small">${it.element.hint}</span>
+  return html`<div class="stack g2" data-id=${it.id}>
+      ${it.fact && html`<${FactInFull} f=${it.fact} properties=${graph.properties}/>`}
+      ${it.entity && html`<div><h2><a href=${href("entities", it.entity.id)}>${it.entity.name}</a></h2><p class="dim"><a class="tag class" href=${href("ontology", it.entity.class_id)}>${it.entity.class}</a>
+        ${plural(it.entity.facts, "fact")}${it.entity.aliases.length ? `, also called ${it.entity.aliases.slice(0, 3).join(", ")}` : ""}</p>
+        ${it.entity.list && html`<${OffList} e=${it.entity}/>`}</div>`}
+      ${it.element && html`<div><h2><a href=${href("ontology", it.element.id)}>${it.element.label}</a></h2><p class="dim">${it.element.hint}</p>
         <div class="def">${it.element.definition || html`<span class="faint">No definition yet.</span>`}</div></div>`}
-      <div class="row decide-row">${mayReview(it.kind) && html`<button class=${CLS(on)} onClick=${() => verdict(it, "ACCEPTED")}>Accept</button>
-        <button class="btn sm danger" onClick=${() => verdict(it, "REJECTED")}>Reject</button>`}
-        ${thing && html`<a class="btn sm quiet" href=${href(it.entity ? "entities" : "ontology", it.id)}>Open to check or fix</a>`}</div>
-    </div></div>`
+      <div class="row decide-row">${mayReview(it.kind) && html`<button class="btn primary" onClick=${() => verdict(it, "ACCEPTED")}>Accept <kbd>a</kbd></button>
+        <button class="btn danger" onClick=${() => verdict(it, "REJECTED")}>Reject <kbd>x</kbd></button>`}
+        ${thing && html`<a class="btn quiet" href=${href(it.entity ? "entities" : "ontology", it.id)}>Open to check or fix</a>`}</div>
+      <div><h3 class="m0">Why it is here</h3><div class="row tight-row mt1"><${LearnChip} it=${it}/>${it.spot && html`<span class="tag spot" title="Drawn at random. Spot checks tell the service how right the facts it does not suspect are.">spot check</span>`}${it.reasons.map(r => html`<span class="tag why">${r}</span>`)}</div></div>
+      <div class="row">${it.owner && html`<span class="faint small">owner ${named(it.owner)}</span>`}${thing && html`<${Marks} kind=${it.kind} id=${it.id} label=${thing.name || thing.label}/>`}
+        ${me && can("curate") && it.assignee !== me && html`<button class="btn sm quiet" onClick=${take}>Take it</button>`}</div>
+    </div>`
 }
 const verdict = (it, review) => mayReview(it.kind) && once(it, "answered") && setStatus(it.kind, it.id, review, review === "REJECTED" ? "Rejected. The agents will not propose it again." : "Accepted")
 
@@ -149,7 +157,7 @@ const WHY = {
 
 function Next({ query, graph }) {
   const t = useTeam()
-  const scope = query.scope || "all", kind = query.kind || "", offset = +(query.offset || 0), limit = 15, order = query.order || ""
+  const scope = query.scope || "all", kind = query.kind || "", offset = +(query.offset || 0), limit = 40, order = query.order || ""
   const state = useData(() => teamCall("ListWork", { whose: scope, kind, offset, limit, order: order || "active" }), [scope, kind, offset, order, t.me && t.me.name])
   const set = patch => go("review", null, { scope, kind, order, ...patch })
   const me = t.me && t.me.member ? t.me.name : ""
@@ -164,16 +172,19 @@ function Next({ query, graph }) {
   ])
   return html`<${Loading} state=${state}>${d => {
     const kinds = d.facets.kind, total = Object.values(kinds).reduce((a, b) => a + b, 0)
+    const pager = html`<${Pager} total=${d.total} offset=${offset} limit=${limit} noun="item" onChange=${o => set({ offset: o })}/>`
+    const more = html`<details class="more"><summary>How this order works</summary><p class="help">${WHY[d.order] || WHY.classic}</p>
+        <${LearnStrip} learned=${d.learned} order=${d.order} onOrder=${o => set({ order: o, offset: 0 })}/></details>`
     return html`<div>
-      <div class="toolbar"><div class="seg" role="group" aria-label="Kind"><button aria-pressed=${!kind} onClick=${() => set({ kind: "" })}>All<span class="n">${total}</span></button>
-          ${Object.keys(NKIND).filter(k => kinds[k]).map(k => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>${NKIND[k]}<span class="n">${kinds[k]}</span></button>`)}</div>
+      <div class="toolbar"><${Choice} label="Kind"><button aria-pressed=${!kind} onClick=${() => set({ kind: "" })}>All<span class="n">${total}</span></button>
+          ${Object.keys(NKIND).filter(k => kinds[k]).map(k => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>${NKIND[k]}<span class="n">${kinds[k]}</span></button>`)}<//>
         <select class="field" aria-label="Whose" value=${scope} onChange=${e => set({ scope: e.target.value })}><option value="all">Everyone's</option><option value="mine">Mine, or in a class I own</option><option value="unassigned">Not assigned</option></select>
         <span class="grow"></span><${KeysButton}/></div>
-      ${items.length ? html`<div class="stack">${items.map((x, i) => html`<${NextItem} key=${x.id} it=${x} graph=${graph} me=${me} on=${i === list.cur} pick=${() => list.set(i)} rowRef=${list.ref(i)}/>`)}</div>`
-        : html`<${Empty} title=${scope === "mine" ? "Nothing of yours is waiting" : "Everything has been reviewed"}>${scope === "mine" ? "Nothing unreviewed is assigned to you or sits in a class you own. Look at everyone's queue to help out." : "New sources will add to this list."}<//>`}
-      <${Pager} total=${d.total} offset=${offset} limit=${limit} noun="item" onChange=${o => set({ offset: o })}/>
-      <details class="more"><summary>How this order works</summary><p class="help">${WHY[d.order] || WHY.classic}</p>
-        <${LearnStrip} learned=${d.learned} order=${d.order} onOrder=${o => set({ order: o, offset: 0 })}/></details></div>`
+      ${items.length ? html`<div class="beside"><div class="slim"><div class="panel"><table class="list queue"><thead><tr><th class="r">Score</th><th>Kind</th><th>What to check</th><th>Why it is here</th><th>Confidence</th><th>With</th></tr></thead>
+          <tbody>${items.map((x, i) => html`<${NextRow} key=${x.id} it=${x} on=${i === list.cur} pick=${() => list.pick(i)} rowRef=${list.ref(i)}/>`)}</tbody></table></div>
+          ${pager}${more}</div>
+          <${Pane} label="The picked item" ...${list.pane}>${it && html`<${NextItem} key=${it.id} it=${it} graph=${graph} me=${me}/>`}<//></div>`
+        : html`<${Empty} title=${scope === "mine" ? "Nothing of yours is waiting" : "Everything has been reviewed"}>${scope === "mine" ? "Nothing unreviewed is assigned to you or sits in a class you own. Look at everyone's queue to help out." : "New sources will add to this list."}<//>${more}`}</div>`
   }}<//>`
 }
 

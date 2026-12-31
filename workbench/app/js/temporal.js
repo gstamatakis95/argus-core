@@ -29,9 +29,9 @@ export function TimeBar() {
   const idx = t.tx_at ? Math.max(0, marks.findLastIndex(m => new Date(m + "Z") <= new Date(t.tx_at))) : marks.length
   const setTx = i => timeView.set({ ...t, tx_at: i >= marks.length ? "" : new Date(new Date(marks[i] + "Z").getTime() + 999).toISOString() })
   return html`<div class="timebar ${active ? "on" : ""}" ref=${ref}>
-    <button class="btn ${active ? "" : "quiet"}" aria-expanded=${open} onClick=${() => setOpen(!open)} title="Look at a point in time">
+    <button class="btn ${active ? "" : "quiet"}" aria-label=${active ? null : "Now"} aria-expanded=${open} onClick=${() => setOpen(!open)} title="Look at a point in time">
       <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 3.8V7l2.3 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      ${active ? html`<span>${t.valid_at ? "World on " + day(t.valid_at) : "World now"}${t.tx_at ? ", as known " + moment(t.tx_at) : ""}</span>` : "Now"}</button>
+      ${active ? html`<span>${t.valid_at ? "World on " + day(t.valid_at) : "World now"}${t.tx_at ? ", as known " + moment(t.tx_at) : ""}</span>` : html`<span>Now</span>`}</button>
     ${open && html`<div class="timepop panel">
       <label><b>The world on</b><span class="faint small">Show what was true on this day. Empty means today.</span>
         <input class="field" type="date" value=${t.valid_at || ""} onChange=${e => timeView.set({ ...t, valid_at: e.target.value })}/></label>

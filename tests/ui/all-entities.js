@@ -4,11 +4,19 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-entities.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
+const { bar } = person
 
 person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, undo, settled, check, rpc, snap }) => {
   const rows = page.locator("table.list tbody tr"), names = () => rows.locator("a.name").allInnerTexts()
   const find = async name => (await rpc("KnowledgeService/ListEntities", { q: name })).items.find(e => e.name === name)
   const graph = await rpc("OntologyService/GetGraph"), cls = label => graph.classes.find(c => c.label === label)
+
+  await open("entities")
+  const third = await names()
+  await page.keyboard.press("j")
+  await page.keyboard.press("j")
+  await page.keyboard.press("o")
+  await check("the keys go down the list and open what is picked", async () => (await page.locator("h1").innerText()).includes(third[2]))
 
   // ---- the list: filters, sorting, pages, and the address that keeps them ----
   await open("entities")
@@ -35,13 +43,13 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await press(/^Unreviewed/, page.locator(".toolbar"))
   await check("filters that fit nothing say so", () => page.getByText("No entities match these filters").isVisible())
   await page.reload()
-  await check("a reload keeps the filters", async () => await page.getByPlaceholder("Filter by name or alias").inputValue() === "Juniper" && await button(/^Accepted/, page.locator(".toolbar")).getAttribute("aria-pressed") === "true")
+  await check("a reload keeps the filters", async () => await page.getByPlaceholder("Filter by name or alias").inputValue() === "Juniper" && /Accepted/.test(await page.locator('.choice[aria-label="Status"] .now').innerText()))
   await press(/^Accepted/, page.locator(".toolbar"))
   await check("pressing a status again takes it away", async () => await rows.count() === 4)
   await page.goBack()
   await check("the back button brings the filter back", async () => /review=ACCEPTED/.test(here()) && await rows.count() !== 4)
   await page.getByPlaceholder("Filter by name or alias").fill("Saffron")
-  await page.locator("h1").click()
+  await bar.away(page)
   await check("leaving the field filters too", () => /q=Saffron/.test(here()))
 
   // ---- saved views and exports ----
