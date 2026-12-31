@@ -132,6 +132,7 @@ type run struct {
 	relaxed  bool
 	shown    bool // passages are listed already
 	lx       *lexicon
+	due      *dates   // the time that dates have to fall in, nil when the question does not ask for dates by time
 	unread   []string // notes on words that look like a time and could not be read
 }
 
@@ -257,7 +258,10 @@ func (a *Asker) start(ctx context.Context, req Request) (*run, error) {
 	if err := r.scopeOf(tm); err != nil {
 		return nil, err
 	}
-	return r, r.understand(tm)
+	if err := r.understand(tm); err != nil {
+		return nil, err
+	}
+	return r, r.readDates(tm.about)
 }
 
 // scopeOf settles the point to read from the person's choice, the question and the time bar, strongest first.
@@ -420,6 +424,159 @@ func orStr(v, def string) string {
 	return v
 }
 
+// Dates as values: "which missions launch in 2028" asks for launch dates that fall in 2028, not for the ones that were
+// on record as true in 2028.
+
+// dates is the time that the values of a date property have to fall in, open where from or to is zero.
+type dates struct {
+	from, to day
+	all      []Fact // what was looked through
+	wider    int    // facts that only give a wider time, such as a year when a month was asked for
+}
+
+// whereRe finds a question about a place, which a time in it does not turn into one about dates.
+var whereRe = regexp.MustCompile(`(?i)^\s*where\b`)
+
+// asksDates tells whether the time in a question may be what dates have to fall in.
+func (r *run) asksDates(t *timeRef) bool {
+	if t == nil || (len(r.u.Entities) > 0 && !r.u.YesNo) || whereRe.MatchString(r.q) {
+		return false
+	}
+	return r.intent == "lookup" || (r.intent == "history" && !historyRe.MatchString(r.q))
+}
+
+// readDates has the time of a question pick values when the question names a property that holds dates and no single
+// thing, or asks whether the date of one falls in that time. What is on record today is then looked through, or on the
+// day that a person set.
+func (r *run) readDates(t *timeRef) error {
+	if !r.asksDates(t) {
+		return nil
+	}
+	var keep []knowledge.Property
+	for _, p := range r.u.Properties {
+		ok, err := r.holdsDates(p)
+		if err != nil {
+			return err
+		}
+		if ok {
+			keep = append(keep, p)
+		}
+	}
+	if len(keep) == 0 {
+		return nil
+	}
+	r.u.Properties, r.pids, r.interp.Properties = keep, map[string]bool{}, nil
+	for _, p := range keep {
+		r.pids[p.ID] = true
+		r.interp.Properties = append(r.interp.Properties,
+			PropertyName{ID: p.ID, Label: p.Label, Kind: basic.Text(p.Kind)})
+	}
+	if r.valid != nil && r.valid.Source == sourceQuestion {
+		r.valid, r.vAt, r.vFrom, r.vTo, r.period, r.past = nil, "", "", "", false, false
+	}
+	r.intent, r.interp.Intent, r.interp.Valid = "lookup", "lookup", shown(r.valid)
+	var label string
+	r.due, label = datesOf(*t)
+	r.scope = " " + label + scopeWords(r.valid, r.known)
+	r.notes = append(r.notes, fmt.Sprintf("The time in the question was read as the “%s” to look for.",
+		keep[0].Label))
+	return nil
+}
+
+// holdsDates tells whether a property holds dates, by its type, or by most of its values when they are text.
+func (r *run) holdsDates(p knowledge.Property) (bool, error) {
+	if p.Kind != "data" || p.Range == "date" {
+		return p.Kind == "data", nil
+	}
+	fs, err := r.rd.facts(r.ctx, "", r.tx, "all", 200, search.FactQuery{PropertyID: p.ID})
+	if err != nil {
+		return false, err
+	}
+	n := 0
+	for _, f := range fs {
+		if dateIn(value(f), r.today) != nil {
+			n++
+		}
+	}
+	return n > 0 && 2*n >= len(fs), nil
+}
+
+// lastYearRe finds a year that stands anywhere in a value.
+var lastYearRe = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
+
+// dateIn reads a value that is a date, a month or a year, with at most a few words around it, and is nil for any other.
+// Without a year, it is some day of any year.
+func dateIn(text string, today day) *timeRef {
+	if at, err := time.Parse(time.RFC3339, text); err == nil {
+		text = isoDay(at)
+	}
+	var found *timeRef
+	for _, t := range findTimes(text, today) {
+		if !t.Now && found == nil {
+			found = &t
+		}
+	}
+	if at := lastYearRe.FindStringIndex(text); found == nil && at != nil {
+		y, _ := strconv.Atoi(text[at[0]:at[1]])
+		found = &timeRef{Start: date(y, 1, 1), End: date(y+1, 1, 1), Span: [2]int{at[0], at[1]}}
+	}
+	if found == nil || len(text)-(found.Span[1]-found.Span[0]) > 25 {
+		return nil
+	}
+	t := found.cut()
+	if t.in != nil {
+		t.Start, t.End = date(1, 1, 1), date(9999, 1, 1)
+	}
+	return &t
+}
+
+// datesOf is the time an expression asks dates to fall in, and how an answer says so.
+func datesOf(t timeRef) (*dates, string) {
+	t = t.cut()
+	switch t.Lead {
+	case "since", "from":
+		return &dates{from: t.Start}, "since " + t.Label
+	case "after":
+		return &dates{from: t.End}, "after " + t.Label
+	case "before":
+		return &dates{to: t.Start}, "before " + t.Label
+	case "until", "till", "up to", "by":
+		return &dates{to: t.End}, "up to " + t.Label
+	}
+	if t.point() {
+		return &dates{from: t.Start, to: t.End}, "on " + t.Label
+	}
+	return &dates{from: t.Start, to: t.End}, "in " + t.Label
+}
+
+// fallIn keeps the facts whose date falls in the time asked for, the earliest first.
+func (r *run) fallIn(fs []Fact) []Fact {
+	at := map[string]day{}
+	from, to := r.due.from, r.due.to
+	if to.IsZero() {
+		to = date(9999, 1, 1)
+	}
+	var out []Fact
+	for _, f := range fs {
+		t := dateIn(value(f), r.today)
+		switch {
+		case t == nil, !t.End.After(from), !t.Start.Before(to):
+		case t.Start.Before(from), t.End.After(to):
+			r.due.wider++
+		default:
+			at[f.ID] = t.Start
+			out = append(out, f)
+		}
+	}
+	r.due.all = fs
+	sortFacts(out, func(a, b Fact) bool { return at[a.ID].Before(at[b.ID]) })
+	if n := r.due.wider; n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%s left out, because the date on record is not exact enough to tell.",
+			counted(n, false, "more fact")))
+	}
+	return out
+}
+
 // answer writes the answer for the intent.
 func (r *run) answer() (*Answer, error) {
 	if out, done, err := r.special(); done {
@@ -440,7 +597,7 @@ func (r *run) answer() (*Answer, error) {
 		return r.nothing()
 	}
 	oneData := len(u.Properties) == 1 && u.Properties[0].Kind == "data"
-	if u.Count && !oneData {
+	if u.Count && (!oneData || r.due != nil) {
 		return r.count()
 	}
 	if r.intent == "history" {
@@ -470,8 +627,7 @@ func (r *run) special() (*Answer, bool, error) {
 	case r.intent == "changes":
 		out, err := r.changes()
 		return out, true, err
-	case len(u.Entities) == 0 && len(u.Classes) > 0 && u.Filter == nil &&
-		(len(u.Properties) == 0 || u.Listing && !u.Count):
+	case r.lists():
 		out, err := r.entityList()
 		return out, true, err
 	default:
@@ -479,6 +635,13 @@ func (r *run) special() (*Answer, bool, error) {
 	}
 	out, err := r.finish()
 	return out, true, err
+}
+
+// lists tells whether the question asks for the things of a kind and nothing else.
+func (r *run) lists() bool {
+	u := r.u
+	return r.due == nil && len(u.Entities) == 0 && len(u.Classes) > 0 && u.Filter == nil &&
+		(len(u.Properties) == 0 || u.Listing && !u.Count)
 }
 
 // lost tells whether the question is only about names that nothing on record goes by.
@@ -618,7 +781,7 @@ func (r *run) leftOut(out *Answer) {
 	}
 	if len(over) > 0 {
 		out.Status = statusPartial
-		out.Notes = append(out.Notes, "Nothing on record goes by “"+strings.Join(over, "” or “")+
+		out.Notes = append(out.Notes, "Ask could do nothing with “"+strings.Join(over, "” and “")+
 			"”, so this answer does not take that into account.")
 	}
 }
@@ -1249,6 +1412,7 @@ type QuestionTime struct {
 	Intent string
 	Spans  [][2]int
 	Unread []string
+	about  *timeRef // the expression behind Valid
 }
 
 // Where a time scope comes from: the words of the question, the person's own choice, the time bar of the screen, the
@@ -1296,7 +1460,7 @@ func ReadTime(question string, today day) QuestionTime {
 	switch {
 	case len(valid) > 0:
 		v, hist := validOf(valid[0])
-		out.Valid = v
+		out.Valid, out.about = v, &valid[0]
 		if hist && intent == "lookup" {
 			out.Intent = "history"
 		}
@@ -3534,7 +3698,7 @@ func (r *run) candidates() error {
 
 // upTo is how many facts are read for an answer: all of them when it counts.
 func (r *run) upTo(most int) int {
-	if r.u.Count {
+	if r.u.Count || r.due != nil {
 		return 0
 	}
 	return most
@@ -3650,6 +3814,9 @@ func (r *run) narrow() {
 		}
 		return a.ID < b.ID
 	})
+	if r.due != nil {
+		r.cand = r.fallIn(r.cand)
+	}
 }
 
 // ofProps keeps the facts of the named properties.
@@ -3979,6 +4146,8 @@ func (r *run) nothing() (*Answer, error) {
 	pivot := dayOf(orStr(r.vAt, orStr(r.vFrom, r.tday)))
 	ents := r.u.Entities
 	switch {
+	case r.due != nil && len(ents) > 0 && len(r.due.all) > 0:
+		r.otherDates()
 	case len(ents) > 0 && len(near) > 0:
 		r.nearest(near, pivot)
 	case len(ents) > 0 && (len(r.cand) > 0 || len(r.raw) > 0):
@@ -3993,6 +4162,11 @@ func (r *run) nothing() (*Answer, error) {
 			return nil, err
 		}
 	}
+	return r.besideToday()
+}
+
+// besideToday ends an answer that found only a part, with what holds today beside it.
+func (r *run) besideToday() (*Answer, error) {
 	if r.status == statusPartial && len(r.pids) > 0 {
 		c, err := r.todayCompare(nil)
 		if err != nil {
@@ -4001,6 +4175,16 @@ func (r *run) nothing() (*Answer, error) {
 		r.compare = c
 	}
 	return r.finish()
+}
+
+// otherDates says that the date of a named thing does not fall in the time asked about, and which it is.
+func (r *run) otherDates() {
+	r.lines = append(r.lines, fmt.Sprintf("Nothing on record says that %s of **%s** falls%s. What is on record:",
+		r.ptxt(), r.subjName(), r.scope))
+	r.bullets(r.due.all[:min(5, len(r.due.all))])
+	if r.due.wider > 0 {
+		r.status = statusPartial
+	}
 }
 
 // nearest lists the facts nearest in time to the point asked about.
@@ -4305,6 +4489,9 @@ func (r *run) met(e knowledge.EntityView, ends map[string]bool) bool {
 // single answers with one fact, and how long it held.
 func (r *run) single(f Fact) {
 	lead := strings.TrimLeft(r.scope, ", ")
+	if r.due != nil {
+		lead = strings.TrimLeft(scopeWords(r.valid, r.known), ", ")
+	}
 	if lead != "" {
 		lead = strings.ToUpper(lead[:1]) + lead[1:] + ", "
 	}
@@ -6639,6 +6826,7 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 	u.Entities = dedupe(u.Entities)
 	props = lx.impliedProps(props, u, ctxProps)
 	u.Properties = topProps(props)
+	u.strange = lx.unused(question, free, u)
 	u.Filter = filterOf(question)
 	u.Count, u.Listing, u.YesNo = countRe.MatchString(question), listingRe.MatchString(question),
 		yesnoRe.MatchString(question)
@@ -6665,15 +6853,65 @@ func (lx *lexicon) carry(u *understood, before []string) {
 // unreadIn notes the stems of the words of a question that name nothing the graph knows and are no small words: not a
 // name, a class, a property, a time or a numeric condition. Those that are no fillers or numbers are strange.
 func (lx *lexicon) unreadIn(question string, free []*word, u *understood) {
-	cond := cmpRe.FindStringIndex(question)
+	cond := conditionIn(question)
 	for _, w := range free {
-		if w.used != "" || stopWords[w.n] || lx.vocab[w.s] || (cond != nil && cond[0] <= w.i && w.i < cond[1]) {
+		if w.used != "" || stopWords[w.n] || lx.vocab[w.s] || cond(w) {
 			continue
 		}
 		u.unread = append(u.unread, w.s)
-		if !fillers[w.n] && !w.number() {
+		if !fillers[w.n] && !ranks[w.n] && !w.number() {
 			u.strange = append(u.strange, w)
 		}
+	}
+}
+
+// conditionIn tells which words of a question belong to a numeric condition.
+func conditionIn(question string) func(*word) bool {
+	at := cmpRe.FindStringIndex(question)
+	return func(w *word) bool { return at != nil && at[0] <= w.i && w.i < at[1] }
+}
+
+// unused are the words that rank or compare, and those of properties that the answer does not go by. One that is only
+// like the word of a property and stands before a kind of thing says which of them are meant: open tickets are not the
+// ones that somebody opened.
+func (lx *lexicon) unused(question string, free []*word, u *understood) []*word {
+	cond := conditionIn(question)
+	used, literal := lx.wordsOf(u.Properties)
+	var out []*word
+	for i, w := range free {
+		if w.used != "" || cond(w) || stopWords[w.n] && !ranks[w.n] {
+			continue
+		}
+		kind := i+1 < len(free) && !literal[w.n] && !lx.isClass(w.s) && lx.isClass(free[i+1].s)
+		if ranks[w.n] || (lx.vocab[w.s] && (kind || !used[w.s])) {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// wordsOf are the stems of the names of properties and of all kinds of things, and the words of the properties as they
+// are written.
+func (lx *lexicon) wordsOf(ps []knowledge.Property) (map[string]bool, map[string]bool) {
+	used, literal := map[string]bool{}, map[string]bool{}
+	for _, c := range lx.classes {
+		for _, f := range c.forms {
+			markAll(used, f)
+		}
+	}
+	for _, p := range ps {
+		for _, name := range append([]string{p.Label}, p.Aliases...) {
+			markAll(literal, key(name))
+			markAll(used, stems(name, nil))
+		}
+	}
+	return used, literal
+}
+
+// markAll puts words into a set.
+func markAll(set map[string]bool, words []string) {
+	for _, w := range words {
+		set[w] = true
 	}
 }
 
@@ -6935,9 +7173,9 @@ var (
 // spellingOf finds the words of a question that are written like a name.
 func (lx *lexicon) spellingOf(question string, words []*word) *spelling {
 	sp := &spelling{text: question, words: words, name: make([]bool, len(words)), plain: allAlike(words)}
-	cond := cmpRe.FindStringIndex(question)
+	cond := conditionIn(question)
 	for i, w := range words {
-		if w.used == "time" || stopWords[w.n] || lx.vocab[w.s] || (cond != nil && cond[0] <= w.i && w.i < cond[1]) {
+		if w.used == "time" || stopWords[w.n] || lx.vocab[w.s] || cond(w) {
 			continue
 		}
 		sp.name[i] = codeRe.MatchString(w.n) || lx.numbers(sp, i) || (w.cap && !sp.plain && !sp.opens(i))
@@ -7102,7 +7340,7 @@ func (lx *lexicon) placed(sp *spelling, found bool) (int, int) {
 // Beside a name that was found, only the surest places count.
 func (lx *lexicon) inPlace(sp *spelling, i int, found bool) int {
 	w, next := sp.words[i], &word{}
-	if w.used != "" || stopWords[w.n] || fillers[w.n] || lx.vocab[w.s] || unicode.IsDigit([]rune(w.n)[0]) {
+	if w.used != "" || stopWords[w.n] || lx.vocab[w.s] || noName(w.n) {
 		return 0
 	}
 	if i+1 < len(sp.words) {
@@ -7115,6 +7353,11 @@ func (lx *lexicon) inPlace(sp *spelling, i int, found bool) int {
 		return i + 1
 	}
 	return 0
+}
+
+// noName tells whether a word is a number or another one that no name begins with.
+func noName(n string) bool {
+	return fillers[n] || ranks[n] || unicode.IsDigit([]rune(n)[0])
 }
 
 // led tells whether the word before one says that it is a name, going by the word after it too. A plural is rather
@@ -7257,13 +7500,16 @@ look looked like have having am s t`)
 var (
 	// fillers are words that change nothing about what a question asks. They are no stop words, because a source may
 	// be found by them.
-	fillers = wordSet(`anyone anybody someone somebody everyone everybody nobody one ones each every most both either
-neither other others another such more less few several various different exactly really actually already ever always
-often usually typically roughly around nearly almost about total overall altogether together so far course default
-example free first top present recent recently latest newest name named call called mention mentioned exist existing
-available possible let want need help question answer explain describe summarize summarise summary detail details
-information info overview use used using went go goes going made make makes take takes
-took learn learned learnt new added corrected might may must shall`)
+	fillers = wordSet(`anyone anybody someone somebody everyone everybody nobody one ones each every both either
+late early beginning start end neither other others another such several various different exactly really actually
+already ever always often usually typically roughly around nearly almost about total overall altogether together so
+far course default example free present name named call called mention mentioned exist existing available possible
+let want need help question answer explain describe summarize summarise summary detail details information info
+overview use used using went go goes going made make makes take takes took learn learned learnt new added corrected
+might may must shall`)
+	// ranks are the words that pick some of what an answer lists, which rules cannot do.
+	ranks = wordSet(`most least fewest fewer more less top first last next previous latest newest oldest earliest
+biggest largest highest lowest smallest longest shortest`)
 	// beforeName and beforeDoer are words that a name follows.
 	beforeName = wordSet("of for by from with in")
 	beforeDoer = wordSet("does did will has had can could would should")

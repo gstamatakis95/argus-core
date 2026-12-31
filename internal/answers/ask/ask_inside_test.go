@@ -113,6 +113,8 @@ func TestAnUnknownNameIsNotReadAsAnother(t *testing.T) {
 		{"how many seats do clients have", statusAnswered, "**8** facts"},
 		{"does anyone use bulk export", statusAnswered, "**Bulk Export**"},
 		{"what is the seat count of each account", statusAnswered, "**8** facts"},
+		{"which account has the most seats", statusPartial, "**8** facts"},
+		{"top 5 accounts by seats", statusPartial, "**8** facts"},
 		{"How many seats does Juniper have?", statusAmbiguous, "“Juniper” could be 2 things"},
 		{"our partner juniper seats", statusAmbiguous, "“juniper” could be 2 things"},
 		{"How many seats does Brightwater have?", statusAnswered, "**849**"},
@@ -123,6 +125,49 @@ func TestAnUnknownNameIsNotReadAsAnother(t *testing.T) {
 	} {
 		if out := ask(c.q); out.Status != c.status || !strings.Contains(out.Answer, c.says) {
 			t.Errorf("%s: %s %q %q", c.q, out.Status, out.Answer, out.Notes)
+		}
+	}
+}
+
+// TestWordsThatAreNotUsed: a word of the schema that the answer does not go by is told, one that it goes by is not.
+func TestWordsThatAreNotUsed(t *testing.T) {
+	env, a, _ := asking(t)
+	lx, err := newLexicon(env.Ctx, a.B.Explorer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]string{
+		"How many open tickets are there?":       "open",
+		"Who owns the most tickets?":             "most",
+		"Which tickets were opened by accounts?": "",
+		"Which accounts have more than 5 seats?": "",
+	} {
+		var got []string
+		for _, w := range lx.understand(q, nil, nil, nil).strange {
+			got = append(got, w.raw)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s: %q, want %q", q, got, want)
+		}
+	}
+}
+
+// TestDatesInValues reads the ways a value gives a date. One without a year may be in any.
+func TestDatesInValues(t *testing.T) {
+	today := date(2026, 12, 17)
+	for text, want := range map[string]string{
+		"2027-01-03": "2027-01-03 2027-01-04", "2027-01-03T10:00:00Z": "2027-01-03 2027-01-04",
+		"Nov. 16, 2022": "2022-11-16 2022-11-17", "September 2026": "2026-09-01 2026-10-01",
+		"2028": "2028-01-01 2029-01-01", "no earlier than 2025": "2025-01-01 2026-01-01",
+		"Sept. 3": "0001-01-01 9999-01-01", "lunar South Pole": "",
+		"a contract of $2.9 billion that NASA gave SpaceX in 2021": "",
+	} {
+		got := ""
+		if d := dateIn(text, today); d != nil {
+			got = isoDay(d.Start) + " " + isoDay(d.End)
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", text, got, want)
 		}
 	}
 }
