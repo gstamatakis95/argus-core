@@ -62,6 +62,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Two people who merge the same two entities at once, each into the other name, no longer both read that it worked.** The second one is told which name was kept.
 - **A search for facts with a filter finds what the filter names.** A search for “launch date” among the launch dates found nothing, because the words also name a launch pad and only its neighbourhood was looked at.
 - **A filter value that does not exist is refused with the values that do.** The lists of facts and entities, the graph and the search answered with an empty list.
+- **An agent no longer takes away what a person accepted by rejecting the thing it is about.** It could reject an entity with accepted facts on it, and facts and entities marked as reviewed. What nobody confirmed it may still reject.
 
 ### Removed
 

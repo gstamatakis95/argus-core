@@ -1807,7 +1807,7 @@ func elementOf(o *registry.Ontology, id string) (string, string, bool) {
 
 // Tag sets a review tag by hand. On a fact, ACCEPTED commits and REJECTED rejects it. On an entity ACCEPTED locks
 // it and REJECTED sets it aside. On a class or property ACCEPTED locks it and REJECTED deprecates it. An agent can only
-// reject what no person confirmed, and that leaves no tag.
+// reject what no person confirmed, with no confirmed fact on it, and that leaves no tag.
 func (r *Review) Tag(ctx context.Context, kind, id, tag, reviewer string) (map[string]any, error) {
 	telemetry.Count("argus.review.decisions", 1, map[string]string{"kind": kind,
 		"action": "tag:" + strings.ToLower(tag)})

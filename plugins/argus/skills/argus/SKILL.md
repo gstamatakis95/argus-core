@@ -62,7 +62,7 @@ Take only what the text says. What it denies, only considers or asks for is not 
 
 ## What a person confirmed
 
-`ACCEPTED`, `REVIEWED` and `REJECTED` are a person's word. You are refused when you try to change it. Do not look for a way around that. Suggest the change and say so.
+`ACCEPTED`, `REVIEWED` and `REJECTED` are a person's word. You are refused when you try to change it. What no person confirmed you may mark as `REJECTED` when it is wrong, but not an entity with a fact on it that a person made or confirmed. Do not look for a way around that. Suggest the change and say so.
 
 Never confirm your own work. `decided_by_person: true` on `change_operation` is only for when the user just told you that very decision, such as "accept that one". It is then recorded as theirs.
 

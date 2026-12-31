@@ -2206,6 +2206,9 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 	if err := Yields(ctx, a); err != nil {
 		return err
 	}
+	if err := k.unreviewed(ctx, id); err != nil {
+		return err
+	}
 	if why == "" {
 		why = "other"
 	}
@@ -2221,6 +2224,37 @@ func (k *Knowledge) RejectFact(ctx context.Context, id, reviewer, why, reason st
 	})
 }
 
+// unreviewed refuses an agent's rejection of a fact or an entity that a person looked at and let stand.
+func (k *Knowledge) unreviewed(ctx context.Context, id string) error {
+	if !access.ByAgent(ctx) {
+		return nil
+	}
+	tags, err := k.review.Tags(ctx)
+	if err != nil {
+		return err
+	}
+	if tag := tags[id]; tag == "ACCEPTED" || tag == "REVIEWED" {
+		return fault.Invalid("%s", access.Yields)
+	}
+	return nil
+}
+
+// mayReject refuses an agent's rejection of an entity that a person confirmed, or one with a fact that a person made or
+// confirmed, which would go out of sight with it.
+func (k *Knowledge) mayReject(ctx context.Context, id string) error {
+	if !access.ByAgent(ctx) {
+		return nil
+	}
+	facts, err := k.PartOf(ctx, Part{Entities: []string{id}})
+	if err != nil {
+		return err
+	}
+	if err := Yields(ctx, facts...); err != nil {
+		return err
+	}
+	return k.unreviewed(ctx, id)
+}
+
 // ReviewEntity sets an entity's review tag. ACCEPTED locks it. REJECTED sets it aside and locked, forbids its
 // names and revalidates the facts. ACCEPTED and REVIEWED put one that waits on its list, and bring a rejected one back.
 func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason string) error {
@@ -2234,12 +2268,13 @@ func (k *Knowledge) ReviewEntity(ctx context.Context, id, tag, reviewer, reason 
 	if err := Yields(ctx, e); err != nil {
 		return err
 	}
-	if tag != "REJECTED" {
-		if err := OnlyPerson(ctx); err != nil {
-			return err
-		}
+	eid, may := store.Str(e, "id"), OnlyPerson
+	if tag == "REJECTED" {
+		may = func(ctx context.Context) error { return k.mayReject(ctx, eid) }
 	}
-	eid := store.Str(e, "id")
+	if err := may(ctx); err != nil {
+		return err
+	}
 	ctx = k.acting(ctx, "human", reviewer, reason, false)
 	if err := k.review.SetTag(ctx, "entity", eid, tag, reviewer); err != nil {
 		return err
