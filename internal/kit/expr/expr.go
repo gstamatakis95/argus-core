@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,7 +19,7 @@ import (
 // Row is one row: column name to value. Values are nil, string, int64, float64, bool, or decoded JSON.
 type Row = map[string]any
 
-// Expr is a filter over rows: one of Cmp, Null, OneOf, Listed, Junction or Negation.
+// Expr is a filter over rows: one of Cmp, Null, OneOf, Listed, Within, Junction or Negation.
 type Expr interface {
 	Match(r Row) bool
 }
@@ -405,6 +406,25 @@ type Listed struct {
 	Name string
 	Test Test
 	Vals []string // one of them has to pass
+}
+
+// Item is the column that the filter of a Within tests.
+const Item = "item"
+
+// Within holds when one item of a list passes a filter as a whole. The JSON column has the items of each list by its
+// name, and every item has lists of texts by name: {"lines[]": [{"sku": ["A-1"], "price": ["9"]}]}. The filter is made
+// of Listed on the column Item.
+type Within struct {
+	Col   string
+	Name  string
+	Where Expr
+}
+
+// Match evaluates the filter against each item.
+func (x Within) Match(r Row) bool {
+	m, _ := r[x.Col].(map[string]any)
+	items, _ := m[x.Name].([]any)
+	return slices.ContainsFunc(items, func(item any) bool { return x.Where.Match(Row{Item: item}) })
 }
 
 // The shapes that From and UpTo can compare. A value of another shape compares with nothing.

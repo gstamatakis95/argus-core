@@ -13,6 +13,7 @@ What comes in, and how it is put in order. The lower layer, `ingest`, turns ever
 | Passage | A piece of a document that search finds and a fact can quote |
 | Record | A document with many fields, such as a large JSON object |
 | Kind | Records with about the same fields |
+| Item | An object in a list of a record, which can be a thing of its own in the graph |
 | Pattern | Documents with the same wording |
 | Topic | Documents that mean about the same |
 | Subject | A place in a taxonomy, a tree from broad to narrow |

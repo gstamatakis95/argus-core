@@ -1338,6 +1338,10 @@ func where(e expr.Expr, args *[]any) string {
 		return oneOf(x, args)
 	case expr.Listed:
 		return listed(x, args)
+	case expr.Within:
+		*args = append(*args, x.Name)
+		return fmt.Sprintf("EXISTS (SELECT 1 FROM jsonb_array_elements(%s -> $%d) AS items(%s) WHERE %s)", quote(x.Col),
+			len(*args), quote(expr.Item), where(x.Where, args))
 	case expr.Junction:
 		return junction(x, args)
 	case expr.Negation:

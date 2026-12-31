@@ -2673,9 +2673,9 @@ func company(r *rand.Rand) (all []map[string]any, of []string) {
 // scoreLinks counts the proposed links of the exports against the right ones.
 func scoreLinks(seed uint64, f *rated) error {
 	raw, of := company(rand.New(rand.NewPCG(seed, 17))) //nolint:gosec // it must repeat, not be secret
-	all, from := make([]map[string]any, len(raw)), make([]string, len(raw))
+	all, from := make([][]record.Field, len(raw)), make([]string, len(raw))
 	for i, o := range raw {
-		fields, err := fieldsOf(o)
+		fields, err := record.FromMap(o)
 		if err != nil {
 			return err
 		}
@@ -2702,9 +2702,11 @@ func scoreLinks(seed uint64, f *rated) error {
 }
 
 // The records suite: does argus find the kinds of JSON records by their fields, and does it propose the right fields
-// for the graph? The records are invented, seven kinds of different trades, with names in snake case, camel case and
+// for the graph? The records are invented, nine kinds of different trades, with names in snake case, camel case and
 // nested objects. Records of one kind differ in their fields: one that is optional is in about half of them, and some
-// have a field that no other record has. The last kind has words for its things that argus does not know.
+// have a field that no other record has. The kind of shipments has words for its things that argus does not know. Of
+// the two kinds with lists of objects, one has values that belong to the item alone, and one says the same of a guest
+// at every meeting.
 // No model is called.
 
 const (
@@ -2719,6 +2721,8 @@ var recordGates = []kgate{
 	{"Fields proposed as things name things", "things_precision", ">=", "0.80", false},
 	{"Fields that are facts are found", "facts_recall", ">=", "0.80", true},
 	{"Fields proposed as facts are worth it", "facts_precision", ">=", "0.80", false},
+	{"Lists whose items are things of their own are found", "items_recall", ">=", "0.80", true},
+	{"Lists proposed that way need it", "items_precision", ">=", "0.95", true},
 	{"Fields that hold the id of another record are found", "links_recall", ">=", "0.80", true},
 	{"Fields proposed as links lead to the right kind", "links_precision", ">=", "0.95", true},
 }
@@ -2728,6 +2732,7 @@ type recordKind struct {
 	make   func(r *rand.Rand, n int) map[string]any
 	things string
 	facts  string
+	items  string // the lists whose objects are things of their own
 }
 
 // oneOf picks one of some words.
@@ -2817,36 +2822,50 @@ var recordKinds = []recordKind{
 			some(r, a, "seal", fmt.Sprintf("%x", r.Uint32()))
 			return a
 		}},
-}
-
-// fieldsOf are the fields of a record as the service keeps them.
-func fieldsOf(raw map[string]any) (map[string]any, error) {
-	fs, err := record.FromMap(raw)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{}
-	for _, f := range fs {
-		texts, _ := out[record.Key(f.Path)].([]any)
-		out[record.Key(f.Path)] = append(texts, f.Value)
-	}
-	return out, nil
+	{things: "affected[].package.name", facts: "severity affected[].fixed", items: "affected[]",
+		make: func(r *rand.Rand, n int) map[string]any {
+			affected := make([]any, 1+r.IntN(3))
+			for i := range affected {
+				p := r.IntN(9)
+				affected[i] = map[string]any{"package": map[string]any{"name": fmt.Sprintf("lib-%d", p),
+					"ecosystem": []string{"Go", "PyPI"}[p%2]}, "fixed": fmt.Sprintf("%d.%d.%d", p, r.IntN(9),
+					r.IntN(9))}
+			}
+			a := map[string]any{"cve": fmt.Sprintf("CVE-2099-%04d", n), "severity": oneOf(r, "low medium high"),
+				"published": "2026-12-01", "affected": affected, "epss": r.Float64()}
+			some(r, a, "withdrawn_note", fmt.Sprintf("see ticket %d", r.IntN(1e6)))
+			return a
+		}},
+	{things: "attendees[].name attendees[].company room.name", facts: "outcome",
+		make: func(r *rand.Rand, n int) map[string]any {
+			attendees := make([]any, 2+r.IntN(3))
+			for i := range attendees {
+				p := r.IntN(8)
+				attendees[i] = map[string]any{"name": fmt.Sprintf("guest-%d", p),
+					"email": fmt.Sprintf("guest-%d@example.com", p), "company": []string{"Juniper", "Alder"}[p%2]}
+			}
+			a := map[string]any{"meeting": fmt.Sprintf("M-%d", n), "attendees": attendees,
+				"room": map[string]any{"name": oneOf(r, "Blue Green Red")}, "minutes": 15 * (1 + r.IntN(9)),
+				"outcome": oneOf(r, "decided postponed cancelled")}
+			some(r, a, "recording", fmt.Sprintf("%016x", r.Uint64()))
+			return a
+		}},
 }
 
 // RunRecords sorts the records of all kinds together, from several seeds, and scores the mean.
 func RunRecords() (M, error) {
 	sorted := 0.0
-	found := map[string]*rated{"things": {}, "facts": {}, "links": {}}
+	found := map[string]*rated{"things": {}, "facts": {}, "items": {}, "links": {}}
 	for seed := range uint64(recordsSeeds) {
 		r := rand.New(rand.NewPCG(seed, 11)) //nolint:gosec // it must repeat, not be secret
-		all, of := make([]map[string]any, 0, recordsEach*len(recordKinds)), []int{}
+		all, of := make([][]record.Field, 0, recordsEach*len(recordKinds)), []int{}
 		for n := range recordsEach * len(recordKinds) {
 			k := n % len(recordKinds)
 			raw := recordKinds[k].make(r, n)
 			if r.IntN(10) == 0 {
 				raw[fmt.Sprintf("extra_%d", n)] = r.IntN(100)
 			}
-			fields, err := fieldsOf(raw)
+			fields, err := record.FromMap(raw)
 			if err != nil {
 				return nil, err
 			}
@@ -2860,8 +2879,10 @@ func RunRecords() (M, error) {
 			for _, i := range l.Records {
 				groups[i] = g
 			}
-			found["things"].score(l.Rules, true, recordKinds[of[l.Records[0]]].things)
-			found["facts"].score(l.Rules, false, recordKinds[of[l.Records[0]]].facts)
+			k := recordKinds[of[l.Records[0]]]
+			found["things"].score(l.Rules, records.Rule.Thing, k.things)
+			found["facts"].score(l.Rules, records.Rule.Fact, k.facts)
+			found["items"].score(l.Rules, records.Rule.Item, k.items)
 		}
 		sorted += agreement(groups, of) / recordsSeeds
 		if err := scoreLinks(seed, found["links"]); err != nil {
@@ -2880,14 +2901,14 @@ func RunRecords() (M, error) {
 type rated struct{ right, proposed, wanted int }
 
 // score adds the rules of one kind.
-func (f *rated) score(rules []records.Rule, things bool, want string) {
+func (f *rated) score(rules []records.Rule, goes func(records.Rule) bool, want string) {
 	right := map[string]bool{}
 	for w := range strings.FieldsSeq(want) {
 		right[w] = true
 	}
 	f.wanted += len(right)
 	for _, r := range rules {
-		if r.Thing() != things {
+		if !goes(r) {
 			continue
 		}
 		f.proposed++
