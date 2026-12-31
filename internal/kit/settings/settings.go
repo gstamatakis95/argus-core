@@ -280,36 +280,33 @@ func validateGuidance(g *settingsv1.Guidance) []error {
 // ErrLLMOff is returned for a model call the effective settings turn off. Callers fall back to rules.
 var ErrLLMOff = errors.New("model calls are off for this namespace or request")
 
-// installed is what InstallLLM was given.
-type installed struct{ llmgateway.Chooser }
-
-// chooser is the installed answer to which models are set up.
-var chooser atomic.Pointer[installed]
+// gateway is what knows which models are registered, nil while nobody installed one.
+var gateway atomic.Pointer[llmgateway.Gateway]
 
 // served tells whether a model is set up for a step. Without InstallLLM nothing is known against it.
 func served(ctx context.Context, step string) bool {
-	c := chooser.Load()
-	return c == nil || c.Chooser == nil || c.Serves(ctx, step)
+	g := gateway.Load()
+	return g == nil || g.Serves(ctx, step)
 }
 
 // Choices are the models that a request may name for a step in the context's scope, the standard one first. There are
 // none when no model may take the step. What the request itself overrides does not count.
 func Choices(ctx context.Context, step string) []*gatewayv1.ModelChoice {
-	c := chooser.Load()
-	if c == nil || c.Chooser == nil || !LLMOn(ctx, step) {
+	g := gateway.Load()
+	if g == nil || !LLMOn(ctx, step) {
 		return nil
 	}
-	return c.Choices(withoutOverrides(ctx), step)
+	return g.Choices(withoutOverrides(ctx), step)
 }
 
 // OnOffer tells whether everything that models names is there to choose from in the context's scope, so that whoever
 // may ask may also choose it. Only the provider and the model count. A model for every step has to be on offer for the
 // steps that nothing else is said about.
 func OnOffer(ctx context.Context, models *commonv1.Models) bool {
-	c := chooser.Load()
+	g := gateway.Load()
 	ok := func(step string, spec *commonv1.ModelSpec) bool {
 		return spec.GetProvider() == "" && spec.GetModel() == "" ||
-			c != nil && c.Chooser != nil && c.Offers(withoutOverrides(ctx), step, spec)
+			g != nil && g.Offers(withoutOverrides(ctx), step, spec)
 	}
 	for step, spec := range models.GetSteps() {
 		if !ok(step, spec) {
@@ -321,8 +318,12 @@ func OnOffer(ctx context.Context, models *commonv1.Models) bool {
 
 // InstallLLM makes ports/llmgateway read each step's model choice from the effective settings, and everything here ask
 // from which models are set up for a step (nil: nothing is known, and LLMOn takes it that they are).
-func InstallLLM(from llmgateway.Chooser) {
-	chooser.Store(&installed{from})
+func InstallLLM(g *llmgateway.Gateway) {
+	gateway.Store(g)
+	var settle llmgateway.Settler
+	if g != nil {
+		settle = g.Settle
+	}
 	llmgateway.SetScopeModels(func(ctx context.Context, _ scope.Scope, step string) *commonv1.ModelSpec {
 		m := Effective(ctx).GetLlm().GetModels()
 		if m == nil {
@@ -334,7 +335,7 @@ func InstallLLM(from llmgateway.Chooser) {
 		}
 		Merge(out, m.GetSteps()[step], "", nil)
 		return out
-	}, func(ctx context.Context) []*commonv1.ModelSpec { return Effective(ctx).GetLlm().GetChoices() })
+	}, settle)
 }
 
 // Guard is the hook that refuses model calls the settings turn off.
@@ -749,11 +750,6 @@ func validateLLM(l *settingsv1.LLM) []error {
 	for s := range l.GetModels().GetSteps() {
 		if !slices.Contains(known, s) {
 			errs = append(errs, fmt.Errorf("llm.models: unknown step %q", s))
-		}
-	}
-	for i, c := range l.GetChoices() {
-		if c.GetModel() == "" {
-			errs = append(errs, fmt.Errorf("llm.choices: number %d names no model", i+1))
 		}
 	}
 	if b := l.GetBudgetUsd(); b < 0 || math.IsNaN(b) {

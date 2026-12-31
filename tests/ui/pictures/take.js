@@ -90,6 +90,14 @@ const framed = async (page, selector) => {
   await page.addStyleTag({ content: `${selector} { padding: 16px !important; background: var(--sheet, #fff) }` })
   return page.locator(selector)
 }
+// Two providers of one company as people register them. Nobody asks them anything, so the keys are none.
+const registered = async call => {
+  const opus = { id: "claude-opus-5-6", stands_for: ["strong"], answer_tokens: 64000, context_tokens: 1000000, input_usd: 4, output_usd: 20, features: ["FEATURE_TOOLS", "FEATURE_IMAGES", "FEATURE_REASONING"] }
+  const haiku = { id: "claude-haiku-5-5", stands_for: ["fast"], description: "Quick and cheap", context_tokens: 1000000, input_usd: 0.1, output_usd: 0.5, features: ["FEATURE_TOOLS"] }
+  for (const provider of [{ name: "team", kind: "anthropic", requests_per_minute: 1000, models: [haiku, opus] },
+    { name: "long-runs", kind: "anthropic", requests_per_minute: 50, tokens_per_minute: 400000, models: [{ ...opus, name: "careful", description: "For merges and hard questions", effort: "high", requests_per_minute: 20 }, haiku] }])
+    await call("LLMGatewayService/PutProvider", { provider, key: "made up" })
+}
 const SCENES = {
   "workbench/sign-in": async ({ page, base }) => {
     await page.setViewportSize({ width: 500, height: 470 })
@@ -169,6 +177,20 @@ const SCENES = {
     await calm()
   },
   ...clusters,
+  "models/providers": async ({ page, open, call }) => {
+    await registered(call)
+    await page.setViewportSize({ width: 1440, height: 760 })
+    await open("models")
+  },
+  "models/provider": async ({ page, open, call, calm }) => {
+    await registered(call)
+    await page.setViewportSize({ width: 1440, height: 1300 })
+    await open("models")
+    await page.locator('[data-provider="long-runs"]').getByRole("button", { name: "Change" }).click()
+    await page.getByText("Limits, prices and more").first().click()
+    await calm()
+    return page.locator(".modal")
+  },
 }
 
 // Runs the browser suites that some pictures come from, and keeps what they show.
@@ -183,7 +205,7 @@ async function fromSuites(browser, names, argus, work) {
 async function fromSample(browser, names, argus) {
   if (!names.length) return 0
   const base = "http://127.0.0.1:8789", { ANTHROPIC_API_KEY, OPENAI_API_KEY, ...env } = process.env
-  const demo = spawn(argus, ["demo", "--addr", base.slice(7)], { cwd: os.tmpdir(), stdio: "ignore", env: { ...env, ARGUS_DATABASE_URL: "memory://" } })
+  const demo = spawn(argus, ["demo", "--addr", base.slice(7)], { cwd: os.tmpdir(), stdio: "ignore", env: { ...env, ARGUS_DATABASE_URL: "memory://", ARGUS_SECRETS_KEY: Buffer.alloc(32, 7).toString("base64") } })
   try {
     return await scenes(await visitor(browser, base), browser, names)
   } finally {

@@ -30,9 +30,7 @@ const (
 )
 
 // LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain),
-// disabled_steps turns single steps off, models picks models for all steps or per step. choices are the models that
-// anybody who may ask can pick for one request, each with a model and its provider. Without them it is every model that
-// the providers of a step name.
+// disabled_steps turns single steps off, models picks models for all steps or per step.
 type LLM struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Off           *bool                  `protobuf:"varint,1,opt,name=off,proto3,oneof" json:"off,omitempty"`
@@ -40,7 +38,6 @@ type LLM struct {
 	EnabledSteps  []string               `protobuf:"bytes,3,rep,name=enabled_steps,json=enabledSteps,proto3" json:"enabled_steps,omitempty"`
 	Models        *v1.Models             `protobuf:"bytes,4,opt,name=models,proto3" json:"models,omitempty"`
 	BudgetUsd     *float64               `protobuf:"fixed64,5,opt,name=budget_usd,json=budgetUsd,proto3,oneof" json:"budget_usd,omitempty"`
-	Choices       []*v1.ModelSpec        `protobuf:"bytes,6,rep,name=choices,proto3" json:"choices,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -108,13 +105,6 @@ func (x *LLM) GetBudgetUsd() float64 {
 		return *x.BudgetUsd
 	}
 	return 0
-}
-
-func (x *LLM) GetChoices() []*v1.ModelSpec {
-	if x != nil {
-		return x.Choices
-	}
-	return nil
 }
 
 // Extraction: backend is heuristic (rules, no model) or model. read_new says which new documents facts are read from
@@ -1704,17 +1694,16 @@ var File_argus_settings_v1_settings_proto protoreflect.FileDescriptor
 
 const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	" argus/settings/v1/settings.proto\x12\x11argus.settings.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\"\x8a\x02\n" +
+	" argus/settings/v1/settings.proto\x12\x11argus.settings.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xda\x01\n" +
 	"\x03LLM\x12\x15\n" +
 	"\x03off\x18\x01 \x01(\bH\x00R\x03off\x88\x01\x01\x12%\n" +
 	"\x0edisabled_steps\x18\x02 \x03(\tR\rdisabledSteps\x12#\n" +
 	"\renabled_steps\x18\x03 \x03(\tR\fenabledSteps\x12/\n" +
 	"\x06models\x18\x04 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\x12\"\n" +
 	"\n" +
-	"budget_usd\x18\x05 \x01(\x01H\x01R\tbudgetUsd\x88\x01\x01\x124\n" +
-	"\achoices\x18\x06 \x03(\v2\x1a.argus.common.v1.ModelSpecR\achoicesB\x06\n" +
+	"budget_usd\x18\x05 \x01(\x01H\x01R\tbudgetUsd\x88\x01\x01B\x06\n" +
 	"\x04_offB\r\n" +
-	"\v_budget_usd\"\x87\x03\n" +
+	"\v_budget_usdJ\x04\b\x06\x10\a\"\x87\x03\n" +
 	"\n" +
 	"Extraction\x12\x1d\n" +
 	"\abackend\x18\x01 \x01(\tH\x00R\abackend\x88\x01\x01\x12\x1f\n" +
@@ -1929,73 +1918,71 @@ var file_argus_settings_v1_settings_proto_goTypes = []any{
 	nil,                             // 25: argus.settings.v1.Settings.AlgorithmsEntry
 	nil,                             // 26: argus.settings.v1.EffectiveResponse.SourcesEntry
 	(*v1.Models)(nil),               // 27: argus.common.v1.Models
-	(*v1.ModelSpec)(nil),            // 28: argus.common.v1.ModelSpec
-	(*structpb.Struct)(nil),         // 29: google.protobuf.Struct
-	(*v1.Scope)(nil),                // 30: argus.common.v1.Scope
-	(*v1.Author)(nil),               // 31: argus.common.v1.Author
+	(*structpb.Struct)(nil),         // 28: google.protobuf.Struct
+	(*v1.Scope)(nil),                // 29: argus.common.v1.Scope
+	(*v1.Author)(nil),               // 30: argus.common.v1.Author
 }
 var file_argus_settings_v1_settings_proto_depIdxs = []int32{
 	27, // 0: argus.settings.v1.LLM.models:type_name -> argus.common.v1.Models
-	28, // 1: argus.settings.v1.LLM.choices:type_name -> argus.common.v1.ModelSpec
-	29, // 2: argus.settings.v1.Algorithm.params:type_name -> google.protobuf.Struct
-	8,  // 3: argus.settings.v1.Guidance.about:type_name -> argus.settings.v1.Guide
-	8,  // 4: argus.settings.v1.Guidance.facts:type_name -> argus.settings.v1.Guide
-	8,  // 5: argus.settings.v1.Guidance.entities:type_name -> argus.settings.v1.Guide
-	8,  // 6: argus.settings.v1.Guidance.ontology:type_name -> argus.settings.v1.Guide
-	8,  // 7: argus.settings.v1.Guidance.changes:type_name -> argus.settings.v1.Guide
-	8,  // 8: argus.settings.v1.Guidance.summaries:type_name -> argus.settings.v1.Guide
-	8,  // 9: argus.settings.v1.Guidance.answers:type_name -> argus.settings.v1.Guide
-	8,  // 10: argus.settings.v1.Guidance.documents:type_name -> argus.settings.v1.Guide
-	0,  // 11: argus.settings.v1.Settings.llm:type_name -> argus.settings.v1.LLM
-	1,  // 12: argus.settings.v1.Settings.extraction:type_name -> argus.settings.v1.Extraction
-	2,  // 13: argus.settings.v1.Settings.knowledge:type_name -> argus.settings.v1.Knowledge
-	3,  // 14: argus.settings.v1.Settings.search:type_name -> argus.settings.v1.Search
-	4,  // 15: argus.settings.v1.Settings.ask:type_name -> argus.settings.v1.Ask
-	5,  // 16: argus.settings.v1.Settings.review:type_name -> argus.settings.v1.Review
-	6,  // 17: argus.settings.v1.Settings.uploads:type_name -> argus.settings.v1.Uploads
-	25, // 18: argus.settings.v1.Settings.algorithms:type_name -> argus.settings.v1.Settings.AlgorithmsEntry
-	9,  // 19: argus.settings.v1.Settings.guidance:type_name -> argus.settings.v1.Guidance
-	30, // 20: argus.settings.v1.GetRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 21: argus.settings.v1.GetResponse.settings:type_name -> argus.settings.v1.Settings
-	31, // 22: argus.settings.v1.GetResponse.updated_by:type_name -> argus.common.v1.Author
-	30, // 23: argus.settings.v1.PutRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 24: argus.settings.v1.PutRequest.settings:type_name -> argus.settings.v1.Settings
-	31, // 25: argus.settings.v1.PutRequest.author:type_name -> argus.common.v1.Author
-	30, // 26: argus.settings.v1.EffectiveRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 27: argus.settings.v1.EffectiveRequest.overrides:type_name -> argus.settings.v1.Settings
-	10, // 28: argus.settings.v1.EffectiveResponse.settings:type_name -> argus.settings.v1.Settings
-	26, // 29: argus.settings.v1.EffectiveResponse.sources:type_name -> argus.settings.v1.EffectiveResponse.SourcesEntry
-	30, // 30: argus.settings.v1.HistoryRequest.scope:type_name -> argus.common.v1.Scope
-	12, // 31: argus.settings.v1.HistoryResponse.versions:type_name -> argus.settings.v1.GetResponse
-	8,  // 32: argus.settings.v1.GuidancePart.own:type_name -> argus.settings.v1.Guide
-	30, // 33: argus.settings.v1.GetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
-	18, // 34: argus.settings.v1.GetGuidanceResponse.parts:type_name -> argus.settings.v1.GuidancePart
-	30, // 35: argus.settings.v1.PreviewGuidanceRequest.scope:type_name -> argus.common.v1.Scope
-	8,  // 36: argus.settings.v1.PreviewGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
-	21, // 37: argus.settings.v1.PreviewGuidanceResponse.prompts:type_name -> argus.settings.v1.GuidedPrompt
-	30, // 38: argus.settings.v1.SetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
-	8,  // 39: argus.settings.v1.SetGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
-	31, // 40: argus.settings.v1.SetGuidanceRequest.author:type_name -> argus.common.v1.Author
-	7,  // 41: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
-	11, // 42: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
-	13, // 43: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
-	14, // 44: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
-	16, // 45: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
-	19, // 46: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
-	22, // 47: argus.settings.v1.SettingsService.PreviewGuidance:input_type -> argus.settings.v1.PreviewGuidanceRequest
-	24, // 48: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
-	12, // 49: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
-	12, // 50: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
-	15, // 51: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
-	17, // 52: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
-	20, // 53: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
-	23, // 54: argus.settings.v1.SettingsService.PreviewGuidance:output_type -> argus.settings.v1.PreviewGuidanceResponse
-	20, // 55: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
-	49, // [49:56] is the sub-list for method output_type
-	42, // [42:49] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	28, // 1: argus.settings.v1.Algorithm.params:type_name -> google.protobuf.Struct
+	8,  // 2: argus.settings.v1.Guidance.about:type_name -> argus.settings.v1.Guide
+	8,  // 3: argus.settings.v1.Guidance.facts:type_name -> argus.settings.v1.Guide
+	8,  // 4: argus.settings.v1.Guidance.entities:type_name -> argus.settings.v1.Guide
+	8,  // 5: argus.settings.v1.Guidance.ontology:type_name -> argus.settings.v1.Guide
+	8,  // 6: argus.settings.v1.Guidance.changes:type_name -> argus.settings.v1.Guide
+	8,  // 7: argus.settings.v1.Guidance.summaries:type_name -> argus.settings.v1.Guide
+	8,  // 8: argus.settings.v1.Guidance.answers:type_name -> argus.settings.v1.Guide
+	8,  // 9: argus.settings.v1.Guidance.documents:type_name -> argus.settings.v1.Guide
+	0,  // 10: argus.settings.v1.Settings.llm:type_name -> argus.settings.v1.LLM
+	1,  // 11: argus.settings.v1.Settings.extraction:type_name -> argus.settings.v1.Extraction
+	2,  // 12: argus.settings.v1.Settings.knowledge:type_name -> argus.settings.v1.Knowledge
+	3,  // 13: argus.settings.v1.Settings.search:type_name -> argus.settings.v1.Search
+	4,  // 14: argus.settings.v1.Settings.ask:type_name -> argus.settings.v1.Ask
+	5,  // 15: argus.settings.v1.Settings.review:type_name -> argus.settings.v1.Review
+	6,  // 16: argus.settings.v1.Settings.uploads:type_name -> argus.settings.v1.Uploads
+	25, // 17: argus.settings.v1.Settings.algorithms:type_name -> argus.settings.v1.Settings.AlgorithmsEntry
+	9,  // 18: argus.settings.v1.Settings.guidance:type_name -> argus.settings.v1.Guidance
+	29, // 19: argus.settings.v1.GetRequest.scope:type_name -> argus.common.v1.Scope
+	10, // 20: argus.settings.v1.GetResponse.settings:type_name -> argus.settings.v1.Settings
+	30, // 21: argus.settings.v1.GetResponse.updated_by:type_name -> argus.common.v1.Author
+	29, // 22: argus.settings.v1.PutRequest.scope:type_name -> argus.common.v1.Scope
+	10, // 23: argus.settings.v1.PutRequest.settings:type_name -> argus.settings.v1.Settings
+	30, // 24: argus.settings.v1.PutRequest.author:type_name -> argus.common.v1.Author
+	29, // 25: argus.settings.v1.EffectiveRequest.scope:type_name -> argus.common.v1.Scope
+	10, // 26: argus.settings.v1.EffectiveRequest.overrides:type_name -> argus.settings.v1.Settings
+	10, // 27: argus.settings.v1.EffectiveResponse.settings:type_name -> argus.settings.v1.Settings
+	26, // 28: argus.settings.v1.EffectiveResponse.sources:type_name -> argus.settings.v1.EffectiveResponse.SourcesEntry
+	29, // 29: argus.settings.v1.HistoryRequest.scope:type_name -> argus.common.v1.Scope
+	12, // 30: argus.settings.v1.HistoryResponse.versions:type_name -> argus.settings.v1.GetResponse
+	8,  // 31: argus.settings.v1.GuidancePart.own:type_name -> argus.settings.v1.Guide
+	29, // 32: argus.settings.v1.GetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	18, // 33: argus.settings.v1.GetGuidanceResponse.parts:type_name -> argus.settings.v1.GuidancePart
+	29, // 34: argus.settings.v1.PreviewGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	8,  // 35: argus.settings.v1.PreviewGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
+	21, // 36: argus.settings.v1.PreviewGuidanceResponse.prompts:type_name -> argus.settings.v1.GuidedPrompt
+	29, // 37: argus.settings.v1.SetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	8,  // 38: argus.settings.v1.SetGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
+	30, // 39: argus.settings.v1.SetGuidanceRequest.author:type_name -> argus.common.v1.Author
+	7,  // 40: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
+	11, // 41: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
+	13, // 42: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
+	14, // 43: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
+	16, // 44: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
+	19, // 45: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
+	22, // 46: argus.settings.v1.SettingsService.PreviewGuidance:input_type -> argus.settings.v1.PreviewGuidanceRequest
+	24, // 47: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
+	12, // 48: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
+	12, // 49: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
+	15, // 50: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
+	17, // 51: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
+	20, // 52: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	23, // 53: argus.settings.v1.SettingsService.PreviewGuidance:output_type -> argus.settings.v1.PreviewGuidanceResponse
+	20, // 54: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	48, // [48:55] is the sub-list for method output_type
+	41, // [41:48] is the sub-list for method input_type
+	41, // [41:41] is the sub-list for extension type_name
+	41, // [41:41] is the sub-list for extension extendee
+	0,  // [0:41] is the sub-list for field type_name
 }
 
 func init() { file_argus_settings_v1_settings_proto_init() }

@@ -1,7 +1,7 @@
 # An LLM provider plug-in in Go
 
-Argus calls every model through the LLM domain. Typed adapters for Anthropic and OpenAI-compatible
-servers are built in. A provider that is not built in can run as its own process: a plug-in. A plug-in serves
+Argus calls every model through the LLM Gateway. Anthropic, OpenRouter and every server that speaks as OpenAI
+does are built in. A provider that is not built in can run as its own process: a plug-in. A plug-in serves
 `argus.llmgateway.v1.ProviderService` (see `proto/argus/llmgateway/v1/llmgateway.proto`) over gRPC, gRPC-Web or Connect, in any
 language.
 
@@ -25,8 +25,10 @@ go run ./examples/llm-plugin --addr 127.0.0.1:9090
 argus serve --set 'models.providers=[{kind: plugin, url: "http://127.0.0.1:9090"}]' --set 'models.routes={generate: [echo], decide: [echo]}'
 ```
 
+A person can also register it on the screen Models, for one workspace.
+
 Each entry of the kind `plugin` under `models.providers` of `argus.yaml` names one plug-in. Argus asks each one what it offers when it
-starts, and registers it under the name it gives. Routes then use that name like any built-in provider, as
+starts, and registers it under the name in the entry, or else the one it gives. The same goes for its models and limits. Routes then use that name like any built-in provider, as
 first choice or as a fallback.
 
 ## What a request carries

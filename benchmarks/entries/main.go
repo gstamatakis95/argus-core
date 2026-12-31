@@ -34,6 +34,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	_ "github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 )
 
 // flags are the choices of a run.
@@ -116,7 +118,7 @@ func open(ctx context.Context, url string) (*core.Domains, error) {
 	if _, err := c.Complete(); err != nil {
 		return nil, err
 	}
-	llm, err := llmgateway.Build(ctx, llmgateway.Options{})
+	llm, err := llmgateway.Build(ctx, llmgateway.Options{Providers: []port.Provider{providers.NewHash(0)}})
 	if err != nil {
 		return nil, err
 	}

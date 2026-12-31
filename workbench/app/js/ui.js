@@ -697,13 +697,10 @@ const loadOffered = () => offered ||= Promise.all([gatewayCall("Models"), settin
     if (good.length < all.length) setPicks(Object.fromEntries(good))
     return { steps, own: own.settings?.llm?.models?.steps || {} }
   }, () => ({ steps: {}, own: {} }))
-// The name that the pickers show for a model that something else names as the service calls it.
-export function ModelName({ model }) {
-  const { data } = useData(loadOffered, [])
-  return Object.values(data?.steps || {}).flatMap(s => s.choices).find(c => c.model === model)?.id || model
-}
-const dollars = n => `$${n.toFixed(2).replace(".00", "")}`
-const choiceText = (c, all) => `${c.id}${all.some(o => o.provider !== c.provider) ? ` on ${c.provider}` : ""}${c.input_usd || c.output_usd ? `, ${dollars(c.input_usd)} in, ${dollars(c.output_usd)} out` : ""}`
+export const dollars = n => `$${n.toFixed(2).replace(".00", "")}`
+const choiceText = ({ model, provider, about: m = {} }, all) => `${model}${all.some(o => o.provider !== provider) ? ` on ${provider}` : ""}${m.input_usd || m.output_usd ? `, ${dollars(m.input_usd)} in, ${dollars(m.output_usd)} out` : ""}`
+// What is known of a model, for the text over the list.
+const known = m => m && [m.description, m.context_tokens && `${m.context_tokens.toLocaleString("en")} tokens fit into a call`, m.answer_tokens && `the longest answer has ${m.answer_tokens.toLocaleString("en")}`].filter(Boolean).join(", ")
 
 // Sets a model for steps of the whole namespace. Without one they go back to the standard.
 async function saveModels(steps, choice, own) {
@@ -720,20 +717,20 @@ export function ModelPick({ steps, label = "Model", bare, saved, value, onChange
   const { data } = useData(loadOffered, []), [, redraw] = useState(0)
   useEffect(() => bus.on("models", () => redraw(n => n + 1)), [])
   const [first, ...rest] = steps.map(s => data?.steps[s] || { choices: [] })
-  const choices = first.choices.filter(c => rest.every(s => s.choices.some(o => o.provider === c.provider && o.id === c.id))), may = !saved || can("settings.manage")
+  const choices = first.choices.filter(c => rest.every(s => s.choices.some(o => o.provider === c.provider && o.model === c.model))), may = !saved || can("settings.manage")
   if (choices.length < 2) return null
   const now = onChange ? value : (saved ? data.own : picks())[steps[0]], at = choices.findIndex(c => isModel(c, now)), gone = at < 0 && onChange && now
-  const plain = [first, ...rest].every(s => s.standard.id === first.standard.id) && (!saved || !now) ? `Standard: ${first.standard.id}` : "Standard"
+  const plain = [first, ...rest].every(s => isModel(s.standard, first.standard)) && (!saved || !now) ? `Standard: ${first.standard.model}` : "Standard"
   const pick = async e => {
     const c = choices[e.target.value], spec = c && { provider: c.provider, model: c.model }
     if (onChange) return onChange(spec)
-    if (saved) return act(() => saveModels(steps, spec, data.own), c ? `${c.id} does this from now on` : "The standard model does this again")
+    if (saved) return act(() => saveModels(steps, spec, data.own), c ? `${c.model} does this from now on` : "The standard model does this again")
     const all = picks()
     steps.forEach(s => spec ? all[s] = spec : delete all[s])
     setPicks(all)
   }
   return html`<label class="model-pick"><span class=${bare ? "sr" : ""}>${label}</span><select class="field" disabled=${!may} value=${gone ? "gone" : at < 0 ? "" : at} onChange=${pick}
-      title=${may ? "Prices are for a million tokens" : "People who manage the settings can change this"}>
+      title=${may ? [known((choices[at] || choices[0]).about), "Prices are for a million tokens"].filter(Boolean).join(". ") : "People who manage the settings can change this"}>
     <option value="">${plain}</option>${gone && html`<option value="gone" disabled>${now.model}, no longer on offer</option>`}
     ${choices.map((c, i) => html`<option value=${i}>${choiceText(c, choices)}</option>`)}</select></label>`
 }

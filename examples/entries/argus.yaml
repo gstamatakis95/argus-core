@@ -3,10 +3,11 @@
 models:
   budget_usd: 5               # the most that one run may cost
   providers:
-    - name: openrouter
-      kind: openai
-      url: https://openrouter.ai/api/v1
+    - kind: openrouter
       key_env: OPENROUTER_API_KEY
+      models:                 # the ones that may be asked. Add requests_per_minute when your account allows few
+        - {id: mistralai/mistral-5-flash}
+        - {id: anthropic/claude-haiku-5.5, stands_for: [fast]}
 
 settings:
   llm:

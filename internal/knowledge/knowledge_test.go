@@ -1319,7 +1319,7 @@ func TestLLMJudgeStepsAgainstAFakeGenerator(t *testing.T) {
 		Value: "Teams", Quotes: []string{"We moved to Teams."}}, FactCard{Subject: "Globex",
 		Property: "integrates with", Value: "Slack", Quotes: []string{}}))
 	failIf(t, v != "contradicts" || c != 0.9, "contradicts = %s %v", v, c)
-	if m := gen.reqs[0].GetModel(); m.GetModel() != "claude-haiku-5-5" || gen.reqs[0].GetContext().GetStep() !=
+	if m := gen.reqs[0].GetModel(); m.GetModel() != "fast" || gen.reqs[0].GetContext().GetStep() !=
 		"contradict" {
 		t.Fatalf("default model %v step %s", m, gen.reqs[0].GetContext().GetStep())
 	}

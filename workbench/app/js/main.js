@@ -14,6 +14,7 @@ import { ReviewView } from "./review.js"
 import { Changelog } from "./changelog.js"
 import { HistoryView } from "./history.js"
 import { GuidanceView, GuideDialog } from "./guidance.js"
+import { ModelsView } from "./models.js"
 import { InboxView, DiscussionsView } from "./work.js"
 import { PeopleView } from "./people.js"
 import { ConnectView } from "./connect.js"
@@ -208,6 +209,7 @@ const VIEWS = {
   people: () => html`<${PeopleView}/>`,
   connect: () => html`<${ConnectView}/>`,
   guidance: () => html`<${GuidanceView}/>`,
+  models: () => html`<${ModelsView}/>`,
   parts: () => html`<${PartsView}/>`,
 }
 

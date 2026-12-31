@@ -1,7 +1,7 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace, but for that of a sample.
-import { inWords, cost, html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service, ModelPick, ModelName } from "./ui.js"
+import { inWords, cost, html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service, ModelPick } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"
 
@@ -184,7 +184,7 @@ function RunView({ dataset, runs, id, only }) {
       <section class="panel"><div class="body stack"><div class="row"><h2 class="grow">Run on ${run.namespace}</h2>
           ${live ? mayWrite() && html`<button class="btn" onClick=${cancel}>Stop</button>` : others.length > 0 && html`<select class="field" aria-label="Compare with" value="" onChange=${e => go("tests", dataset.id, { before: e.target.value, after: id })}><option value="">Compare with</option>${others.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.started_at)}</option>`)}</select>`}</div>
         <${Score} run=${run}/><${Trouble} results=${results} live=${live}/>
-        <p class="small dim">Started ${when(run.started_at)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${t.by_model ? html`Graded by <${ModelName} model=${run.grader_model}/>.` : live ? "" : "No model graded it."} It cost ${cost(run.spend_usd)} of ${cost(run.budget_usd)}.${t.by_model ? ` People changed ${t.corrected || 0} of the ${plural(t.by_model, "verdict")} a model gave.` : ""}</p>
+        <p class="small dim">Started ${when(run.started_at)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${t.by_model ? html`Graded by ${run.grader_model}.` : live ? "" : "No model graded it."} It cost ${cost(run.spend_usd)} of ${cost(run.budget_usd)}.${t.by_model ? ` People changed ${t.corrected || 0} of the ${plural(t.by_model, "verdict")} a model gave.` : ""}</p>
         ${run.baseline_run_id && !live && html`<p><a class="link" href=${href("tests", dataset.id, { before: run.baseline_run_id, after: id })}>See what changed since the run it is compared with</a></p>`}</div></section>
       <div class="toolbar"><div class="seg" role="group" aria-label="Which results"><button aria-pressed=${!only} onClick=${() => go("tests", dataset.id, { run: id })}>All<span class="n">${results.length}</span></button>
         ${COUNTS.map(([v]) => html`<button aria-pressed=${only === v} onClick=${() => go("tests", dataset.id, { run: id, only: v })}>${VERDICT[v][1]}<span class="n">${results.filter(r => r.done && r.verdict === v).length}</span></button>`)}</div></div>
