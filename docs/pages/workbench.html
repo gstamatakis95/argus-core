@@ -48,7 +48,7 @@
 
 <h2 id="namespaces">Namespaces</h2>
 <p>At the top left stands the workspace you are in. Its name leads to the list of your workspaces, where you open another one. A tab stays in its workspace, also when it loads again.</p>
-<p>The menu below it says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
+<p>The menu below it says which namespace you are in and switches to another. Each one is a graph of its own, with its own documents, facts and settings. A tab stays in its namespace until you switch it there, whatever other tabs show. When the namespace of a tab is not there, because somebody deleted it or the browser remembers it from another Argus, the tab goes to <code>default</code> and says so. <strong>Explore a sample</strong> opens one that is filled already and comes with a new Argus, see <a href="samples.html">Exploring a sample</a>.</p>
 
 <h3 id="clone-a-namespace">Clone a namespace</h3>
 <p>A clone is a copy of a whole namespace under a new name. Use it to try an idea without touching the original, or to go back to what was known on an earlier day and continue from there.</p>
@@ -80,13 +80,34 @@ curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService
 <ul>
 <li>There is a namespace with the new name already, also when it is empty. A clone that failed can be made again under its name.</li>
 <li>The moment is in the future, or before the first record.</li>
-<li>The namespace is itself still being cloned, or it is a sample that is being deleted.</li>
+<li>The namespace is itself still being cloned, or it is being deleted.</li>
 </ul>
 <p>A clone also fails when somebody puts something in the new namespace before the copy begins. What they put there stays. It fails too when the original is empty by then.</p>
 
 <p><strong>Deleting or purging a source does not reach the clones that already exist.</strong> If a text has to go everywhere, delete it in each clone too.</p>
 <p>A clone of the past also brings back sources that were deleted since then. If a source was purged, its words are gone for good and the clone does not have them.</p>
 <p>Records, clusters and the documents of a taxonomy are worked out again from the documents of the clone. That starts when the copy is done and takes a moment. What people decided comes along: kinds of records, pins, taxonomies and where they filed a document. Of kinds and pins the clone gets those that are there today and were there at its moment. A labelling that is running stops in the clone, so a clone spends nothing by itself.</p>
+
+<h3 id="delete-a-namespace">Delete a namespace</h3>
+<p>Press <strong>Delete</strong> under the namespace menu, in the namespace you want to be rid of. The dialog says how many documents and facts are in it, and asks for its name. <strong>Nothing brings it back.</strong></p>
+<p>It takes the right “Delete the workspace”, which the role Owner has. A role on one namespace never gives it. Nobody can delete the namespace <code>default</code>. A sample has <a href="samples.html#delete-it">a button of its own</a>.</p>
+<p>The namespace closes at once, and a background job erases it. Whoever stands in it lands in <code>default</code> and is told why. Work that is running there is stopped first, which can take half a minute.</p>
+<table>
+<thead><tr><th>Erased</th><th>Kept</th></tr></thead>
+<tbody>
+<tr><td>Sources, waiting files and their text</td><td>Its clones, and the namespace it was cloned from</td></tr>
+<tr><td>Ontology, facts, reviews and all history</td><td>What was spent on models, on the bill of the workspace</td></tr>
+<tr><td>Records, clusters, taxonomies, live documents, alerts and automations</td><td>The line in the access log that says who deleted it, and when</td></tr>
+<tr><td>Settings, search entries, queued work and roles on it</td><td>Its name, so that nothing brings it back by accident</td></tr>
+<tr><td>Runs of answer tests that were asked in it</td><td>Questions that belong to the whole workspace</td></tr>
+</tbody>
+</table>
+<p>A message of a queue, a program or an agent that still writes into it is refused, and does not make it again. Ten minutes later a second job erases what a slow request may have left. To use the name again, choose <strong>New namespace…</strong> or clone into it. It starts empty.</p>
+<p>Over the API, name it twice. <code>List</code> shows it as <code>deleting</code> until it is gone, with an <code>error</code> when something holds the job up. When the job gives up, make the same call again:</p>
+<pre><code class="language-bash">curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService/Delete -H 'content-type: application/json' \
+  -d '{"name": "november", "confirm": "november"}'
+</code></pre>
+<p><strong>When it is refused.</strong> The two names differ, there is no such namespace, it is <code>default</code>, or it is still being filled or cloned. Wait until the clone is ready, then try again.</p>
 
 <h2 id="adding-files">Adding files</h2>
 <p>Drag files or folders onto any screen.</p>

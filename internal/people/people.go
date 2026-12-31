@@ -551,12 +551,13 @@ func namespaceOut(n store.Namespace) *accessv1.Namespace {
 // What the rest of the program asks: who makes a request, whether they may do something, and who is on the team of a
 // namespace.
 
-// The headers that name the workspace of a request, as calls and as the workbench write it, and the person somebody who
-// may do everything acts for, escaped as in an address.
+// The headers that name the workspace of a request, as calls and as the workbench write it, the person somebody who may
+// do everything acts for, escaped as in an address, and, with any value, that the namespace has to be there already.
 const (
 	TenantHeader    = "Argus-Tenant"
 	WebTenantHeader = "X-Argus-Tenant"
 	ActorHeader     = "X-Argus-Actor"
+	ThereHeader     = "X-Argus-Only-There"
 )
 
 // tenantOf is the workspace a request names, or "".
@@ -3249,6 +3250,24 @@ func (s *Service) CopyNamespace(ctx context.Context, tenant, from, to string) (i
 	return n, err
 }
 
+// NamespaceDeleted notes who had a namespace deleted, where there is a workspace to keep the note. by is the name that
+// the change goes by.
+func (s *Service) NamespaceDeleted(ctx context.Context, tenant, ns, by string) error {
+	return s.DB.Tx(ctx, store.Bind{Tenant: tenant}, func(tx store.Tx) error {
+		if _, err := tx.WorkspaceByID(ctx, tenant); errors.Is(err, store.ErrNotFound) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		id, err := tx.HandleOwner(ctx, tenant, by)
+		if err != nil {
+			return err
+		}
+		return tx.Audit(ctx, tenant, store.AuditEvent{ActorID: cmp.Or(id, by, operatorID), Action: "namespace.deleted",
+			TargetKind: "namespace", TargetID: ns, Summary: "deleted the namespace " + ns})
+	})
+}
+
 // LeaveNamespace takes back every role on a namespace that is erased, and forgets the made-up people it leaves with
 // nothing.
 func (s *Service) LeaveNamespace(ctx context.Context, tenant, ns string) error {
@@ -4541,6 +4560,13 @@ func (g *Guard) May(ctx context.Context, action string, s scope.Scope) (bool, st
 		req.known[k] = a
 	}
 	return a.ok, a.why, err
+}
+
+// OnlyThere tells whether the request of a context is for a namespace that is there already. Any other request may name
+// a new one: reading in it finds nothing, and writing makes it.
+func (g *Guard) OnlyThere(ctx context.Context) bool {
+	req := of(ctx)
+	return req != nil && req.header.Get(ThereHeader) != ""
 }
 
 // Enter lets the request of a context into a namespace of its workspace, when it may take an action there. What is

@@ -108,6 +108,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - An older version that meets a database of a newer one goes on when the newer one only added something. Else it stops, says which version to start, and writes nothing. `/readyz` and the calls of that older version give 503 with the reason, whichever part was changed.
 - **Fewer tables.** Argus has 150 where it had 181. Each part has one file that shows all of its tables. The table `migrations` of each schema says which files ran and which version ran them, and `goose_db_version` is gone.
 - Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
+- In Go, a job store of your own (`ports/jobs.Store`) needs the new method `Clear`, which deletes all jobs of a namespace and says how many were running.
 - In Go, `server.Migrate` takes the version of the program, and `server.Look` compares a database with it.
 - In Go, some packages of `ports` have moved. `ports/entries` is in `ports/documents` (`documents.Entry`, `documents.EntrySource`, `documents.NewEntryMapping`), `ports/llmgateway/adapter` is in `ports/llmgateway`, and every package of tests for an adapter is in `ports/porttest` (`porttest.Access`, `porttest.Identity` and so on).
 
@@ -182,6 +183,8 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### Workbench and guides
 
+- **An owner can delete a namespace.** **Delete** under the namespace menu erases any namespace but `default` with all that is in it, after its name is typed. It closes at once, running work in it stops, whoever stands in it lands in `default`, and nothing that comes late brings it back. Over the API it is `NamespacesService/Delete`, for agents `delete_namespace`. See [the guide](docs/pages/workbench.html#delete-a-namespace).
+- **A tab in a namespace that is not there says so.** When a sample was deleted, or the browser remembers a name from another Argus, the workbench goes to `default` with a word about it. It used to show an empty Overview under the old name. A program that wants the same refusal sends `X-Argus-Only-There: 1`.
 - **Ask says "not read yet" in place of only "nothing on record".** An answer that finds nothing, or only a part, names how many documents wait, were never read or failed.
 - **Ask says when a name is not on record.** Without a model, a question about Zebra Logistics was answered with the facts of Juniper Logistics, and one about Apollo 11 with those of other missions. Now the answer names what is not on record. "Artemis 2" finds Artemis II. A name in small letters is found by its place in the question. An answer that could do nothing with a word of the question is partial and names the word.
 - **Ask says when it is not sure.** Without a model, an answer counts as answered only when every part of the question was used. Otherwise it is marked as partial, on the screen too, and its first note says what was left out. `status` is then `partial` where it was `answered`.

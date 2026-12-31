@@ -32,6 +32,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/docs"
 	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
+	testsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
@@ -46,6 +47,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -155,19 +157,8 @@ func TestNothingOfADeletedWorkspaceStays(t *testing.T) {
 		Name: "Acme"})); err != nil {
 		t.Fatal(err)
 	}
-	w := &jobs.Worker{Store: d.Jobs, Handler: d.Run}
-	for kind := range d.JobHandlers() {
-		w.Kinds = append(w.Kinds, kind)
-	}
-	work := func() {
-		for did := 1; did > 0; {
-			if did, err = w.RunOnce(ctx); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	work()
-	before := holding(t, url, "acme")
+	work(t, d)
+	before := holding(t, url, "acme", ofWorkspaces)
 	for _, table := range []string{"registry.ontology_snapshots", "knowledge.rule_sets", "answertests.versions",
 		"search.kv"} {
 		if !slices.Contains(before, table) {
@@ -178,17 +169,103 @@ func TestNothingOfADeletedWorkspaceStays(t *testing.T) {
 		Confirm: "acme"})); err != nil {
 		t.Fatal(err)
 	}
-	work()
-	if left := holding(t, url, "acme"); !slices.Equal(left, []string{"argus_ops.jobs"}) {
+	work(t, d)
+	if left := holding(t, url, "acme", ofWorkspaces); !slices.Equal(left, []string{"argus_ops.jobs"}) {
 		t.Errorf("rows are left in %v", left)
+	}
+}
+
+// TestNothingOfADeletedNamespaceStays deletes a namespace that has the sample, a run of an answer test, a file and
+// a job that wait. Then it looks through every table of the database that says in which namespace its rows are. The
+// namespace beside it keeps its own.
+func TestNothingOfADeletedNamespaceStays(t *testing.T) {
+	dbtest.Server(t)
+	ctx, url, files := context.Background(), dbtest.Database(t), blob.NewMemory()
+	d, err := Open(ctx, Options{URL: url, Blobs: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	d.Access.Operator = func(http.Header) bool { return true }
+	if err := furnish(ctx, d, files, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	work(t, d)
+	name := filled(ctx, t, d, files, "acme")
+	before := holding(t, url, name, ofNamespaces)
+	for _, table := range []string{"access.grants", "alerts.versions", "answertests.runs", "argus_ops.jobs",
+		"clusters.pins", "ingest.documents", "knowledge.assertions", "livedocs.documents", "records.records",
+		"registry.ontology_snapshots", "rules.rules", "search.kv", "taxonomies.taxonomies"} {
+		if !slices.Contains(before, table) {
+			t.Errorf("the namespace has nothing in %s, so this test does not see it erased", table)
+		}
+	}
+	side := holding(t, url, "side", ofNamespaces)
+	if err := d.Namespaces.Delete(ctx, "acme", name, name, "Ann"); err != nil {
+		t.Fatal(err)
+	}
+	work(t, d)
+	if left := holding(t, url, name, ofNamespaces); len(left) > 0 {
+		t.Errorf("rows are left in %v", left)
+	}
+	if left, err := files.List(ctx, "acme/"+name+"/"); err != nil || len(left) > 0 {
+		t.Errorf("the files %v are left, %v", left, err)
+	}
+	if kept := holding(t, url, "side", ofNamespaces); len(side) == 0 || !slices.Equal(kept, side) {
+		t.Errorf("the namespace beside it has rows in %v, and had them in %v", kept, side)
+	}
+}
+
+// filled gives the sample of a workspace a run of its answer test, a file that waits and a job that waits. It says
+// what its namespace is called.
+func filled(ctx context.Context, t *testing.T, d *Domains, files blob.Store, tenant string) string {
+	t.Helper()
+	list, err := d.Namespaces.List(ctx, tenant)
+	at := slices.IndexFunc(list, func(n namespaces.Namespace) bool { return n.Sample != "" })
+	if err != nil || at < 0 {
+		t.Fatalf("no sample is in %v, %v", list, err)
+	}
+	s := scope.Scope{Tenant: tenant, Namespace: list[at].Name}
+	sets, err := d.Tests.Datasets(ctx, s)
+	if err != nil || len(sets) == 0 {
+		t.Fatalf("the datasets are %v, %v", sets, err)
+	}
+	if _, err := d.Tests.StartRun(ctx, s, &testsv1.StartRunRequest{DatasetId: sets[0].GetId()}); err != nil {
+		t.Fatal(err)
+	}
+	work(t, d)
+	if _, err := files.Put(ctx, s.Key()+"/file", strings.NewReader("text"), "text/plain"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Jobs.Enqueue(ctx, s, jobs.Job{Kind: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	return s.Namespace
+}
+
+// work does all the jobs that are due.
+func work(t *testing.T, d *Domains) {
+	t.Helper()
+	w := &jobs.Worker{Store: d.Jobs, Handler: d.Run, Kinds: slices.Collect(maps.Keys(d.JobHandlers()))}
+	for did := 1; did > 0; {
+		var err error
+		if did, err = w.RunOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
 // column is a column of a table that says whose a row is.
 type column struct{ Table, Name string }
 
-// holding lists the tables of a database that hold rows of a workspace.
-func holding(t *testing.T, url, tenant string) []string {
+// The names of the columns that say of which workspace a row is, and of which namespace.
+var (
+	ofWorkspaces = []string{"tenant", "tenant_id", "workspace"}
+	ofNamespaces = []string{"namespace", "target", "only_in"}
+)
+
+// holding lists the tables of a database that hold rows of a workspace or a namespace, which one of some columns names.
+func holding(t *testing.T, url, name string, in []string) []string {
 	t.Helper()
 	d, err := pg.Open(t.Context(), url, "public")
 	if err != nil {
@@ -197,8 +274,8 @@ func holding(t *testing.T, url, tenant string) []string {
 	defer d.Close()
 	rows, err := d.Pool.Query(t.Context(), `SELECT table_schema || '.' || table_name, column_name
 		FROM information_schema.columns JOIN information_schema.tables USING (table_schema, table_name)
-		WHERE column_name IN ('tenant', 'tenant_id', 'workspace') AND table_type = 'BASE TABLE'
-		AND table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`)
+		WHERE column_name = ANY($1) AND table_type = 'BASE TABLE'
+		AND table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +294,7 @@ func holding(t *testing.T, url, tenant string) []string {
 	for _, c := range columns {
 		var has bool
 		look := fmt.Sprintf("SELECT EXISTS (SELECT FROM %s WHERE %s = $1)", c.Table, c.Name)
-		if err := d.Pool.QueryRow(t.Context(), look, tenant).Scan(&has); err != nil {
+		if err := d.Pool.QueryRow(t.Context(), look, name).Scan(&has); err != nil {
 			t.Fatal(err)
 		}
 		if has {
@@ -737,6 +814,36 @@ func TestPause(t *testing.T) {
 	}
 	if mem.Total("argus.stream.paused", nil) == 0 {
 		t.Error("the pause was not reported")
+	}
+}
+
+// TestAStreamBringsNoNamespaceBack deletes the namespace of a stream. What comes after stays in the queue, until
+// somebody makes the namespace again, and a load from the command line is refused as long.
+func TestAStreamBringsNoNamespaceBack(t *testing.T) {
+	d, m := place(t, "uploads"), stream.NewMemory("events")
+	m.Send("a", `{"text":"Maria owns billing."}`)
+	listening(t, d, m, "")
+	drained(t, m, 0)
+	if err := d.Namespaces.Delete(t.Context(), team.Tenant, team.Namespace, team.Namespace, "Ann"); err != nil {
+		t.Fatal(err)
+	}
+	work(t, d)
+	m.Send("b", `{"text":"Eva owns search."}`)
+	time.Sleep(300 * time.Millisecond)
+	list, err := d.Namespaces.List(t.Context(), team.Tenant)
+	if got := stored(t, d); m.Left() != 1 || len(got) > 0 || len(list) != 1 || err != nil {
+		t.Errorf("%d messages are left, and %v is stored in one of %v, %v", m.Left(), got, list, err)
+	}
+	_, err = LoadEntries(scope.With(t.Context(), team), d, nil, LoadOptions{})
+	if !errors.Is(err, namespaces.ErrGone) {
+		t.Errorf("a load into it gave %v", err)
+	}
+	if _, err := d.Namespaces.Create(t.Context(), team.Tenant, team.Namespace, "", "Ann"); err != nil {
+		t.Fatal(err)
+	}
+	drained(t, m, 0)
+	if got := stored(t, d); len(got) != 1 || got["events/b"].Body == "" {
+		t.Errorf("stored %v once it was made again", got)
 	}
 }
 

@@ -44,6 +44,7 @@ async function main() {
 
   // ---- a new user finds a sample beside an empty workspace ----
   const before = await rpc("WorkbenchService/GetOverview")
+  await rpc("NamespacesService/Create", { name: "fresh" })
   await page.goto(`${base}/#/overview`)
   await id("sample-card").waitFor()
   check("an empty workspace offers a sample", /Artemis program/.test(await text("sample-card")))
@@ -190,11 +191,25 @@ async function main() {
   check("it is not loaded twice", await here() === ns)
 
   // ---- deleting ----
+  const second = await context.newPage(), third = await context.newPage(), word = `There is no namespace ${ns} here. You are in default now.`
+  for (const tab of [second, third]) {
+    tab.on("pageerror", e => errors.push(e.message))
+    await tab.goto(`${base}/#/overview`)
+    await tab.locator('[data-testid="tour"]').waitFor()
+  }
   await id("sample-delete").click()
   await id("sample-delete-yes").waitFor()
   await snap("11-delete")
   await id("sample-delete-yes").click()
   await page.waitForFunction(() => /argus_ns=default/.test(document.cookie) && !document.querySelector('[data-testid="tour"]') && document.querySelector(".page-title h1"))
+  check("whoever deleted it is told nothing more", !await page.locator(".toast").count())
+  const wrote = await second.evaluate(() => import("/app/js/ui.js").then(ui => ui.ontologyCall("EditOntology", { ops: [{ op: "add_class", label: "Late" }] })).then(() => "saved", e => e.message))
+  check("a second tab cannot write into it any more, which would make it again", /is not here/.test(wrote), wrote)
+  for (const [which, tab] of [["that tab", second], ["one that only waits", third]]) {
+    await tab.locator(".toast", { hasText: word }).waitFor({ timeout: 20000 })
+    check(`${which} lands in the default namespace with a word`, await tab.locator("#ns-select").inputValue() === "default")
+    await tab.close()
+  }
   const left = await spaces()
   check("the sample is gone from the list", !left.namespaces.some(n => n.name === ns))
   check("nothing of it is left", (await rpc("WorkbenchService/GetOverview", {}, ns)).counts.documents === 0)

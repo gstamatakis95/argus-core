@@ -34,9 +34,9 @@ type Namespace struct {
 	Title     string                 `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// ready, or not to be used: cloning or loading while it is filled, leaving while it is deleted, failed when the copy
-	// was given up. Cloning into the name again starts over.
+	// was given up, deleting while it is erased. Cloning into the name of a failed one starts over.
 	State         string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
-	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`                             // why a failed clone failed
+	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`                             // why a failed clone failed, or what holds up the erasing
 	ClonedFrom    string `protobuf:"bytes,7,opt,name=cloned_from,json=clonedFrom,proto3" json:"cloned_from,omitempty"` // what a clone was made from
 	AsOf          string `protobuf:"bytes,8,opt,name=as_of,json=asOf,proto3" json:"as_of,omitempty"`                   // a clone holds what was recorded up to this moment
 	ClonedBy      string `protobuf:"bytes,9,opt,name=cloned_by,json=clonedBy,proto3" json:"cloned_by,omitempty"`
@@ -431,6 +431,76 @@ func (x *CloneRequest) GetAuthor() *v1.Author {
 	return nil
 }
 
+// DeleteRequest names the namespace twice, so that nobody erases another one than they meant. The scope may be any other
+// one of the tenant.
+type DeleteRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`     // the tenant counts
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`       // any but default
+	Confirm       string                 `protobuf:"bytes,3,opt,name=confirm,proto3" json:"confirm,omitempty"` // the same name again
+	Author        *v1.Author             `protobuf:"bytes,4,opt,name=author,proto3" json:"author,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteRequest) Reset() {
+	*x = DeleteRequest{}
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteRequest) ProtoMessage() {}
+
+func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteRequest.ProtoReflect.Descriptor instead.
+func (*DeleteRequest) Descriptor() ([]byte, []int) {
+	return file_argus_namespaces_v1_namespaces_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DeleteRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *DeleteRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DeleteRequest) GetConfirm() string {
+	if x != nil {
+		return x.Confirm
+	}
+	return ""
+}
+
+func (x *DeleteRequest) GetAuthor() *v1.Author {
+	if x != nil {
+		return x.Author
+	}
+	return nil
+}
+
 type ListSamplesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -440,7 +510,7 @@ type ListSamplesRequest struct {
 
 func (x *ListSamplesRequest) Reset() {
 	*x = ListSamplesRequest{}
-	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[6]
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -452,7 +522,7 @@ func (x *ListSamplesRequest) String() string {
 func (*ListSamplesRequest) ProtoMessage() {}
 
 func (x *ListSamplesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[6]
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -465,7 +535,7 @@ func (x *ListSamplesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSamplesRequest.ProtoReflect.Descriptor instead.
 func (*ListSamplesRequest) Descriptor() ([]byte, []int) {
-	return file_argus_namespaces_v1_namespaces_proto_rawDescGZIP(), []int{6}
+	return file_argus_namespaces_v1_namespaces_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListSamplesRequest) GetScope() *v1.Scope {
@@ -485,7 +555,7 @@ type LoadSampleRequest struct {
 
 func (x *LoadSampleRequest) Reset() {
 	*x = LoadSampleRequest{}
-	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[7]
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -497,7 +567,7 @@ func (x *LoadSampleRequest) String() string {
 func (*LoadSampleRequest) ProtoMessage() {}
 
 func (x *LoadSampleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[7]
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -510,7 +580,7 @@ func (x *LoadSampleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadSampleRequest.ProtoReflect.Descriptor instead.
 func (*LoadSampleRequest) Descriptor() ([]byte, []int) {
-	return file_argus_namespaces_v1_namespaces_proto_rawDescGZIP(), []int{7}
+	return file_argus_namespaces_v1_namespaces_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *LoadSampleRequest) GetScope() *v1.Scope {
@@ -536,7 +606,7 @@ type RemoveSampleRequest struct {
 
 func (x *RemoveSampleRequest) Reset() {
 	*x = RemoveSampleRequest{}
-	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[8]
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -548,7 +618,7 @@ func (x *RemoveSampleRequest) String() string {
 func (*RemoveSampleRequest) ProtoMessage() {}
 
 func (x *RemoveSampleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[8]
+	mi := &file_argus_namespaces_v1_namespaces_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -561,7 +631,7 @@ func (x *RemoveSampleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveSampleRequest.ProtoReflect.Descriptor instead.
 func (*RemoveSampleRequest) Descriptor() ([]byte, []int) {
-	return file_argus_namespaces_v1_namespaces_proto_rawDescGZIP(), []int{8}
+	return file_argus_namespaces_v1_namespaces_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RemoveSampleRequest) GetScope() *v1.Scope {
@@ -609,18 +679,24 @@ const file_argus_namespaces_v1_namespaces_proto_rawDesc = "" +
 	"\fCloneRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x125\n" +
 	"\atargets\x18\x02 \x03(\v2\x1b.argus.namespaces.v1.TargetR\atargets\x12/\n" +
-	"\x06author\x18\x03 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"B\n" +
+	"\x06author\x18\x03 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"\x9c\x01\n" +
+	"\rDeleteRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
+	"\aconfirm\x18\x03 \x01(\tR\aconfirm\x12/\n" +
+	"\x06author\x18\x04 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"B\n" +
 	"\x12ListSamplesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"Q\n" +
 	"\x11LoadSampleRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\"C\n" +
 	"\x13RemoveSampleRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope2\xf3\x03\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope2\xc4\x04\n" +
 	"\x11NamespacesService\x12K\n" +
 	"\x04List\x12 .argus.namespaces.v1.ListRequest\x1a!.argus.namespaces.v1.ListResponse\x12O\n" +
 	"\x06Create\x12\".argus.namespaces.v1.CreateRequest\x1a!.argus.namespaces.v1.ListResponse\x12M\n" +
 	"\x05Clone\x12!.argus.namespaces.v1.CloneRequest\x1a!.argus.namespaces.v1.ListResponse\x12O\n" +
+	"\x06Delete\x12\".argus.namespaces.v1.DeleteRequest\x1a!.argus.namespaces.v1.ListResponse\x12O\n" +
 	"\vListSamples\x12'.argus.namespaces.v1.ListSamplesRequest\x1a\x17.google.protobuf.Struct\x12M\n" +
 	"\n" +
 	"LoadSample\x12&.argus.namespaces.v1.LoadSampleRequest\x1a\x17.google.protobuf.Struct\x12Q\n" +
@@ -638,7 +714,7 @@ func file_argus_namespaces_v1_namespaces_proto_rawDescGZIP() []byte {
 	return file_argus_namespaces_v1_namespaces_proto_rawDescData
 }
 
-var file_argus_namespaces_v1_namespaces_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_argus_namespaces_v1_namespaces_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_argus_namespaces_v1_namespaces_proto_goTypes = []any{
 	(*Namespace)(nil),             // 0: argus.namespaces.v1.Namespace
 	(*ListRequest)(nil),           // 1: argus.namespaces.v1.ListRequest
@@ -646,43 +722,48 @@ var file_argus_namespaces_v1_namespaces_proto_goTypes = []any{
 	(*CreateRequest)(nil),         // 3: argus.namespaces.v1.CreateRequest
 	(*Target)(nil),                // 4: argus.namespaces.v1.Target
 	(*CloneRequest)(nil),          // 5: argus.namespaces.v1.CloneRequest
-	(*ListSamplesRequest)(nil),    // 6: argus.namespaces.v1.ListSamplesRequest
-	(*LoadSampleRequest)(nil),     // 7: argus.namespaces.v1.LoadSampleRequest
-	(*RemoveSampleRequest)(nil),   // 8: argus.namespaces.v1.RemoveSampleRequest
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
-	(*v1.Scope)(nil),              // 10: argus.common.v1.Scope
-	(*v1.Author)(nil),             // 11: argus.common.v1.Author
-	(*structpb.Struct)(nil),       // 12: google.protobuf.Struct
+	(*DeleteRequest)(nil),         // 6: argus.namespaces.v1.DeleteRequest
+	(*ListSamplesRequest)(nil),    // 7: argus.namespaces.v1.ListSamplesRequest
+	(*LoadSampleRequest)(nil),     // 8: argus.namespaces.v1.LoadSampleRequest
+	(*RemoveSampleRequest)(nil),   // 9: argus.namespaces.v1.RemoveSampleRequest
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*v1.Scope)(nil),              // 11: argus.common.v1.Scope
+	(*v1.Author)(nil),             // 12: argus.common.v1.Author
+	(*structpb.Struct)(nil),       // 13: google.protobuf.Struct
 }
 var file_argus_namespaces_v1_namespaces_proto_depIdxs = []int32{
-	9,  // 0: argus.namespaces.v1.Namespace.created_at:type_name -> google.protobuf.Timestamp
-	10, // 1: argus.namespaces.v1.ListRequest.scope:type_name -> argus.common.v1.Scope
+	10, // 0: argus.namespaces.v1.Namespace.created_at:type_name -> google.protobuf.Timestamp
+	11, // 1: argus.namespaces.v1.ListRequest.scope:type_name -> argus.common.v1.Scope
 	0,  // 2: argus.namespaces.v1.ListResponse.namespaces:type_name -> argus.namespaces.v1.Namespace
-	10, // 3: argus.namespaces.v1.CreateRequest.scope:type_name -> argus.common.v1.Scope
-	11, // 4: argus.namespaces.v1.CreateRequest.author:type_name -> argus.common.v1.Author
-	10, // 5: argus.namespaces.v1.CloneRequest.scope:type_name -> argus.common.v1.Scope
+	11, // 3: argus.namespaces.v1.CreateRequest.scope:type_name -> argus.common.v1.Scope
+	12, // 4: argus.namespaces.v1.CreateRequest.author:type_name -> argus.common.v1.Author
+	11, // 5: argus.namespaces.v1.CloneRequest.scope:type_name -> argus.common.v1.Scope
 	4,  // 6: argus.namespaces.v1.CloneRequest.targets:type_name -> argus.namespaces.v1.Target
-	11, // 7: argus.namespaces.v1.CloneRequest.author:type_name -> argus.common.v1.Author
-	10, // 8: argus.namespaces.v1.ListSamplesRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 9: argus.namespaces.v1.LoadSampleRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 10: argus.namespaces.v1.RemoveSampleRequest.scope:type_name -> argus.common.v1.Scope
-	1,  // 11: argus.namespaces.v1.NamespacesService.List:input_type -> argus.namespaces.v1.ListRequest
-	3,  // 12: argus.namespaces.v1.NamespacesService.Create:input_type -> argus.namespaces.v1.CreateRequest
-	5,  // 13: argus.namespaces.v1.NamespacesService.Clone:input_type -> argus.namespaces.v1.CloneRequest
-	6,  // 14: argus.namespaces.v1.NamespacesService.ListSamples:input_type -> argus.namespaces.v1.ListSamplesRequest
-	7,  // 15: argus.namespaces.v1.NamespacesService.LoadSample:input_type -> argus.namespaces.v1.LoadSampleRequest
-	8,  // 16: argus.namespaces.v1.NamespacesService.RemoveSample:input_type -> argus.namespaces.v1.RemoveSampleRequest
-	2,  // 17: argus.namespaces.v1.NamespacesService.List:output_type -> argus.namespaces.v1.ListResponse
-	2,  // 18: argus.namespaces.v1.NamespacesService.Create:output_type -> argus.namespaces.v1.ListResponse
-	2,  // 19: argus.namespaces.v1.NamespacesService.Clone:output_type -> argus.namespaces.v1.ListResponse
-	12, // 20: argus.namespaces.v1.NamespacesService.ListSamples:output_type -> google.protobuf.Struct
-	12, // 21: argus.namespaces.v1.NamespacesService.LoadSample:output_type -> google.protobuf.Struct
-	12, // 22: argus.namespaces.v1.NamespacesService.RemoveSample:output_type -> google.protobuf.Struct
-	17, // [17:23] is the sub-list for method output_type
-	11, // [11:17] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	12, // 7: argus.namespaces.v1.CloneRequest.author:type_name -> argus.common.v1.Author
+	11, // 8: argus.namespaces.v1.DeleteRequest.scope:type_name -> argus.common.v1.Scope
+	12, // 9: argus.namespaces.v1.DeleteRequest.author:type_name -> argus.common.v1.Author
+	11, // 10: argus.namespaces.v1.ListSamplesRequest.scope:type_name -> argus.common.v1.Scope
+	11, // 11: argus.namespaces.v1.LoadSampleRequest.scope:type_name -> argus.common.v1.Scope
+	11, // 12: argus.namespaces.v1.RemoveSampleRequest.scope:type_name -> argus.common.v1.Scope
+	1,  // 13: argus.namespaces.v1.NamespacesService.List:input_type -> argus.namespaces.v1.ListRequest
+	3,  // 14: argus.namespaces.v1.NamespacesService.Create:input_type -> argus.namespaces.v1.CreateRequest
+	5,  // 15: argus.namespaces.v1.NamespacesService.Clone:input_type -> argus.namespaces.v1.CloneRequest
+	6,  // 16: argus.namespaces.v1.NamespacesService.Delete:input_type -> argus.namespaces.v1.DeleteRequest
+	7,  // 17: argus.namespaces.v1.NamespacesService.ListSamples:input_type -> argus.namespaces.v1.ListSamplesRequest
+	8,  // 18: argus.namespaces.v1.NamespacesService.LoadSample:input_type -> argus.namespaces.v1.LoadSampleRequest
+	9,  // 19: argus.namespaces.v1.NamespacesService.RemoveSample:input_type -> argus.namespaces.v1.RemoveSampleRequest
+	2,  // 20: argus.namespaces.v1.NamespacesService.List:output_type -> argus.namespaces.v1.ListResponse
+	2,  // 21: argus.namespaces.v1.NamespacesService.Create:output_type -> argus.namespaces.v1.ListResponse
+	2,  // 22: argus.namespaces.v1.NamespacesService.Clone:output_type -> argus.namespaces.v1.ListResponse
+	2,  // 23: argus.namespaces.v1.NamespacesService.Delete:output_type -> argus.namespaces.v1.ListResponse
+	13, // 24: argus.namespaces.v1.NamespacesService.ListSamples:output_type -> google.protobuf.Struct
+	13, // 25: argus.namespaces.v1.NamespacesService.LoadSample:output_type -> google.protobuf.Struct
+	13, // 26: argus.namespaces.v1.NamespacesService.RemoveSample:output_type -> google.protobuf.Struct
+	20, // [20:27] is the sub-list for method output_type
+	13, // [13:20] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_argus_namespaces_v1_namespaces_proto_init() }
@@ -696,7 +777,7 @@ func file_argus_namespaces_v1_namespaces_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_namespaces_v1_namespaces_proto_rawDesc), len(file_argus_namespaces_v1_namespaces_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

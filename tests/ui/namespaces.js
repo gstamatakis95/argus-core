@@ -100,6 +100,28 @@ async function main() {
   const there = await rpc("WorkbenchService/GetOverview", {}, "copy-of-today")
   check("the clone has the facts of its source", there.facts === before.facts || JSON.stringify(there.facts) === JSON.stringify(before.facts), `${JSON.stringify(there).slice(0, 200)} / ${JSON.stringify(before).slice(0, 200)}`)
 
+  // ---- a name that is not there, for whoever may make one and for a viewer ----
+  for (const [who, name] of [["a steward", me], ["a viewer", "Lena Fischer"]]) {
+    const context = await browser.newContext(), lost = await context.newPage(), picked = lost.locator("#ns-select")
+    lost.on("pageerror", e => errors.push(e.message))
+    await context.addInitScript(n => localStorage.setItem("argus.reviewer", n), name)
+    await context.addCookies([{ name: "argus_ns", value: "ghost-123", url: base }])
+    let loads = 0
+    lost.on("load", () => loads++)
+    await lost.goto(`${base}/#/facts`)
+    const word = lost.locator(".toast", { hasText: "There is no namespace ghost-123 here. You are in default now." })
+    await word.waitFor()
+    await lost.locator(".page-title h1 a").first().waitFor()
+    check(`${who} lands in the default namespace`, await picked.inputValue() === "default" && !(await picked.innerText()).includes("ghost"))
+    await lost.waitForTimeout(1500)
+    check("the page loads once more and no further", loads === 2, String(loads))
+    await lost.reload()
+    await lost.locator(".page-title h1 a").first().waitFor()
+    check("it is said once", !await word.count())
+    await context.close()
+  }
+  check("nobody made it by looking", !(await spaces()).namespaces.some(n => n.name === "ghost-123"))
+
   // ---- a phone-sized window, and the time bar ----
   await page.setViewportSize({ width: 1000, height: 700 })
   await page.reload()

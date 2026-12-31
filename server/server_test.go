@@ -1959,6 +1959,35 @@ func TestReadersLeaveNoScopes(t *testing.T) {
 	}
 }
 
+// TestOnlyWhatIsThere sends the header of the workbench, which lets a request into no namespace that nobody made.
+// Without it a read finds nothing there and a write makes it, and then the header lets everybody in.
+func TestOnlyWhatIsThere(t *testing.T) {
+	ts := httptest.NewServer(open(t, dbtest.Database(t), server.Options{Token: "root"}).Handler())
+	defer ts.Close()
+	who := crew(t, ts.URL, "root", "default", newcomer{"Vic", "viewer", ""}, newcomer{"Eve", "editor", ""})
+	const read = "/argus.registry.v1.OntologyService/GetDocument"
+	const write = "/argus.registry.v1.OntologyService/EditOntology"
+	const thing = `{"ops": [{"op": "add_class", "label": "Thing"}]}`
+	want := func(name, path, body, there string, code int) {
+		t.Helper()
+		got, b := send(t, ts.URL+path, body, map[string]string{"Authorization": "Bearer " + who[name],
+			"x-argus-namespace": "ghost", "x-argus-only-there": there})
+		if got != code || code == http.StatusNotFound && !strings.Contains(b, "the namespace ghost is not here") {
+			t.Errorf("%s at %s with %q: %d %s", name, path, there, got, b)
+		}
+	}
+	for _, name := range []string{"Vic", "Eve"} {
+		want(name, read, `{}`, "1", http.StatusNotFound)
+		want(name, read, `{}`, "", http.StatusOK)
+		want(name, "/argus.review.v1.TeamService/Pulse", `{"route": "#/overview"}`, "1", http.StatusNotFound)
+		want(name, "/argus.namespaces.v1.NamespacesService/List", `{}`, "1", http.StatusOK)
+	}
+	want("Eve", write, thing, "1", http.StatusNotFound)
+	want("Eve", "/ui/uploads?name=a.md", "Ada runs billing.", "1", http.StatusNotFound)
+	want("Eve", write, thing, "", http.StatusOK)
+	want("Vic", read, `{}`, "1", http.StatusOK)
+}
+
 // TestAViewerMakesNoNamespace says which screen is open, comments and watches in a namespace that nobody made. An
 // editor makes it by writing there, and then the viewer may comment in it.
 func TestAViewerMakesNoNamespace(t *testing.T) {
@@ -1996,6 +2025,50 @@ func TestAViewerMakesNoNamespace(t *testing.T) {
 	want("Vic", "/argus.review.v1.TeamService/AddComment", comment, http.StatusOK)
 	if !made() {
 		t.Error("the namespace of an editor is not known")
+	}
+}
+
+// TestWhoDeletesANamespace has everybody try who may not: the roles below an owner's, and somebody whose role is on
+// that namespace only. The owner may, and the job of the server erases it.
+func TestWhoDeletesANamespace(t *testing.T) {
+	s := open(t, dbtest.Database(t), server.Options{Token: "root"})
+	ts := httptest.NewServer(s.Handler())
+	defer ts.Close()
+	go func() { _ = s.Work(t.Context()) }()
+	who := crew(t, ts.URL, "root", "default", newcomer{"Olga", "owner", ""}, newcomer{"Ada", "admin", ""},
+		newcomer{"Eve", "editor", ""}, newcomer{"Vic", "viewer", ""})
+	const calls = "/argus.namespaces.v1.NamespacesService/"
+	if code, b := post(t, ts.URL+calls+"Create", who["Olga"], "", `{"name": "claims"}`); code != http.StatusOK {
+		t.Fatal(code, b)
+	}
+	_, says := post(t, ts.URL+accessCalls+"AddMember", "root", "", `{"tenant": "default", "name": "Ben",
+		"role": "member", "grants": [{"namespace": "claims", "role": "editor"}]}`)
+	_, ben, _ := strings.Cut(says, `"token":"`)
+	who["Ben"], _, _ = strings.Cut(ben, `"`)
+	remove := func(name string) (int, string) {
+		return send(t, ts.URL+calls+"Delete", `{"name": "claims", "confirm": "claims"}`,
+			map[string]string{"Authorization": "Bearer " + who[name], "x-argus-namespace": "claims"})
+	}
+	for _, name := range []string{"Ada", "Eve", "Vic", "Ben"} {
+		if code, b := remove(name); code != http.StatusForbidden || !strings.Contains(b, "Delete the workspace") {
+			t.Errorf("%s got %d %s", name, code, b)
+		}
+	}
+	listed := func() string { _, b := post(t, ts.URL+calls+"List", who["Olga"], "", `{}`); return b }
+	if !strings.Contains(listed(), `"name":"claims"`) {
+		t.Fatal("somebody without the right deleted it")
+	}
+	if code, b := remove("Olga"); code != http.StatusOK {
+		t.Fatal(code, b)
+	}
+	soon(t, "it is erased", func() bool { return !strings.Contains(listed(), `"name":"claims"`) })
+	if code, b := send(t, ts.URL+"/argus.knowledge.v1.KnowledgeService/ListFacts", `{}`, map[string]string{
+		"Authorization": "Bearer " + who["Ben"], "x-argus-namespace": "claims"}); code < http.StatusBadRequest {
+		t.Errorf("whoever had a role on it got %d %s", code, b)
+	}
+	if code, b := post(t, ts.URL+accessCalls+"ListAudit", who["Olga"], "", `{"tenant": "default"}`); code != 200 ||
+		!strings.Contains(b, "deleted the namespace claims") {
+		t.Errorf("the access log says %d %s", code, b)
 	}
 }
 
