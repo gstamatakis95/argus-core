@@ -124,21 +124,24 @@ type SampleWatches struct {
 	Day time.Time `yaml:"-"`
 }
 
-// SampleTarget is a screen that a step opens, with what follows it in the address.
+// SampleTarget is a screen that a step opens, with what follows it in the address. Things are the names of what it is
+// opened on, since their ids are new each time a sample is loaded. LookAt is the label of the part to scroll to.
 type SampleTarget struct {
-	View  string            `yaml:"view" json:"view"`
-	Query map[string]string `yaml:"query" json:"query,omitempty"`
+	View   string            `yaml:"view" json:"view"`
+	Things []string          `yaml:"things" json:"things,omitempty"`
+	Query  map[string]string `yaml:"query" json:"query,omitempty"`
+	LookAt string            `yaml:"look_at" json:"look_at,omitempty"`
 }
 
 // SampleStep is one stop of the tour: a question to ask or a place to open. Part is the heading it is under, and
-// Shows the
-// features it shows, both as the guide to every feature calls them.
+// Shows the features it shows, both as the guide to every feature calls them. The highlights are the short tour.
 type SampleStep struct {
-	Part  string        `yaml:"part" json:"part"`
-	Title string        `yaml:"title" json:"title"`
-	Text  string        `yaml:"text" json:"text"`
-	Ask   string        `yaml:"ask" json:"ask,omitempty"`
-	Open  *SampleTarget `yaml:"open" json:"open,omitempty"`
+	Part      string        `yaml:"part" json:"part"`
+	Title     string        `yaml:"title" json:"title"`
+	Text      string        `yaml:"text" json:"text"`
+	Ask       string        `yaml:"ask" json:"ask,omitempty"`
+	Open      *SampleTarget `yaml:"open" json:"open,omitempty"`
+	Highlight bool          `yaml:"highlight" json:"highlight,omitempty"`
 
 	Shows []string `yaml:"shows" json:"-"`
 }

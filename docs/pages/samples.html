@@ -36,15 +36,19 @@
 <p>Texts by NASA are generally not under copyright in the United States. What stands is word for word as published. Press contacts, links, pictures and the captions of pictures by companies were left out. Each document keeps the address it was published at. The photo records are from <a href="https://images.nasa.gov">images.nasa.gov</a>, without the pictures themselves, and the list of facilities is from <a href="https://data.nasa.gov/dataset/nasa-facilities">data.nasa.gov</a>, without the names and phone numbers in it. NASA has no part in Argus and does not endorse it.</p>
 
 <h2 id="the-tour">The tour</h2>
-<p>The bar at the top leads through <a href="features.html">every feature</a> in 35 stops. Each has a button that asks its question or opens its screen. Start with any part:</p>
+<p>The bar at the top is the tour. Each stop has a button that asks its question or opens its screen. It comes in two lengths, and you can change between them at any time:</p>
+<ul>
+<li><strong>Highlights</strong> is where you start, with 10 stops. An answer with its source, what was believed in 2021, a question that nothing answers, a mission as a timeline, two flights in one graph, a conclusion with its proof, the documents as a map, an agent that waits for your yes, a disagreement, and your own agent.</li>
+<li><strong>Every feature</strong> has 45 stops, for <a href="features.html">everything Argus can do</a>. It goes on with what you have not seen, or starts with any part:</li>
+</ul>
 <table>
 <thead><tr><th>Part</th><th>What you see</th></tr></thead>
 <tbody>
-<tr><td>Find answers</td><td>What is true now, what was true on an earlier day and what was believed in 2021. The timeline, the graph, a page that writes itself, a conclusion with its proof, and the export</td></tr>
-<tr><td>Bring it in</td><td>The files, the rows of a spreadsheet as facts, and records that you filter by any field</td></tr>
-<tr><td>Let Argus build</td><td>The words of the texts, a fact with its sentence, codes out of the way, documents that belong together, and a tree of subjects</td></tr>
-<tr><td>Keep it right</td><td>What to check first, two suggestions of an agent, two releases that name two days, one person under two names, a vote, alerts, automations and answer tests</td></tr>
-<tr><td>Work with agents and people</td><td>Everything that was done with its undo, and how to connect an agent of yours</td></tr>
+<tr><td>Find answers</td><td>What is true now, what was true on an earlier day and what was believed in 2021. What it says when nothing is on record. A mission and the heads of NASA as timelines, the graph as a whole, around two flights and with companies only, a page that writes itself, a conclusion with its proof, and the export</td></tr>
+<tr><td>Bring it in</td><td>The files, a release with its facts marked, the rows of a spreadsheet as facts, and records that you filter by any field</td></tr>
+<tr><td>Let Argus build</td><td>The words of the texts, a fact with its sentence, codes out of the way, documents that belong together as a map and by month, and a tree of subjects with its growth</td></tr>
+<tr><td>Keep it right</td><td>What to check first, two suggestions of an agent, two releases that name two days, one person under two names, a vote, alerts, automations, how far to trust what nobody checked, and answer tests</td></tr>
+<tr><td>Work with agents and people</td><td>Everything that was done with its undo, the first version of the ontology beside the last, and how to connect an agent of yours</td></tr>
 </tbody>
 </table>
 <p>You can hide the bar, and it remembers where you were. The alerts belong to the first person of a workspace. Anybody else watches a thing on its page to get their own.</p>
@@ -74,6 +78,6 @@ call RemoveSample '{}' -H 'argus-namespace: artemis-1a2b3c'
 <li><strong>Use published documents that you may pass on</strong>, and name their address in <code>url</code>.</li>
 <li><strong>The id of a document starts with the day it came out</strong>, such as <code>2024-01-09-new-dates</code>. Its text is the <code>.txt</code> file of that name, and starts with <code># </code> and the title.</li>
 <li><strong>A fact quotes its sentence.</strong> <code>about</code>, <code>says</code> and <code>what</code> are the thing, the property and the value, and <code>quote</code> is copied from the text. It holds from the day of the document unless you give <code>from</code> or <code>to</code>.</li>
-<li><strong>A new feature needs something to show.</strong> The first sample names under <code>shows</code> which features of <a href="features.html">the feature guide</a> a stop is about. Those that it cannot show are under <code>elsewhere</code>, with the reason. A test fails when a feature is in neither.</li>
+<li><strong>A new feature needs something to show.</strong> The first sample names under <code>shows</code> which features of <a href="features.html">the feature guide</a> a stop is about. Those that it cannot show are under <code>elsewhere</code>, with the reason. Stops with <code>highlight</code> are the short tour. A test fails when a feature is in neither.</li>
 <li><strong>Test it.</strong> Add the answers of the tour to <code>internal/rest/graph_test.go</code>, then run <code>go test ./internal/core ./internal/rest -run "Sample|Facts|Sources"</code>.</li>
 </ul>

@@ -532,6 +532,26 @@ func features(t *testing.T) map[string]string {
 	return out
 }
 
+// TestToursOfSamples wants a short tour that is short, and a title of its own for each stop, since the workbench keeps
+// by title what a visitor has seen.
+func TestToursOfSamples(t *testing.T) {
+	for _, s := range Samples() {
+		titles, short := map[string]bool{}, 0
+		for _, step := range s.Tour {
+			if titles[step.Title] {
+				t.Errorf("two stops of %s are called %q", s.ID, step.Title)
+			}
+			titles[step.Title] = true
+			if step.Highlight {
+				short++
+			}
+		}
+		if short < 5 || short > 12 {
+			t.Errorf("the short tour of %s has %d stops", s.ID, short)
+		}
+	}
+}
+
 // TestEveryFeatureHasDemoData keeps the first sample complete: a feature of the guide is shown by a stop of its tour,
 // or the sample says why it cannot be. So whoever adds a feature adds something to try it on.
 func TestEveryFeatureHasDemoData(t *testing.T) {
