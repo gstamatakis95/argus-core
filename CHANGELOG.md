@@ -137,6 +137,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **Ask says "not read yet" in place of only "nothing on record".** An answer that finds nothing, or only a part, names how many documents wait, were never read or failed.
 - **Ask says when a name is not on record.** Without a model, a question about Zebra Logistics was answered with the facts of Juniper Logistics, and one about Apollo 11 with those of other missions. Now the answer names what is not on record. "Artemis 2" finds Artemis II. A name in small letters is found by its place in the question. An answer that could do nothing with a word of the question is partial and names the word.
+- **Ask finds dates by time.** "Which missions launch in 2028?" lists the launch dates that fall in 2028. Before, it listed every date that was on record as true in that year.
 - Every screenshot of the guides and the README is new, most of them from the sample of NASA's Artemis program that each new user finds. `make pictures` takes them again.
 - **The web UI is called Argus Workbench**, where it said Ontology workbench. Addresses stay as they are.
 - **A more formal look for the workbench**: IBM Plex Sans, white sheets on cool grey with one dark blue, a light menu, and tighter tables. Screens and addresses stay as they are.
