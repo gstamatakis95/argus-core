@@ -24,10 +24,12 @@ import (
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
 	workbenchv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/workbench/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
@@ -1045,6 +1047,48 @@ func (g *API) compareElements(ctx context.Context, w *wb, m *registryv1.CompareE
 	}
 	out.Moves = out.Source.Uses
 	return out, nil
+}
+
+// planSplit answers PlanSplit: where each entity or fact of the source would go, and which part it seems to belong to.
+func (g *API) planSplit(ctx context.Context, r *review.Review, m *registryv1.PlanSplitRequest) (any, error) {
+	return r.PlanSplit(ctx, m.GetOp().AsMap())
+}
+
+// sourceOf is where a merge gets the other ontology.
+func sourceOf(m *registryv1.OntologySource) core.Source {
+	return core.Source{Namespace: m.GetNamespace(), File: m.GetFile(), Name: m.GetName()}
+}
+
+// choicesOf is what somebody chose for single classes and properties, by id.
+func choicesOf(all []*registryv1.ElementChoice) map[string]string {
+	out := map[string]string{}
+	for _, c := range all {
+		out[c.GetId()] = c.GetAs()
+	}
+	return out
+}
+
+// compareOntologies answers CompareOntologies: what merging another ontology in would do.
+func (g *API) compareOntologies(ctx context.Context, m *registryv1.CompareOntologiesRequest) (any, error) {
+	return g.d.CompareOntologies(ctx, core.Merging{From: sourceOf(m.GetFrom()), Choices: choicesOf(m.GetChoices()),
+		SchemaOnly: m.GetSchemaOnly(), By: rpc.NameOf(ctx)})
+}
+
+// mergeOntology answers MergeOntology.
+func (g *API) mergeOntology(ctx context.Context, m *registryv1.MergeOntologyRequest) (any, error) {
+	return g.d.MergeOntology(ctx, core.Merging{From: sourceOf(m.GetFrom()), Choices: choicesOf(m.GetChoices()),
+		SchemaOnly: m.GetSchemaOnly(), By: m.GetReviewer()})
+}
+
+// planOntologySplit answers PlanOntologySplit: what would go with some classes, and what stays on both sides.
+func (g *API) planOntologySplit(ctx context.Context, m *registryv1.PlanOntologySplitRequest) (any, error) {
+	return g.d.PlanOntologySplit(ctx, m.GetClasses())
+}
+
+// splitOntology answers SplitOntology.
+func (g *API) splitOntology(ctx context.Context, m *registryv1.SplitOntologyRequest) (any, error) {
+	return g.d.SplitOntology(ctx, core.Splitting{Classes: m.GetClasses(), Into: m.GetInto(), Title: m.GetTitle(),
+		Keep: m.GetKeep(), By: m.GetReviewer()})
 }
 
 // tag is the review tag of an element that has none of its own when nobody looked at it.

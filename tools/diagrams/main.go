@@ -36,6 +36,8 @@ var book = draw.Book{
 	"change-correction":    {Wide: changeOrCorrection, Phone: changeOrCorrectionPhone},
 	"review":               {Wide: review, Phone: reviewPhone},
 	"merging":              {Wide: merging, Phone: mergingPhone},
+	"splitting":            {Wide: splitting, Phone: splittingPhone},
+	"whole-ontologies":     {Wide: wholeOntologies, Phone: wholeOntologiesPhone},
 	"learning":             {Wide: learning, Phone: learningPhone},
 	"agent-checks":         {Wide: agentChecks, Phone: agentChecksPhone},
 	"agent-builds":         {Wide: agentBuilds, Phone: agentBuildsPhone},
@@ -2586,6 +2588,78 @@ func mergingPhone(p *phone) {
 	p.Skip()
 	p.Box(draw.Plain, "Undo puts it all back",
 		"The class, its name and its entities. What you moved elsewhere since stays where you put it.")
+}
+
+// The drawings of splitting, the reverse of merging.
+const (
+	splitHints = "Argus suggests a part for each, from its name, its properties and the quotes."
+	splitUndo  = "The class, its properties and its entities. What you moved elsewhere since stays where you put it."
+)
+
+// splitting follows a class that covers two things into its parts.
+func splitting() *canvas {
+	c := draw.New(960, 446, "One class that covers two things becomes two")
+	whole := c.Box(30, 126, 200, 96, draw.Store, "contact", "18 entities, email, job title")
+	you := c.Box(300, 114, 240, 120, draw.People, "You name the parts", splitHints)
+	c.Across("Split", whole.Right(0), you.X)
+	buyer := c.Box(690, 30, 240, 78, draw.Store, "buyer", "6 entities, job title")
+	c.Box(690, 135, 240, 78, draw.Store, "user", "9 entities, email")
+	wait := c.Box(690, 240, 240, 78, draw.Plain, "Review", "3 entities that could be either")
+	c.Arrow("", you.Right(0), pt{X: 615, Y: 174}, pt{X: 615, Y: 69}, buyer.Left(0))
+	c.Across("", you.Right(0), 690)
+	c.Arrow("", you.Right(0), pt{X: 615, Y: 174}, pt{X: 615, Y: 279}, wait.Left(0))
+	c.Box(30, 360, 900, 58, draw.Plain, "Undo puts it all back", splitUndo)
+	return c
+}
+
+// splittingPhone is splitting for a phone.
+func splittingPhone(p *phone) {
+	p.Box(draw.Store, "contact", "18 entities, email, job title")
+	p.Down("Split")
+	p.Box(draw.People, "You name the parts", splitHints)
+	p.Down("")
+	p.Box(draw.Store, "buyer", "6 entities, job title")
+	p.Box(draw.Store, "user", "9 entities, email")
+	p.Box(draw.Plain, "Review", "3 entities that could be either")
+	p.Skip()
+	p.Box(draw.Plain, "Undo puts it all back", splitUndo)
+}
+
+// The words of the drawing of whole ontologies in docs/pages/ontology.html.
+const (
+	wholeOther = "Its classes, entities, facts, quotes and documents"
+	wholeFile  = "Classes and properties, in OWL or JSON"
+	wholeMatch = "Each class is the same as one here, new, or left out."
+	wholePart  = "The classes you choose, all below them and all that is known"
+	wholeBack  = "Merge it back at any time"
+)
+
+// wholeOntologies shows what comes into a namespace and what can leave it.
+func wholeOntologies() *canvas {
+	c := draw.New(960, 330, "Another ontology comes in, and a part can move out")
+	other := c.Box(30, 30, 210, 100, draw.Store, "Another namespace", wholeOther)
+	file := c.Box(30, 166, 210, 84, draw.Plain, "A file", wholeFile)
+	match := c.Box(300, 84, 190, 112, draw.People, "Matched", wholeMatch)
+	c.Arrow("", other.Right(0), pt{X: 270, Y: 80}, pt{X: 270, Y: 125}, pt{X: 300, Y: 125})
+	c.Arrow("", file.Right(0), pt{X: 270, Y: 208}, pt{X: 270, Y: 155}, pt{X: 300, Y: 155})
+	yours := c.Box(570, 84, 140, 112, draw.Store, "Yours", "One namespace, one ontology")
+	c.Across("Merge", match.Right(0), yours.X)
+	part := c.Box(780, 72, 150, 136, draw.Store, "A new one", wholePart)
+	c.Across("Split", yours.Right(0), part.X)
+	c.Arrow(wholeBack, part.Bottom(0), pt{X: 855, Y: 290}, pt{X: 640, Y: 290}, yours.Bottom(0))
+	return c
+}
+
+// wholeOntologiesPhone is wholeOntologies for a phone.
+func wholeOntologiesPhone(p *phone) {
+	p.Box(draw.Store, "Another namespace", wholeOther)
+	p.Box(draw.Plain, "A file", wholeFile)
+	p.Down("")
+	p.Box(draw.People, "Matched", wholeMatch)
+	p.Down("Merge")
+	p.Box(draw.Store, "Yours", "One namespace, one ontology")
+	p.Down("Split")
+	p.Box(draw.Store, "A new one", wholePart+". "+wholeBack+".")
 }
 
 // The diagrams of docs/pages/review.html: corrections, the order of the queue, what agents suggest, and alerts.

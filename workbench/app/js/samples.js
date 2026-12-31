@@ -2,7 +2,7 @@
 // every other screen, and Tour is the bar at the top of a sample: what it is, the next stop of its guided tour, and
 // deleting it. A sample of an older version gets the way to the new one instead of the tour. Loading runs in the
 // background on the service, so this only waits for it and opens the result.
-import { can, html, useState, useEffect, useRef, bus, go, plural, when, Modal, service, spaceCall, knowledgeCall, sourceCall } from "./ui.js"
+import { can, html, useState, useEffect, useRef, bus, go, plural, when, Modal, service, spaceCall, knowledgeCall, ontologyCall, sourceCall } from "./ui.js"
 import { choose, currentNamespace } from "./namespace.js"
 import { titleOf } from "./screens.js"
 
@@ -108,6 +108,7 @@ function stored() {
 const LISTS = {
   entities: name => knowledgeCall("ListEntities", { q: name }).then(d => d.items),
   sources: name => sourceCall("ListSources", { q: name }).then(d => d.items),
+  split: () => ontologyCall("GetGraph").then(d => d.classes.map(c => ({ id: c.id, name: c.label }))),
   taxonomies: () => taxonomyCall("ListTaxonomies").then(d => d.taxonomies),
 }
 const idOf = async (view, name) => ((await (LISTS[view] || LISTS.entities)(name)) || []).find(x => (x.name || x.title) === name)?.id

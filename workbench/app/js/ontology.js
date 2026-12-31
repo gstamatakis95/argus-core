@@ -4,6 +4,7 @@ import { doer, opInWords, useBusy, html, useState, useEffect, useRef, useMemo, a
 import { PageHead } from "./parts.js"
 import { OwnerControl, Discussion } from "./team.js"
 import { mergeLink } from "./merge.js"
+import { splitLink } from "./split.js"
 import { WatchButton } from "./alerts.js"
 import { Triple } from "./facts.js"
 import { GuideButton } from "./guidance.js"
@@ -282,6 +283,8 @@ function Inspector({ g, id, readonly }) {
       <div class="row mt1"><${StatusPicker} kind=${kind} id=${id} status=${el.review}/>
         ${d.element.proposal && el.origin === "agent" && html`<${Conf} value=${d.element.proposal.confidence}/>`}
         <span class="faint small">${el.origin === "agent" ? "Proposed by the agents" : "Added by a person"}</span></div>
+      ${!retired && html`<div class="row mt2"><a class="btn sm" href=${splitLink(id)}>Split</a>
+        <a class="btn sm" href=${mergeLink(id)}>${may ? "Merge into another" : "Compare with another"}</a></div>`}
       ${!retired && html`<section class="mt3"><dl class="kv"><dt>Owner</dt><dd><${OwnerControl} id=${id}/></dd></dl></section>`}
       ${retired && html`<p class="help mt2">Retired${el.merged_into ? html`, merged into <a class="link" href=${href("ontology", el.merged_into)}>${(([...g.classes, ...g.properties].find(x => x.id === el.merged_into)) || {}).label}</a>` : ""}. It is kept for the record and will not be proposed again.</p>`}
       <section><h3>Meaning</h3><div class="def">${retired ? el.definition : html`<${Editable} value=${el.definition} may=${may} multiline placeholder="Say what this means in one sentence" onSave=${v => ops([{ op: "set_definition", target: id, definition: v }], "Saved the definition")}/>`}</div></section>
@@ -313,7 +316,6 @@ function Inspector({ g, id, readonly }) {
       ${!retired && html`<section class="row">
         <${WatchButton} kind=${kind} id=${id} label=${isClass ? `every ${el.label}` : el.label} sm=${true}/>
         ${isClass && may && html`<button class="btn sm" onClick=${() => setDialog("sub")}>Add a kind of ${el.label}</button>`}
-        <a class="btn sm" href=${mergeLink(id)}>${may ? "Merge into another" : "Compare with another"}</a>
         ${may && (el.locked ? html`<button class="btn sm" onClick=${() => ops([{ op: "unlock", target: id }], "Unlocked. Agents may change it again.")}>Unlock</button>`
           : html`<button class="btn sm" onClick=${() => ops([{ op: "lock", target: id }], "Locked against agent changes")}>Lock</button>`)}
         <a class="btn sm" href=${href("proposals", "new", { target: id })}>Propose a change</a>
@@ -340,7 +342,7 @@ export function OntologyView({ id, query, graph }) {
   const select = x => go("ontology", x, version ? { version } : null)
   const nRetired = g.classes.filter(c => c.status !== "accepted").length
   return html`<div>
-    <${PageHead} title="Ontology" lede=${`${plural(live.length, "class", "classes")} and ${plural(g.properties.filter(p => p.status === "accepted").length, "property", "properties")}. Select anything to read it, rename it, move it or merge it. Your edits apply at once and the agents work around them.`}>
+    <${PageHead} title="Ontology" lede=${`${plural(live.length, "class", "classes")} and ${plural(g.properties.filter(p => p.status === "accepted").length, "property", "properties")}. Select anything to read it, rename it, move it, merge it or split it. Your edits apply at once and the agents work around them.`}>
       <label class="row small dim">Version<select class="field" value=${version} onChange=${e => go("ontology", id, e.target.value ? { version: e.target.value } : null)}>
         <option value="">${graph.version} (latest)</option>${(versions.data || []).filter(v => v.version !== graph.version).map(v => html`<option value=${v.version}>${v.version}</option>`)}</select></label>
       <${Menu} button=${(o, t) => html`<button class="btn" aria-expanded=${o} onClick=${t}>Export</button>`}>

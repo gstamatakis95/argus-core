@@ -86,6 +86,8 @@ export const timeView = {
 }
 // The change behind an answer, when the service kept what it takes to undo it.
 const undoOf = new WeakMap()
+// The id that undoes a change, by the answer to it. Empty when it cannot be undone.
+export const undoneBy = r => undoOf.get(r) || ""
 // The models behind an answer, by the step each took, and their names in words.
 const modelsOf = new WeakMap()
 export const modelOf = data => [...new Set(Object.values(modelsOf.get(data) || {}))].join(" and ")
@@ -167,7 +169,7 @@ async function api(url, { body, force, reads, headers: more }) {
 // ---- the services of argus over their protobuf contracts ----------------------------------
 // Every field has the name it has in proto/, also when it is zero. One that is optional is left out when it is not set.
 // The calls that change something. A preview of a change does not, and neither does a query in SPARQL.
-const WRITES = /^(Accept|Add|Answer|Apply|AskFor|Assign|Bulk|Calibrate|Cancel|Change|Clone|Correct|Create|Decide|Delete|Done|Edit|Extend|Finish|Import|Keep|Load|Mark|Merge|Pause|Pin|Place|Propose|Publish|Pulse|Put|Read|Refresh|Release|Remove|Resolve|Restore|Retype|Revert|Run(?!Sparql)|Save|Scan|Set|Start|Sync|Tag|Take|Undo|Unpin|Unwatch|Update|Vote|Watch(?!ing)|Write)/
+const WRITES = /^(Accept|Add|Answer|Apply|AskFor|Assign|Bulk|Calibrate|Cancel|Change|Clone|Correct|Create|Decide|Delete|Done|Edit|Extend|Finish|Import|Keep|Load|Mark|Merge|Pause|Pin|Place|Propose|Publish|Pulse|Put|Read|Refresh|Release|Remove|Resolve|Restore|Retype|Revert|Run(?!Sparql)|Save|Scan|Set|Split|Start|Sync|Tag|Take|Undo|Unpin|Unwatch|Update|Vote|Watch(?!ing)|Write)/
 
 // The steps that the models of a call take, for the calls that a person waits for. ModelPick chooses the model of a step.
 const DISCOVER = ["extract", "canon_types", "canon_preds", "taxonomy", "same_concept", "choose_parent", "define"]
@@ -274,6 +276,9 @@ export const mayReview = kind => can(kind === "class" || kind === "property" ? "
 // In a queue any answer counts as "answered": the next key must not change it while the row is still on the screen.
 const askedOf = new WeakMap()
 export const once = (row, what) => (askedOf.get(row) || row.review) !== what && !!askedOf.set(row, what)
+
+// What a change of the ontology moved: entities to another class, facts to another property.
+export const amounts = x => x ? [x.retyped && plural(x.retyped, "entity", "entities"), x.repointed && plural(x.repointed, "fact")].filter(Boolean).join(" and ") : ""
 
 // What a change broke, told after what it did. The service counts it when the ontology changed or entities were merged.
 export const fitNote = r => {

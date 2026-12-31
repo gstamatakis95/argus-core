@@ -664,6 +664,16 @@ tour:
     open: {view: merge}
     shows: [Merging]
   - part: Keep it right
+    title: Split a word that covers two things
+    text: A facility can be a test stand or a high bay. Name the two parts, and the list below says which one each facility looks like.
+    open: {view: split, things: [facility]}
+    shows: [Splitting]
+  - part: Keep it right
+    title: Give a part a place of its own
+    text: Choose the classes about space vehicles, and they move into a new namespace with all that is known about them. Under Merge you can bring them back.
+    open: {view: split}
+    shows: [Whole ontologies]
+  - part: Keep it right
     title: Vote on a change
     text: Lena wants to rename a word. See what would change, read what the others say, and vote.
     open: {view: proposals}

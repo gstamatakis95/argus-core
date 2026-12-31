@@ -52,6 +52,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/blob"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
@@ -280,6 +281,100 @@ func (g *Ingest) storeParts(ctx context.Context, id string, raw RawDoc, mapping 
 		pii[i] = store.Row{"doc_id": id, "token": m.Token, "original": m.Original, "kind": m.Kind}
 	}
 	return g.st.InsertMany(ctx, piiTable, pii)
+}
+
+// Bundle holds documents of one scope on their way into another, with what is cut from them.
+type Bundle struct {
+	docs                           []store.Row
+	segments, chunks, pii, cancels map[string][]store.Row
+}
+
+// Pack reads documents to take them to another scope: those with some ids, or all of them when all is set.
+func (g *Ingest) Pack(ctx context.Context, ids []string, all bool) (*Bundle, error) {
+	where, of := expr.In("id", ids...), expr.In("doc_id", ids...)
+	if all {
+		where, of = nil, nil
+	}
+	b := &Bundle{}
+	var err error
+	if b.docs, err = g.st.Rows(ctx, docTable, store.Query{Where: where, Order: []expr.Order{expr.Asc("source_ref"),
+		expr.Asc("revision")}}); err != nil {
+		return nil, err
+	}
+	for t, into := range map[*store.Table]*map[string][]store.Row{segmentTable: &b.segments, chunkTable: &b.chunks,
+		piiTable: &b.pii, cancelTable: &b.cancels} {
+		rows, err := g.st.Rows(ctx, t, store.Query{Where: of})
+		if err != nil {
+			return nil, err
+		}
+		*into = map[string][]store.Row{}
+		for _, r := range rows {
+			(*into)[store.Str(r, "doc_id")] = append((*into)[store.Str(r, "doc_id")], r)
+		}
+	}
+	return b, nil
+}
+
+// Len is how many documents a bundle holds.
+func (b *Bundle) Len() int { return len(b.docs) }
+
+// Unpack stores the documents of a bundle under the ids and times they had, and returns the id that each has here and
+// the ids of the new ones. A document that is here already, with the same source and text, is that one. Another text
+// under the same source reference gets the name of where it came from behind the reference. The caller tells whoever
+// follows the feed.
+func (g *Ingest) Unpack(ctx context.Context, b *Bundle, from string) (ids map[string]string, added []string,
+	err error) {
+	ctx, done := telemetry.Work(ctx, "ingest", "unpack")
+	defer func() { done(err) }()
+	have, err := g.st.Rows(ctx, docTable, store.Query{Cols: []string{"id", "source_ref", "body"}})
+	if err != nil {
+		return nil, nil, err
+	}
+	taken, byRef := map[string]bool{}, map[string][]store.Row{}
+	for _, d := range have {
+		taken[store.Str(d, "id")] = true
+		byRef[store.Str(d, "source_ref")] = append(byRef[store.Str(d, "source_ref")], d)
+	}
+	ids = map[string]string{}
+	rows := map[*store.Table][]store.Row{}
+	for _, d := range b.docs {
+		id, ref := store.Str(d, "id"), store.Str(d, "source_ref")
+		for _, h := range byRef[ref] {
+			if store.Str(h, "body") == store.Str(d, "body") {
+				ids[id] = store.Str(h, "id")
+			}
+		}
+		if ids[id] != "" {
+			continue
+		}
+		d = store.Copy(d)
+		if ids[id] = id; taken[id] {
+			ids[id] = textutil.NewIDIn(ctx, "doc")
+		}
+		for n := 1; len(byRef[store.Str(d, "source_ref")]) > 0; n++ {
+			d["source_ref"] = fmt.Sprintf("%s (%s)", ref, strings.TrimSuffix(fmt.Sprintf("%s %d", from, n), " 1"))
+		}
+		d["id"], d["line"], d["rank"] = ids[id], nil, nil
+		added = append(added, ids[id])
+		rows[docTable] = append(rows[docTable], d)
+		rows[eventTable] = append(rows[eventTable], event(ctx, documents.Put, ids[id], store.Str(d, "source_ref"), "",
+			false))
+		for t, parts := range map[*store.Table][]store.Row{segmentTable: b.segments[id], chunkTable: b.chunks[id],
+			piiTable: b.pii[id], cancelTable: b.cancels[id]} {
+			for _, p := range parts {
+				p = store.Copy(p)
+				delete(p, "id")
+				p["doc_id"] = ids[id]
+				rows[t] = append(rows[t], p)
+			}
+		}
+	}
+	for _, t := range []*store.Table{docTable, segmentTable, chunkTable, piiTable, cancelTable, eventTable} {
+		if err := g.st.InsertMany(ctx, t, rows[t]); err != nil {
+			return nil, nil, err
+		}
+	}
+	return ids, added, nil
 }
 
 // Content parses text in a format that package parse reads and stores it as a document.

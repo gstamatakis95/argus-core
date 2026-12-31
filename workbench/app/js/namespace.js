@@ -74,7 +74,7 @@ const minute = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate
 const moment = v => new Date(v).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
 // The name of a namespace from the title a person typed: letters lose their accents, and whatever else is no letter or
 // digit becomes a dash.
-const slug = v => v.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|-+$/g, "")
+export const slug = v => v.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]+/g, "-").replace(/^[-_]+|-+$/g, "")
 const FILLING = { cloning: "copying", loading: "loading" }
 const CLOSED = { ...FILLING, deleting: "being deleted" }
 const busy = list => list.some(n => CLOSED[n.state] && !n.error)
