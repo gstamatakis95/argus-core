@@ -85,6 +85,13 @@ async function main() {
   check("double-click walks into the neighbourhood", (await ids()).length === star.nodes.length && (await page.textContent(".toolbar .chip")).includes(hub.name))
   await park()
   await snap("graph-neighbourhood")
+  const covered = []
+  for (const e of star.edges) {
+    await page.mouse.move(...(await edgeAt(e.id)))
+    const tip = await page.textContent(".gtip")
+    if (!tip.includes(` · ${e.label} · `)) covered.push(`${e.label}: ${tip}`)
+  }
+  check("no node lies on a link of others", covered.length === 0, covered.join(" | "))
   await page.mouse.click(...(await edgeAt(edge.id)))
   await page.waitForSelector(".gfact .quote")
   check("clicking a link lists the facts behind it", (await page.locator(".gfact").count()) === Math.min(edge.count, 25))
