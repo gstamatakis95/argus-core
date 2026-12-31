@@ -5,6 +5,8 @@
 # The facts of each text were written down once by Claude Opus 5.6, each with the sentence that says it. A test holds
 # every quote to its text.
 id: artemis
+# Raise the edition when the tour needs content that a namespace loaded before does not have.
+edition: 2
 title: NASA's Artemis program
 summary: 28 NASA press releases about flying people to the Moon again, 121 photos and a spreadsheet, with a team at work on them.
 about: >-

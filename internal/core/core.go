@@ -4035,7 +4035,7 @@ func (d *Domains) openSamples(_ context.Context, o Options) error {
 // find the alerts of the sample. It tells whether it did, which is once per tenant at most.
 func (d *Domains) Welcome(ctx context.Context, tenant, by string) (bool, error) {
 	s := Samples()[0]
-	return d.Namespaces.Welcome(ctx, tenant, s.ID, s.Title, by)
+	return d.Namespaces.Welcome(ctx, tenant, s.ID, s.Edition, s.Title, by)
 }
 
 // greet is Welcome for a workspace that somebody just made. The workspace is there without a sample too, so a failure

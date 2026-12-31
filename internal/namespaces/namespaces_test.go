@@ -148,7 +148,7 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	made, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", "Moon", "Ana")
+	made, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 1, "Moon", "Ana")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 	if _, err := s.Clone(ctx, sc, []Target{{Name: "copy"}}, "Ana"); !errors.Is(err, fault.ErrInvalid) {
 		t.Errorf("cloning a sample that is being deleted gave %v", err)
 	}
-	if next, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", "Moon", "Ana"); err != nil ||
+	if next, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 1, "Moon", "Ana"); err != nil ||
 		next.Name == made.Name {
 		t.Errorf("the sample asked for again is %+v, %v", next, err)
 	}
@@ -170,6 +170,20 @@ func TestASampleThatIsBeingDeletedIsNotCloned(t *testing.T) {
 		t.Errorf("the second delete gave %v and left %q", err, part.held[made.Name])
 	}
 	run()
+	next, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 2, "Moon", "Ana")
+	if again, err := s.LoadSample(ctx, scope.DefaultTenant, "moon", 2, "Moon", "Ana"); err != nil ||
+		again.Name != next.Name {
+		t.Errorf("the new edition asked for twice is %+v, then %+v, %v", next, again, err)
+	}
+	run()
+	list, err := s.List(ctx, scope.DefaultTenant)
+	titles := map[string]State{}
+	for _, n := range list {
+		titles[n.Title] = n.State
+	}
+	if err != nil || titles["Moon"] != Ready || titles["Moon (older edition)"] != Ready {
+		t.Errorf("beside a new edition the old one is lost or not told apart: %+v, %v", list, err)
+	}
 	if _, err := s.Clone(ctx, scope.Default, []Target{{Name: "late"}}, "Ana"); err != nil {
 		t.Fatal(err)
 	}

@@ -2181,12 +2181,14 @@ type sampleOut struct {
 	Error     string           `json:"error,omitempty"`
 }
 
-// currentSample is the sample that the request's namespace was made from, with its tour.
+// currentSample is the sample that the request's namespace was made from, with its tour. Old says that Argus has a
+// newer edition of it by now. The tour is that of the newer one, so it is left out.
 type currentSample struct {
 	ID       string            `json:"id"`
 	Title    string            `json:"title"`
 	LoadedAt string            `json:"loaded_at"`
-	Tour     []core.SampleStep `json:"tour"`
+	Tour     []core.SampleStep `json:"tour,omitempty"`
+	Old      bool              `json:"old,omitempty"`
 }
 
 // samplesOut answers what can be loaded and what the namespace of the request is.
@@ -2214,11 +2216,15 @@ func (g *API) samplesAnswer(ctx context.Context) (*samplesOut, error) {
 			if n.Sample != s.ID {
 				continue
 			}
-			if n.State != namespaces.Leaving {
+			old := n.Edition != s.Edition
+			if n.State != namespaces.Leaving && !old {
 				x.Namespace, x.State, x.Error = n.Name, n.State, n.Error
 			}
 			if n.Name == sc.Namespace && (n.State == namespaces.Ready || n.State == namespaces.Leaving) {
-				out.Current = &currentSample{ID: s.ID, Title: s.Title, LoadedAt: n.CreatedAt, Tour: s.Tour}
+				out.Current = &currentSample{ID: s.ID, Title: s.Title, LoadedAt: n.CreatedAt, Old: old}
+				if !old {
+					out.Current.Tour = s.Tour
+				}
 			}
 		}
 		out.Samples = append(out.Samples, x)
@@ -2233,7 +2239,8 @@ func (g *API) loadSample(ctx context.Context, m *namespacesv1.LoadSampleRequest)
 	if s == nil {
 		return nil, fault.NotFound("there is no sample %q", m.GetId())
 	}
-	if _, err := g.d.Namespaces.LoadSample(ctx, scope.Of(ctx).Tenant, s.ID, s.Title, rpc.NameOf(ctx)); err != nil {
+	if _, err := g.d.Namespaces.LoadSample(ctx, scope.Of(ctx).Tenant, s.ID, s.Edition, s.Title,
+		rpc.NameOf(ctx)); err != nil {
 		return nil, err
 	}
 	v, err := g.samplesAnswer(ctx)
