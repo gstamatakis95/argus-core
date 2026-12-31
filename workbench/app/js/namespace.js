@@ -194,6 +194,7 @@ export function NamespacePicker() {
   const add = async e => {
     e.preventDefault()
     const n = slug(name)
+    if (!n) return setErr("A name needs a letter from a to z or a digit")
     try {
       await spaceCall("Create", { name: n, title: name.trim() })
       choose(n)
