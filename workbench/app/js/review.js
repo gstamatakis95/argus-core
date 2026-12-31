@@ -1,7 +1,7 @@
 // Review: what is worth a look, the best first, what does not fit together, and the schema changes the agents made.
 // Nothing here blocks anything. It is a to-do list, not a gate.
 import { PairRow } from "./merge.js"
-import { named, html, useState, act, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref, can, mayReview, once, knowledgeCall, ontologyCall, reviewCall, teamCall, rows } from "./ui.js"
+import { named, opInWords, html, useState, act, useData, Loading, Pager, Status, Conf, Quote, ClassSelect, href, go, plural, when, Empty, setStatus, factHref, can, mayReview, once, knowledgeCall, ontologyCall, reviewCall, teamCall, rows } from "./ui.js"
 import { PageHead, KeysButton, useCursor, useKeys } from "./parts.js"
 import { FactBody, Triple } from "./facts.js"
 import { DuplicateItem, ContradictionItem } from "./knowledge.js"
@@ -34,7 +34,7 @@ function AskItem({ it, graph, help, on, pick, rowRef }) {
       ${may && html`<button class="btn sm quiet" title="Take it off this list without deciding" onClick=${() => settle(it, "defer")}>Set aside</button>`}</div>
     ${it.kind === "duplicate" && html`<${DuplicateItem} it=${it} decide=${decide} on=${on}/>`}
     ${it.kind === "contradiction" && html`<${ContradictionItem} it=${it} decide=${decide} on=${on}/>`}
-    ${it.kind === "violation" && it.fact && html`<div>${doubt && html`<p>${doubt.replace("subject: the", "The")}, so the agents left it to you whether this is about it.</p>`}<${FactBody} f=${it.fact} properties=${graph.properties}/>
+    ${it.kind === "violation" && it.fact && html`<div>${doubt && html`<p>${doubt.replace("subject: the", "The")}, so the agents left it to you whether this is about it.</p>`}<${FactBody} why=${!doubt} f=${it.fact} properties=${graph.properties}/>
       ${may && html`<div class="row mt2"><button class=${CLS(on)} onClick=${() => settle(it, "accept")}>Accept</button>
         <button class="btn sm danger" onClick=${() => settle(it, "reject")}>Reject</button>
         <span class="help">or use Edit to correct it</span></div>`}</div>`}
@@ -59,7 +59,7 @@ function ChangeSet({ id, graph }) {
   const state = useData(() => ontologyCall("GetChange", { id }), [id])
   const post = (body, done) => act(() => ontologyCall("DecideChange", { id, ...body })
     .then(r => {
-      if (r.failed && r.failed.length) throw new Error(r.failed[0].error)
+      if (r.failed && r.failed.length) throw new Error(opInWords(r.failed[0].error))
       return r
     }), done)
   const [rename, setRename] = useState(null)

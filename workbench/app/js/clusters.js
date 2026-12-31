@@ -1,7 +1,7 @@
 // Clusters: documents that belong together. A topic holds documents about the same thing, and its patterns hold
 // documents with the same wording that differ in a few places. The settings change only this view. Pinning a cluster
 // keeps it in the graph, where new documents that fit are added to it.
-import { html, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource, setAlgorithm, ModelPick } from "./ui.js"
+import { inWords, html, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource, setAlgorithm, ModelPick } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf, wordOf, given, pinnable, into, outOf, enterable } from "./clusterparts.js"
 import { Pictures, Words, Example, OwnPictures, Scale } from "./clusterpictures.js"
@@ -116,13 +116,13 @@ function TopicRows({ t, topics, query, growth, view, set }) {
 function Reading({ r, view }) {
   if (!r) return null
   if (given(view) || view.inside) return html`<p class="notice panel" role="status">Argus has read which group ${(r.done || 0).toLocaleString()} of ${plural(r.total, "document")} are in. The others come as soon as they are read.</p>`
-  return html`<p class="notice panel" role="status">${r.note ? `The embedding model stopped after ${(r.done || 0).toLocaleString()} of ${plural(r.total, "document")}. ${r.note}`
+  return html`<p class="notice panel" role="status">${r.note ? `The embedding model stopped after ${(r.done || 0).toLocaleString()} of ${plural(r.total, "document")}. ${inWords(r.note)}`
     : `The embedding model has read ${(r.done || 0).toLocaleString()} of ${plural(r.total, "document")}.`} Until it is done, topics come from shared words.</p>`
 }
 
 function Naming({ r }) {
   if (!r) return null
-  return html`<p class="notice panel" role="status">${r.note ? `The language model stopped after ${r.done || 0} of ${plural(r.total, "topic")}. ${r.note}`
+  return html`<p class="notice panel" role="status">${r.note ? `The language model stopped after ${r.done || 0} of ${plural(r.total, "topic")}. ${inWords(r.note)}`
     : `The language model has named ${r.done || 0} of ${plural(r.total, "topic")}.`} The others show their telling words.</p>`
 }
 

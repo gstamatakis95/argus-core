@@ -133,7 +133,7 @@ models:
 <p>OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. Put that <a href="#limits">limit</a> in the file, so that calls wait for their turn instead of being refused.</p>
 
 <h2 id="limits">Limits</h2>
-<p>A limit says how many requests, tokens or both may go to models in a minute. A call over the limit <a href="#how-long">waits for its turn</a> when that comes soon, and fails at once when it does not.</p>
+<p>A limit says how many requests, tokens or both may go to models in a minute. A call over the limit <a href="#how-long">waits for its turn</a> when that comes soon, and fails at once when it does not. The workbench asks a second time before it saves a limit for a model that nobody here knows, because such a limit holds nothing back.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/rate-limits-phone.svg">
 <img src="../diagrams/rate-limits.svg" alt="A call passes the limits of its namespace, its workspace and everybody, one after the other, and then goes to the provider. When the provider refuses it, the model pauses for all."></picture>
 <table>

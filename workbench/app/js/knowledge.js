@@ -1,6 +1,6 @@
 // Entity summaries with their proof, and the two review items that come from the knowledge passes:
 // possible duplicate entities and facts that a newer fact may have ended.
-import { html, useState, act, useData, Quote, href, plural, when, can, knowledgeCall, rows, ModelPick, stepsOf } from "./ui.js"
+import { named, short, html, useState, act, useData, Quote, href, plural, when, can, knowledgeCall, rows, ModelPick, stepsOf } from "./ui.js"
 import { GuideButton } from "./guidance.js"
 
 export function SummaryPanel({ entityId }) {
@@ -67,18 +67,19 @@ export function ContradictionItem({ it, decide, on }) {
       <button class="btn sm" onClick=${() => decide(it.id, "reject", {}, "Both stay current. The agents will not raise this pair again.")}>Both still hold</button></div>`}</div>`
 }
 
-// What the knowledge passes did to this entity on their own, each with an undo.
+// The merges of this entity and the facts that a later one ended, what the agents did on their own first. Each has an undo.
 export function AgentActions({ entityId }) {
   const m = useData(() => rows(knowledgeCall("ListMerges", { status: "applied", entity_id: entityId })), [entityId])
   const c = useData(() => rows(knowledgeCall("ListContradictions", { entity_id: entityId })), [entityId])
-  const merges = m.data || [], ended = c.data || []
-  if (!merges.length && !ended.length) return null
-  return html`<section><h3>Done by the agents</h3>
+  const by = human => [(m.data || []).filter(x => (x.author_kind === "human") === human), (c.data || []).filter(x => (x.author_kind === "human") === human)]
+  return [["Done by the agents", false], ["Done by people", true]].map(([title, human]) => {
+    const [merges, ended] = by(human)
+    return merges.length + ended.length > 0 && html`<section key=${title}><h3>${title}</h3>
     ${merges.map(x => html`<div class="row line"><span class="grow">Merged <b>${x.source_name}</b> into <b>${x.target_name}</b>
-        <span class="faint small"> ${x.evidence && x.evidence.key_equal ? "same identifying value" : (x.evidence && x.evidence.name_reason) || ""}</span></span>
+        <span class="faint small"> ${human ? `by ${named(x.author)}` : x.evidence && x.evidence.key_equal ? "same identifying value" : (x.evidence && x.evidence.name_reason) || ""}</span></span>
       ${can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => knowledgeCall("UndoMerge", { id: x.id }), "Separated again. The two will be kept apart.")}>Undo</button>`}</div>`)}
-    ${ended.map(x => html`<div class="row line"><span class="grow">Ended <b>${x.older ? `${x.older.property} ${x.older.object}` : "a fact"}</b> on ${x.ended_at}
-        <span class="faint small"> ${x.reason === "denial" ? "denied later" : `replaced by ${x.newer ? x.newer.object : "a newer fact"}`}${x.detail && x.reason !== "denial" ? `: “${x.detail}”` : ""}</span></span>
+    ${ended.map(x => html`<div class="row line"><span class="grow">Ended <b>${x.older ? `${x.older.property} ${short(x.older.object)}` : "a fact"}</b> on ${x.ended_at}
+        <span class="faint small"> ${x.reason === "denial" ? "denied later" : `replaced by ${x.newer ? short(x.newer.object) : "a newer fact"}`}${x.detail && x.reason !== "denial" ? `: “${x.detail}”` : ""}</span></span>
       ${can("curate") && html`<button class="btn sm quiet" onClick=${() => act(() => knowledgeCall("UndoContradiction", { id: x.id }), "The fact is current again and will not be ended by the agents.")}>Undo</button>`}</div>`)}
-  </section>`
+  </section>` })
 }

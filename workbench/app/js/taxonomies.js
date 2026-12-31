@@ -1,6 +1,6 @@
 // Taxonomies: trees of subjects that documents are filed under. argus drafts a tree from the documents, files new ones as
 // they arrive and says what to change. People change the tree here, and every change can be undone.
-import { html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource, service, ModelPick, modelOf, stepsOf } from "./ui.js"
+import { inWords, html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource, service, ModelPick, modelOf, stepsOf } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { TreePicture, GrowthPicture, OverlapPicture } from "./taxonomy-pictures.js"
 
@@ -26,10 +26,10 @@ const exportAs = async (t, format) => {
 
 // How far a taxonomy is, in a sentence.
 function Progress({ t }) {
-  if (t.state === "STATE_FAILED") return html`<p class="notice panel" role="status">The draft failed. ${t.note}</p>`
-  if (t.state === "STATE_DRAFTING") return html`<p class="notice panel" role="status">${t.note || "argus is drafting the subjects from the documents."}</p>`
+  if (t.state === "STATE_FAILED") return html`<p class="notice panel" role="status">The draft failed. ${inWords(t.note)}</p>`
+  if (t.state === "STATE_DRAFTING") return html`<p class="notice panel" role="status">${inWords(t.note || "") || "argus is drafting the subjects from the documents."}</p>`
   const left = (t.documents || 0) - (t.filed || 0)
-  return html`<p class="dim">${(t.filed || 0).toLocaleString()} of ${plural(t.documents || 0, "document")} filed${left ? `, ${left.toLocaleString()} ${left === 1 ? "fits" : "fit"} nowhere yet` : ""}.${working(t) ? " argus is still filing." : ""}${t.note ? ` A model did not do its part: ${t.note}` : ""}</p>`
+  return html`<p class="dim">${(t.filed || 0).toLocaleString()} of ${plural(t.documents || 0, "document")} filed${left ? `, ${left.toLocaleString()} ${left === 1 ? "fits" : "fit"} nowhere yet` : ""}.${working(t) ? " argus is still filing." : ""}${t.note ? ` A model did not do its part: ${inWords(t.note)}` : ""}</p>`
 }
 
 // ---- all taxonomies -------------------------------------------------------------------------------------------------

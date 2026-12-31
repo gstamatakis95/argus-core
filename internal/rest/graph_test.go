@@ -982,6 +982,33 @@ func TestASampleIsLoadedAndDeleted(t *testing.T) {
 	t.Run("deleting", func(t *testing.T) { sampleGone(t, l, ns) })
 }
 
+// TestASampleOfAnOlderVersion checks that a namespace with an older edition gets no tour of things it never had, and
+// that the new edition can be loaded beside it.
+func TestASampleOfAnOlderVersion(t *testing.T) {
+	l, _ := sampleLab(t)
+	was, err := l.d.Namespaces.LoadSample(t.Context(), scope.DefaultTenant, "artemis", 0, "NASA", "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.work()
+	_, v := l.call("NamespacesService/ListSamples", was.Name, nil)
+	out := v.(map[string]any)
+	if cur := out["current"].(map[string]any); cur["old"] != true || cur["tour"] != nil {
+		t.Errorf("the old sample is %v with %v stops", cur["old"], cur["tour"])
+	}
+	if x := out["samples"].([]any)[0].(map[string]any); x["namespace"] != nil {
+		t.Errorf("the new sample counts as loaded in %v", x["namespace"])
+	}
+	ns := l.load()
+	if ns == was.Name {
+		t.Fatal("the old namespace was filled again")
+	}
+	l.work()
+	if l.facts(was.Name) == 0 || l.facts(ns) == 0 {
+		t.Errorf("%v facts in the old sample, %v in the new one", l.facts(was.Name), l.facts(ns))
+	}
+}
+
 // sampleTour takes the tour: its questions have the answers it promises.
 func sampleTour(t *testing.T, l *cloneLab, ns string) {
 	_, v := l.call("NamespacesService/ListSamples", ns, nil)

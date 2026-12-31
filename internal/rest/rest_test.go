@@ -877,15 +877,18 @@ func (l client) signed(token, name, call, body string) (int, map[string]any) {
 	return l.answer(req)
 }
 
-// refusesOthers asks every route of ownRoutes in the name of Vera, with the token of somebody else, and checks that
-// what she has stays as it is.
+// refusesOthers asks every route of ownRoutes for Vera, with the token of somebody else. A header with her name changes
+// nothing about who asks, a message with her name is refused, and what she has stays as it is.
 func (l client) refusesOthers(token, entity, watch string) {
 	l.t.Helper()
 	fill := strings.NewReplacer("{E}", entity, "{W}", watch, "{A}", "alr_0000000000000000")
 	for _, name := range []string{"Vera", " vera ", "Nobody"} {
 		for _, r := range ownRoutes {
 			code, out := l.signed(token, name, r[0], fill.Replace(r[1]))
-			l.want(code == http.StatusForbidden, "%s as %q: %d %v", r[0], name, code, out)
+			l.want(code != http.StatusForbidden && out["member"] != "Vera", "%s as %q: %d %v", r[0], name, code, out)
+			body := strings.Replace(fill.Replace(r[1]), "{", fmt.Sprintf(`{"member": %q, `, name), 1)
+			code, out = l.signed(token, "", r[0], strings.Replace(body, ", }", "}", 1))
+			l.want(code/100 == 4, "%s for %q: %d %v", r[0], name, code, out)
 		}
 	}
 	a := l.d.Alerts

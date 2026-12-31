@@ -628,6 +628,7 @@ func (s *Service) Find(ctx context.Context, h http.Header) (Found, error) {
 			return err
 		}
 		f.Name, err = tx.Handle(ctx, f.Tenant, c.ID)
+		f.Name = cmp.Or(f.Name, c.Name)
 		return err
 	}))
 }
@@ -2234,7 +2235,7 @@ func (s *Service) FirstAdmin(ctx context.Context, first string) (bool, error) {
 		return false, err
 	}
 	if p.User != "" && (first == "" || !p.Standard) {
-		return p.Standard, nil
+		return p.Standard, s.nameEverywhere(ctx)
 	}
 	p = store.Password{User: operatorID, Username: cmp.Or(p.Username, StandardName)}
 	err = errors.Join(s.put(ctx, p, cmp.Or(first, StandardPassword)), s.endSessions(ctx, operatorID, ""))
@@ -3138,6 +3139,28 @@ func (s *Service) Introduce(ctx context.Context, name string) error {
 	})
 }
 
+// nameEverywhere gives whoever runs the program their name in those of their workspaces that were made without it.
+func (s *Service) nameEverywhere(ctx context.Context) error {
+	c, err := s.theOperator(ctx)
+	if err != nil {
+		return err
+	}
+	var mine []store.Workspace
+	err = s.DB.Tx(ctx, store.Bind{User: c.ID}, func(tx store.Tx) error {
+		mine, err = tx.MyWorkspaces(ctx, c.ID)
+		return err
+	})
+	for _, w := range mine {
+		if err != nil {
+			break
+		}
+		err = s.DB.Tx(ctx, store.Bind{Tenant: w.Tenant, User: c.ID}, func(tx store.Tx) error {
+			return takeHandle(ctx, tx, w.Tenant, c.User)
+		})
+	}
+	return err
+}
+
 // invent finds or makes somebody of a name who is made up, and returns "" when the name is that of a real person.
 func invent(ctx context.Context, tx store.Tx, tenant, kind, name string) (string, error) {
 	id, err := tx.HandleOwner(ctx, tenant, name)
@@ -4023,10 +4046,10 @@ func addMember(ctx context.Context, tx store.Tx, tenant string, u store.User, ro
 }
 
 // takeHandle gives somebody who has none the name they go by in a workspace: their address when it is verified, else
-// the name they were given, with a number when it is taken. The operator gets one when they are named.
+// the name they were given, with a number when it is taken. The operator gets one once they are named.
 func takeHandle(ctx context.Context, tx store.Tx, tenant string, u store.User) error {
 	had, err := tx.Handle(ctx, tenant, u.ID)
-	if err != nil || had != "" || u.ID == operatorID {
+	if err != nil || had != "" || u.ID == operatorID && (u.Name == "" || u.Name == operatorName) {
 		return err
 	}
 	base := cmp.Or(u.Name, u.Email, u.ID)

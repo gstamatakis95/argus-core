@@ -37,7 +37,7 @@ export function TimeBar() {
         <input class="field" type="date" value=${t.valid_at || ""} onChange=${e => timeView.set({ ...t, valid_at: e.target.value })}/></label>
       <label><b>As we knew it on</b><span class="faint small">Show what the knowledge base held at this moment, before later sources and corrections. Empty means everything known today.</span>
         <input class="field" type="datetime-local" value=${localInput(t.tx_at)} onChange=${e => timeView.set({ ...t, tx_at: e.target.value ? new Date(e.target.value).toISOString() : "" })}/></label>
-      ${marks.length > 1 && html`<label><span class="faint small">Step through the ${marks.length} moments our knowledge changed</span>
+      ${marks.length > 1 && html`<label><span class="faint small">Step through the moments that anything changed</span>
         <input type="range" min="0" max=${marks.length} value=${idx} onInput=${e => setTx(+e.target.value)} aria-label="Moment of knowledge"/>
         <span class="row small"><span class="faint">${moment(marks[0] + "Z")}</span><span class="grow"></span><span class="faint">now</span></span></label>`}
       <div class="row"><button class="btn sm" disabled=${!active} onClick=${() => timeView.set({})}>Back to now</button>
@@ -47,12 +47,12 @@ export function TimeBar() {
 }
 
 // Screens that know no other time than the present.
-const PRESENT = ["clusters", "taxonomies", "records"]
+const PRESENT = ["clusters", "taxonomies", "records", "live", "review", "proposals", "inbox", "alerts", "discussions", "quality", "tests", "glossary", "automations", "guidance", "people", "connect"]
 export function TimeBanner({ view }) {
   const t = useTime()
   if (!t.valid_at && !t.tx_at) return null
   return html`<div class="timebanner" role="status">
-    <span>You are looking at ${t.valid_at ? html`the world on <b>${day(t.valid_at)}</b>` : "the world today"}${t.tx_at ? html`, as we knew it on <b>${moment(t.tx_at)}</b>` : ", with everything we know today"}. Editing is off while you look at another time.${PRESENT.includes(view) && html` <b>This screen always shows the present.</b>`}</span>
+    <span>You are looking at ${t.valid_at ? html`the world on <b>${day(t.valid_at)}</b>` : "the world today"}${t.tx_at ? html`, as we knew it on <b>${moment(t.tx_at)}</b>` : ", with everything we know today"}. Editing is off while you look at another time. Comments, hand-overs and watches are saved all the same.${PRESENT.includes(view) && html` <b>This screen always shows the present.</b>`}</span>
     <button class="btn sm" onClick=${() => timeView.set({})}>Back to now</button></div>`
 }
 

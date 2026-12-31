@@ -103,6 +103,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
 - The Reasoner no longer shows an id in place of a name for things that only an added statement speaks of.
 - In Go, `Server.Welcome` loads the sample on a first start, for programs that hold Argus in themselves.
+- **After an upgrade the old sample says what it is.** It showed the tour of the new one, with stops for things it never had. Its bar now offers the new sample, which is loaded beside the old one.
 
 ### Clusters
 
@@ -173,6 +174,21 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Long lists are read faster from Postgres.** A list that is read page by page now follows its index, where every page sorted all rows before. The first look at the clusters of a million documents takes 20 seconds in place of 70.
 - Escape closes a dialog also at the moment its form appears.
 - **What you type stays.** A form that is open keeps its input when the screen reads new data in the background. A field of a kind of records that you put back right after saving stays put back.
+- **Alerts, Inbox and the bell open for people who signed in.** The workbench sent a made up name with their requests, and the service refused them what is their own. It now ignores such a name from somebody who signed in.
+- **In a workspace that you made, changes carry your name.** They said "reviewer" for whoever signed in as `admin`.
+- **Somebody new can make their first workspace** on the screen that welcomes them, where they may.
+- **The workspace you are in stands above the namespace menu**, and a tab stays in its workspace when it loads again.
+- **A session that ends no longer costs what you were writing.** You sign in again and the form is still there. Before you sign in, the workbench asks the service nothing but who you are.
+- **Edit the values that a property may have** on the page of the property, and when you add one. Before, only the API could. Once a value is allowed, the facts that waited for it count.
+- **A fact that is held back says why**, in Facts and in Review, such as a value that is not on the list.
+- **Whoever may only read is offered no button that is refused**: the runs on the Overview, merging and telling apart, undoing a version, forgetting a rule, and loading or deleting the sample.
+- **Looking at a day in the past**, the screens that always show today say so in a line at the top, and that comments, hand-overs and watches are saved all the same.
+- **What people did stands apart from what agents did** on the page of an entity. History names the person whose account a program used.
+- **A run of answer tests says when the model does not answer.** It stood still without a word. It names the model that grades only once one did.
+- **A limit for a model that nobody knows is asked about** before it is saved.
+- **On a phone the tour keeps the sentence that says what to do.**
+- The first arrow key in the namespace menu opens the list and moves nobody to another namespace.
+- Messages use words in place of ids and names of fields. The address of the provider of a model is shown only to people who manage the settings. Long values are cut, with the whole of them on hover. A page number out of range shows the last page. A press release in Sources is a page, not a wiki page.
 
 ### Telemetry
 

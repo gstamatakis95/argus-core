@@ -98,6 +98,7 @@ async function main() {
     }
     check(`${stop.title}: it has something to show`, said.test(seen), seen.replace(/\s+/g, " ").slice(0, 700))
     if (pictures.includes(stop.title)) await snap(`04-${String(i + 1).padStart(2, "0")}`)
+    if (stop.title === "Look at the files") check("each file has a kind that people know", /Page/.test(seen) && !/Wiki page|JSONL#/.test(seen))
     if (stop.title === "Keep a list closed") {
       await page.getByRole("button", { name: "Another name for Launch Pad 39B" }).click()
       await page.getByText("“Launch Complex 39B” is another name").waitFor()
@@ -128,8 +129,25 @@ async function main() {
   await page.goto(`${base}/#/overview`)
   const wide = await page.evaluate(() => document.querySelector(".tour").scrollWidth - document.querySelector(".tour").clientWidth)
   check("the tour fits a phone", wide <= 0, String(wide))
+  check("and says what to do on one", (await id("tour-stop").locator(".dim").first().innerText()).length > 20 && await id("tour-stop").locator(".dim").first().isVisible())
   await snap("09-phone")
   await page.setViewportSize({ width: 1440, height: 900 })
+
+  // ---- a sample that an older version of Argus loaded ----
+  await page.route("**/*.NamespacesService/ListSamples", async route => {
+    const r = await route.fetch(), d = await r.json(), { tour, ...current } = d.current
+    route.fulfill({ response: r, json: { samples: d.samples.map(({ namespace, state, ...s }) => s), current: { ...current, old: true } } })
+  })
+  await page.reload()
+  await page.getByText("This is the sample of an older version").waitFor()
+  check("an old sample has no tour of what it never had", await id("tour-part").count() === 0 && await id("tour-toggle").count() === 0)
+  await snap("10-old-sample")
+  await page.getByRole("button", { name: "See the new sample" }).click()
+  check("the new one can be loaded beside it", await page.locator('.modal [data-testid="sample-load"]').innerText() === "Explore this sample")
+  await page.locator(".modal").getByRole("button", { name: "Close", exact: true }).last().click()
+  await page.unroute("**/*.NamespacesService/ListSamples")
+  await page.reload()
+  await id("tour-stop").waitFor()
 
   // ---- the picker offers it too, and opens the one that is there ----
   await id("namespace-select").selectOption("default")

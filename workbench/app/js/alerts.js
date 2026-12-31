@@ -1,5 +1,5 @@
 // Change alerts: the alerts screen, the watch control, the count in the navigation and the strip on an entity page.
-import { html, useState, useEffect, useRef, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, openSource, EntityPicker, factHref, Empty, knowledgeCall, service } from "./ui.js"
+import { html, useState, useEffect, useRef, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, short, openSource, EntityPicker, factHref, Empty, knowledgeCall, service } from "./ui.js"
 import { PageHead, askFirst, KeysButton, useKeys } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 
@@ -40,16 +40,24 @@ let pulling = false, soon
 function pull() {
   if (pulling || document.hidden) return
   pulling = true
-  call("Count").then(c => {
-    const ids = c.latest.map(a => a.id)
-    const fresh = store.known ? c.latest.filter(a => !store.known.has(a.id)) : []
-    store.known = new Set([...(store.known || []), ...ids])
-    const moved = store.open !== c.open || store.unread !== c.unread
-    store.open = c.open
-    store.unread = c.unread
+  count().then(fresh => {
     if (fresh.length) { toast(fresh.length === 1 ? `New alert. ${fresh[0].title}` : `${fresh.length} new alerts. ${fresh[0].title}`) }
-    if (moved || fresh.length) bus.emit("alerts")
   }, () => {}).finally(() => { pulling = false })
+}
+// Asks for the counts and gives the alerts that nobody was told of here yet.
+async function count() {
+  const c = await call("Count"), fresh = store.known ? c.latest.filter(a => !store.known.has(a.id)) : []
+  store.known = new Set([...(store.known || []), ...c.latest.map(a => a.id)])
+  const moved = store.open !== c.open || store.unread !== c.unread
+  store.open = c.open
+  store.unread = c.unread
+  if (moved || fresh.length) bus.emit("alerts")
+  return fresh
+}
+// Looks for new alerts at once, and says how many there are.
+async function look() {
+  const { alerts } = await call("Scan"), fresh = await count()
+  return Math.max(alerts, fresh.length)
 }
 bus.on("changed", () => {
   clearTimeout(soon)
@@ -126,7 +134,7 @@ export function WatchButton({ kind, id, label, sm }) {
 }
 
 // ---- one alert ------------------------------------------------------------------------------------------
-const Val = ({ c, cls }) => c ? html`<span class="val ${cls || ""}">${c.negated ? "not " : ""}${c.value}</span>` : null
+const Val = ({ c, cls }) => c ? html`<span class="val ${cls || ""}" title=${String(c.value).length > 160 ? c.value : null}>${c.negated ? "not " : ""}${short(c.value)}</span>` : null
 const Arrow = () => html`<span class="arrow" aria-label="became">→</span>`
 
 function Statement({ a }) {
@@ -304,7 +312,7 @@ export function AlertsView({ id, query }) {
   ])
   const check = async () => {
     setBusy(true)
-    const r = await act(() => call("Scan"), r => r.alerts ? `${plural(r.alerts, "new alert")}` : "Nothing new since the last check")
+    const r = await act(async () => ({ found: await look() }), r => r.found ? plural(r.found, "new alert") : "Nothing new since the last check")
     setBusy(false)
     return r
   }
