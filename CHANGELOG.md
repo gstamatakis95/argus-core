@@ -148,6 +148,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Long lists are read faster from Postgres.** A list that is read page by page now follows its index, where every page sorted all rows before. The first look at the clusters of a million documents takes 20 seconds in place of 70.
 - Escape closes a dialog also at the moment its form appears.
 - **What you type stays.** A form that is open keeps its input when the screen reads new data in the background. A field of a kind of records that you put back right after saving stays put back.
+- **Alerts, Inbox and the bell open for people who signed in.** The workbench sent a made up name with their requests, and the service refused them what is their own. It now ignores such a name from somebody who signed in.
+- **In a workspace that you made, changes carry your name.** They said "reviewer" for whoever signed in as `admin`.
+- **Somebody new can make their first workspace** on the screen that welcomes them, where they may.
+- **The workspace you are in stands above the namespace menu**, and a tab stays in its workspace when it loads again.
+- **A session that ends no longer costs what you were writing.** You sign in again and the form is still there. Before you sign in, the workbench asks the service nothing but who you are.
 
 ### Telemetry
 

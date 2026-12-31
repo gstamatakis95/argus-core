@@ -7,6 +7,13 @@ export { can }
 
 // ---- one small store: me, and the marks (talk, assignee, owner) on every item ----------------------
 const store = { me: null, marks: {}, here: [], unread: 0 }
+// Asks who is here, which comes before everything else.
+export const arrive = () => teamCall("GetMe").then(me => {
+  store.me = me
+  setRights(me)
+  learnIdentity(me)
+  return me
+})
 let loading = null
 export function loadTeam() {
   if (loading) return loading

@@ -11,23 +11,25 @@ export const setReviewer = v => {
 }
 const token = () => sessionStorage.getItem("argus.token") || ""
 export const setToken = v => {
-  sessionStorage.removeItem("argus.identity")
+  signed = ""
   sessionStorage.setItem("argus.token", v)
-  setTenant("")
 }
 // Forgets what this tab kept about the graph it showed: the conversation, the point in time and the uploads. For the
 // next person, and for another graph.
 export const forget = () => ["argus.ask", "argus.time", "argus.uploads"].forEach(k => sessionStorage.removeItem(k))
-// Who the service takes this tab for: "token" when the token says who signed in, "name" when the reader says it.
-// Until the service has told, a tab with a token sends no name, so it never sends the one of who sat here before.
-const identity = () => sessionStorage.getItem("argus.identity") || (token() ? "" : "name")
-// Notes what GetMe told about a new token. Says true when the name was missing from the requests so far.
+// Who the service takes this tab for: "session" when somebody signed in, and "name" where nobody does and the reader says
+// it. Until GetMe has told, a tab with a token sends no name, so it never sends the one of who sat here before.
+let signed = ""
+const saysName = () => signed ? signed === "name" : !token()
+// Notes what GetMe told. Says true when the name was missing from the requests so far.
 export const learnIdentity = me => {
-  if (identity()) return false
-  const signedIn = me.mode === "members" && me.member
-  sessionStorage.setItem("argus.identity", signedIn ? "token" : "name")
-  return !signedIn
+  const said = saysName()
+  signed = me.mode === "members" ? "session" : "name"
+  return saysName() && !said
 }
+// Whether the sign-in is missing or has ended. Then nothing is asked of the service until somebody signs in.
+let ended = false
+export const tryAgain = () => { ended = false }
 
 // What the screens show, each with what the clock of the service said when it was loaded. The time goes with every
 // write, so that the service can refuse to save over what another person changed in the meantime. When two parts of a
@@ -40,17 +42,25 @@ const seenOf = write => {
 }
 // What an address or a cookie says. One that is not encoded well is taken as it is.
 export const decoded = text => { try { return decodeURIComponent(text) } catch { return text } }
-// The namespace this page was opened in. The cookie belongs to all tabs, so another tab may have changed it since.
-export const namespace = decoded((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
-// The workspace that was chosen under People, empty for the one the service takes by itself. Kept like the namespace.
-let tenant = localStorage.getItem("argus.tenant") || ""
+// The workspace of this tab, empty for the one the service takes by itself. A new tab opens the one that was chosen last,
+// and a tab that loads again stays in its own.
+const chosenLast = localStorage.getItem("argus.tenant") || ""
+let tenant = sessionStorage.getItem("argus.tenant") ?? chosenLast
 export const setTenant = v => {
   tenant = v
+  sessionStorage.setItem("argus.tenant", v)
   localStorage.setItem("argus.tenant", v)
 }
+export const chosenTenant = () => tenant
+// The namespace this page was opened in. The cookie belongs to all tabs, so another tab may have changed it since. When
+// that one went to another workspace, the cookie is about a namespace there, and this tab keeps the one it had.
+export const namespace = tenant !== chosenLast && sessionStorage.getItem("argus.namespace")
+  || decoded((document.cookie.match(/(?:^|; )argus_ns=([^;]*)/) || [])[1] || "default")
+sessionStorage.setItem("argus.tenant", tenant)
+sessionStorage.setItem("argus.namespace", namespace)
 export const baseHeaders = () => {
   const h = { "x-argus-namespace": namespace }
-  if (identity() === "name") h["x-argus-actor"] = encodeURIComponent(reviewer())
+  if (saysName()) h["x-argus-actor"] = encodeURIComponent(reviewer())
   if (token()) h.authorization = "Bearer " + token()
   if (tenant) h["x-argus-tenant"] = tenant
   return h
@@ -82,6 +92,7 @@ export const PAST = "You are looking at another point in time. Go back to now (t
 
 // A request to the service. `reads` says that it changes nothing.
 async function api(url, { body, force, reads, headers: more }) {
+  if (ended) throw new Error("Sign in again to go on.")
   const sent = JSON.stringify(body)
   const headers = { "content-type": "application/json", ...baseHeaders(), ...more }
   if (!reads) {
@@ -102,7 +113,10 @@ async function api(url, { body, force, reads, headers: more }) {
   try { data = JSON.parse(text) } catch { data = text }
   if (!res.ok) {
     data = data || {}
-    if (res.status === 401) bus.emit("auth")
+    if (res.status === 401 && !ended) {
+      ended = true
+      bus.emit("auth")
+    }
     const conflict = data.conflict || JSON.parse(decodeURIComponent(res.headers.get("x-argus-conflict") || "null"))
     if (res.status === 409 && conflict && !force)   // someone else got there first: let the person decide
       return new Promise((resolve, reject) => bus.emit("conflict", { conflict,

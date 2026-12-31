@@ -42,6 +42,78 @@ async function person(browser, at) {
   return page
 }
 
+// Asks until the answer is yes, or gives up after some seconds.
+async function soon(name, ask) {
+  let last = false
+  for (const until = Date.now() + 8000; !last && Date.now() < until;) {
+    last = await ask()
+    if (!last) await new Promise(done => setTimeout(done, 80))
+  }
+  check(name, last)
+}
+
+// ---- what is their own opens for somebody who signed in, in the first workspace and in the next ----
+async function ownThings(admin) {
+  const refused = [], authors = []
+  admin.on("response", r => r.status() >= 400 && refused.push(`${r.status()} ${r.url()}`))
+  // GetMe is what tells the page who it is
+  admin.on("request", r => r.headers()["x-argus-actor"] && !r.url().endsWith("GetMe") && authors.push(r.url()))
+  const visit = async where => {
+    for (const [view, title] of [["alerts", "Alerts"], ["inbox", "Inbox"]]) {
+      await admin.goto(`${base}/#/${view}`)
+      await soon(`${title} opens in ${where}`, () => admin.locator(".page h1", { hasText: title }).count())
+      await admin.waitForLoadState("networkidle")
+      check(`${title} loads in ${where}`, !await admin.locator(".page .empty.bad").count() && !/Could not/.test(await admin.textContent(".page")))
+    }
+    check(`the bell counts in ${where}`, await admin.locator(".bell").count() === 1)
+  }
+  await visit("the first workspace")
+  await admin.goto(`${base}/#/people/workspaces`)
+  await admin.click(".page >> text=New workspace")
+  await admin.fill(".modal input", "Second office")
+  await admin.click(".modal .btn.primary")
+  await admin.click("[data-testid=workspaces] tr:has-text('Second office') >> text=Open")
+  await soon("the rail says which workspace it is", async () => /Second office/.test(await admin.textContent(".rail .workspace").catch(() => "")))
+  check("they have their own name there", /admin/i.test(await admin.textContent(".rail .ident")), await admin.textContent(".rail .ident"))
+  await visit("the second workspace")
+  check("nothing was refused", !refused.length, refused.join(", "))
+  check("no request said another name", !authors.length, authors.join(", "))
+}
+
+// ---- two tabs in two workspaces ----
+async function twoTabs(admin) {
+  const tab = await admin.context().newPage()
+  const named = p => p.locator(".rail .workspace").textContent()
+  await tab.goto(`${base}/#/people/workspaces`)
+  await soon("a new tab opens the workspace chosen last", async () => /Second office/.test(await named(tab)))
+  await tab.click("[data-testid=workspaces] tr:not(:has-text('Second office')) >> text=Open")
+  await soon("a tab can go to the other", async () => !/Second office/.test(await named(tab).catch(() => "Second office")))
+  await admin.reload()
+  await admin.waitForSelector(".rail .workspace")
+  check("the first tab stays in its workspace when it loads again", /Second office/.test(await named(admin)), await named(admin))
+  await tab.close()
+  await admin.goto(`${base}/#/people/workspaces`)
+  await admin.click("[data-testid=workspaces] tr:not(:has-text('Second office')) >> text=Open")
+  await soon("and can go back", async () => !/Second office/.test(await named(admin).catch(() => "Second office")))
+}
+
+// ---- a session that ends while something is being written ----
+async function sessionEnds(admin) {
+  await admin.goto(`${base}/#/ontology`)
+  await admin.click(".page >> text=Add class")
+  await admin.fill(".modal label:has-text('Name') input", "Delivery slot")
+  await admin.fill(".modal textarea", "A long text that somebody typed.")
+  await admin.context().clearCookies()
+  await admin.click(".modal .btn.primary")
+  await admin.waitForSelector("[data-testid=sign-in]")
+  check("the screens are away while nobody is in", !await admin.locator(".rail").isVisible())
+  await admin.signIn("admin", "admin")
+  await admin.waitForSelector(".rail .ident", { state: "visible" })
+  check("what they wrote is still there", await admin.inputValue(".modal textarea").catch(() => "") === "A long text that somebody typed.")
+  await admin.click(".modal .btn.primary")
+  await soon("and it can be saved now", () => admin.locator(".insp-title", { hasText: "Delivery slot" }).count())
+}
+
 async function main() {
   const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP argus.internal 127.0.0.1, MAP argus.test 127.0.0.1"] })
 
@@ -60,6 +132,10 @@ async function main() {
   await admin.waitForSelector(".rail .ident")
   check("admin owns the workspace", (await admin.textContent(".rail .ident")).includes("Owner"), await admin.textContent(".rail .ident"))
   check("nobody is warned on their own machine", !await admin.locator("[data-testid=standard-password]").count())
+  await ownThings(admin)
+  await twoTabs(admin)
+  await sessionEnds(admin)
+  await admin.goto(`${base}/#/people`)
 
   // ---- a colleague ----
   await admin.click(".page-head >> text=Add person")
