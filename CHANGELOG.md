@@ -11,6 +11,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Split a class or property that covers two things**, the reverse of a merge. Argus suggests which part each entity or fact belongs to, without a model. [The guide](docs/pages/review.html#splitting-a-class-or-property)
 - **All three can be undone**, also later under History. An undo of a large change takes seconds where it took minutes.
 - New calls of `OntologyService`: `PlanSplit`, `CompareOntologies`, `MergeOntology`, `PlanOntologySplit` and `SplitOntology`. The op `split` of `EditOntology` now takes properties too, and each part can say what it `takes`, its `members`, and whether it gets the `rest`.
+- `EditOntology` refuses a new property whose kind is neither `object` nor `data`. It took any word, and the values of such a property were lost.
 
 ### Models
 

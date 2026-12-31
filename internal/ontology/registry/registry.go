@@ -2326,6 +2326,9 @@ func opAddProperty(o *Ontology, c *opCtx) error {
 		return opErr("duplicate", "id %s exists", id)
 	}
 	pk := strOr(c.op, "kind", "object")
+	if pk != "object" && pk != "data" {
+		return opErr("invalid", "a property is of kind object, a link, or data, a value, not %s", pk)
+	}
 	dom, err := need(c.op, "domain")
 	if err != nil {
 		return err

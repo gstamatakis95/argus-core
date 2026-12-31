@@ -1347,6 +1347,14 @@ func TestASplitClassHandsOutWhatItHas(t *testing.T) {
 	check(t, err != nil && strings.Contains(err.Error(), "no property or subclass"), "a stranger", err)
 }
 
+// TestAPropertyOfAnUnknownKindIsRefused adds a property with a kind that nothing knows how to store.
+func TestAPropertyOfAnUnknownKindIsRefused(t *testing.T) {
+	o := onto(t)
+	_, err := o.Apply(Op{"op": "add_property", "id": "p_new", "label": "founded on", "kind": "datatype",
+		"domain": "c_plan", "range": "date"}, "human")
+	check(t, err != nil && strings.Contains(err.Error(), "not datatype") && o.Properties["p_new"] == nil, "kind", err)
+}
+
 // TestALinkOfAClassToItselfJoinsTheParts splits a person into an employer and an employee, and "works for" starts from
 // one and points to the other.
 func TestALinkOfAClassToItselfJoinsTheParts(t *testing.T) {
