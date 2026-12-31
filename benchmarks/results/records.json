@@ -14,7 +14,7 @@
    "key": "things_recall",
    "passed": true,
    "threshold": "\u003e= 0.80",
-   "value": 0.8125
+   "value": 0.85
   },
   {
    "gate": "Fields proposed as things name things",
@@ -38,7 +38,23 @@
    "key": "facts_precision",
    "passed": true,
    "threshold": "\u003e= 0.80",
-   "value": 0.8571428571428571
+   "value": 0.875
+  },
+  {
+   "gate": "Lists whose items are things of their own are found",
+   "hard": true,
+   "key": "items_recall",
+   "passed": true,
+   "threshold": "\u003e= 0.80",
+   "value": 1
+  },
+  {
+   "gate": "Lists proposed that way need it",
+   "hard": true,
+   "key": "items_precision",
+   "passed": true,
+   "threshold": "\u003e= 0.95",
+   "value": 1
   },
   {
    "gate": "Fields that hold the id of another record are found",
@@ -58,17 +74,19 @@
   }
  ],
  "metrics": {
-  "facts_precision": 0.8571428571428571,
+  "facts_precision": 0.875,
   "facts_recall": 1,
+  "items_precision": 1,
+  "items_recall": 1,
   "links_precision": 1,
   "links_recall": 0.9090909090909091,
   "sorted": 1,
   "things_precision": 1,
-  "things_recall": 0.8125
+  "things_recall": 0.85
  },
  "summary": {
   "hard_gates_passed": true,
-  "passed": 7,
-  "total": 7
+  "passed": 9,
+  "total": 9
  }
 }

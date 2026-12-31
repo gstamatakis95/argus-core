@@ -254,6 +254,8 @@ func reading(d *drawer) board {
 			lines("Records per minute", "short", "", d.perMinute("argus.records.written", "", "outcome")).sized(6, 8),
 			lines("Links between records per minute", "short", "",
 				d.perMinute("argus.records.links", "", "outcome")).sized(6, 8),
+			lines("Items of lists in records per minute", "short", "Each a thing of its own",
+				d.perMinute("argus.records.items", "")).sized(6, 8),
 		}},
 		{"They are sorted", []panel{
 			lines("Documents for clusters per minute", "short", "",

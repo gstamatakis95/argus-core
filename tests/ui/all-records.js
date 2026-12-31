@@ -224,6 +224,33 @@ person(async ({ page, here, open, check, snap, press, button, link, field, says,
   await check("a field that leads nowhere is refused", () => shown(page.getByText(/no field of customer has the values of status/i)))
   await press("Put it back")
 
+  // ---- lists of objects ----
+  await open("sources")
+  const affects = [[["alphalib", "1.4.2"], ["betalib", "2.0.1"]], [["alphalib", "1.5.0"]], [["betalib", "2.10.0"], ["gammalib", "3.1"]], [["gammalib", "2.10.0"]]]
+  await add("vulnerabilities.jsonl", affects.map((list, n) => ({ cve: `CVE-2099-000${n + 1}`, title: `CVE-2099-000${n + 1}`, severity: ["high", "low"][n % 2], affected: list.map(([name, fixed]) => ({ package: { name }, fixed })) })))
+  let flaws
+  for (let i = 0; i < 60; i++) {
+    flaws = (await rpc("RecordsService/ListKinds")).kinds?.find(k => k.name === "Vulnerability")
+    if (flaws && !flaws.waiting) break
+    await page.waitForTimeout(500)
+  }
+  await press("Clear", page.locator(".tray"))
+  await open(`records/${flaws.id}`)
+  await check("each item of the list is a thing", async () => await field("Where affected[] goes").inputValue() === "item" && await field("What affected[] is called").inputValue() === "Affected package")
+  await check("the version is a fact about the item", () => page.locator(".rec-map tr", { hasText: "affected[].fixed" }).getByText("Fact about the Affected package").count().then(n => n === 1))
+  await snap("06-items")
+  await field("Where affected[] goes").selectOption("")
+  await check("without it the version is about the record", () => page.locator(".rec-map tr", { hasText: "affected[].fixed" }).getByText("Fact about the record").count().then(n => n === 1))
+  await field("Where affected[] goes").selectOption("item")
+  await field("What affected[] is called").fill("Affected library")
+  await press("Put it back")
+  await check("the items have their name back", async () => await field("What affected[] is called").inputValue() === "Affected package")
+  await open("records")
+  await filter("affected[].package.name", "is", "gammalib")
+  await check("two affect the package", () => total(2))
+  await filter("affected[].fixed", "is", "2.10.0")
+  await check("and one repairs it in that version", () => total(1))
+
   // ---- a record that fits no kind ----
   await open("records?kind=none")
   await check("two fit none", () => total(2))

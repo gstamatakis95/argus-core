@@ -424,6 +424,8 @@ var Metrics = map[string]Metric{
 		Description: "Documents ingested"},
 	"argus.records.written": {Kind: "count", Unit: "record", Tags: []string{"outcome"},
 		Description: "Records whose facts were written to the graph or taken out of it"},
+	"argus.records.items": {Kind: "count", Unit: "item",
+		Description: "Objects in lists of records that were written to the graph as things of their own."},
 	"argus.records.links": {Kind: "count", Unit: "link", Tags: []string{"outcome"},
 		Description: "Fields that name another record, by whether that record was there"},
 	"argus.stream.entries": {Kind: "count", Unit: "entry", Tags: []string{"stream", "outcome"},

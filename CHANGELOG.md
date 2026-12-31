@@ -148,6 +148,10 @@ What changes from one version to the next. The newest is on top. Read the part U
 ### Records
 
 - **Records that name each other are linked.** A ticket with the `customer_id` C-100 leads to the customer record with that id, and not to a thing called C-100. Argus finds such fields by comparing the values, and you can set them on the page of a kind. See [the guide](docs/pages/records.html#records-that-name-each-other).
+- **Each item of a list can be a thing of its own**, so that values that are only true together stay together. A vulnerability that affects two packages has each package with its own repaired version, where the versions used to stand on the vulnerability without their packages. Argus proposes it when the values prove it, and you can set it on the page of a kind or with `GOES_ITEM` in `SetKind`. See [the guide](docs/pages/records.html#items-of-a-list).
+- **Filters on fields of one list hold for the same item of it.** A package and a version found every record that had both somewhere. Records from before are read again for this in the background, after the first such search or the next change.
+- A fact about a thing in a list is no longer lost when the record names several. It goes to the thing in the same item.
+- Taking a kind out of the graph also takes what its records said in older texts. An older value came back as if it were true.
 - A kind of record is no longer stuck when the class of one of its things gets another name.
 - An item that moves to another place in its list stays in the graph, and what a record no longer says goes also when its text changed several times at once.
 - Argus goes on learning a kind after a change of it was taken back.
