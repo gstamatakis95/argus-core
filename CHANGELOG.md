@@ -176,6 +176,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **What you type stays.** A form that is open keeps its input when the screen reads new data in the background. A field of a kind of records that you put back right after saving stays put back.
 - **Alerts, Inbox and the bell open for people who signed in.** The workbench sent a made up name with their requests, and the service refused them what is their own. It now ignores such a name from somebody who signed in.
 - **In a workspace that you made, changes carry your name.** They said "reviewer" for whoever signed in as `admin`.
+- **Somebody taken out of a workspace while in it lands on the welcome screen.** The screen stayed where it was and every click was refused.
 - **Somebody new can make their first workspace** on the screen that welcomes them, where they may.
 - **The workspace you are in stands above the namespace menu**, and a tab stays in its workspace when it loads again.
 - **A session that ends no longer costs what you were writing.** You sign in again and the form is still there. Before you sign in, the workbench asks the service nothing but who you are.
