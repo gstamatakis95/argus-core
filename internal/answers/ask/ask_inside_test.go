@@ -89,3 +89,30 @@ func TestChangesOfReviewedFacts(t *testing.T) {
 }
 
 // Which entity a name in a question means.
+
+// TestAnUnknownNameIsNotReadAsAnother asks about names that are not on record, and about short, long and misspelt
+// forms of names that are.
+func TestAnUnknownNameIsNotReadAsAnother(t *testing.T) {
+	_, _, ask := asking(t)
+	for _, c := range []struct{ q, status, says string }{
+		{"How many seats does Zebra Retail have?", statusNone, "called “Zebra Retail”"},
+		{"how many seats does zebra retail have", statusNone, "called “zebra retail”"},
+		{"How many seats does Juniper Foods have?", statusNone, "called “Juniper Foods”"},
+		{"Who opened the ticket TCK-9004?", statusNone, "called “TCK-9004”"},
+		{"What about Zebra Foods?", statusNone, "called “Zebra Foods”"},
+		{"Is there an account called Zebra?", statusNone, "called “Zebra”"},
+		{"What changed about Zebra Foods this month?", statusNone, "called “Zebra Foods”"},
+		{"Which plan is Juniper Retail on and does it use Zebra Cloud?", statusPartial, "**Juniper Retail**"},
+		{"How many seats does Juniper have?", statusAmbiguous, "“Juniper” could be 2 things"},
+		{"our partner juniper seats", statusAmbiguous, "“juniper” could be 2 things"},
+		{"How many seats does Brightwater have?", statusAnswered, "**849**"},
+		{"How many seats does Junipr Retail Group Inc have?", statusAnswered, "**112**"},
+		{"Which Plan Is Dr Juniper Retail On?", statusAnswered, "**Summit**"},
+		{"List the accounts. Name each one.", statusAnswered, "**8** accounts"},
+		{"Which accounts have more than 500 seats?", statusAnswered, "**690**"},
+	} {
+		if out := ask(c.q); out.Status != c.status || !strings.Contains(out.Answer, c.says) {
+			t.Errorf("%s: %s %q %q", c.q, out.Status, out.Answer, out.Notes)
+		}
+	}
+}

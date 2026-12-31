@@ -1005,6 +1005,20 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 	if len(want) > 0 {
 		t.Error("no question for", want)
 	}
+	for q, want := range map[string]string{
+		"When will Apollo 11 launch?":              "none Nothing on record is called “Apollo 11”",
+		"Which astronauts flew on Expedition 59?":  "none Nothing on record is called “Expedition 59”",
+		"When will Artemis 2 launch?":              "answered **2** facts on record match:\n- **Artemis II**",
+		"What does Christina Hammock Koch do?":     "answered This is what is on record about **Christina Hammock",
+		"Which facilities are at Johnson?":         "answered **Vibration Acoustic Test Facility",
+		"Where is the Kennedy Space Center found?": "answered ",
+	} {
+		_, v := l.call(asking+"Ask", ns, map[string]any{"question": q})
+		a := v.(map[string]any)
+		if got := fmt.Sprint(a["status"], " ", a["answer"]); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %s, want %s", q, got, want)
+		}
+	}
 	if _, v := l.call("NamespacesService/ListSamples", "default", nil); v.(map[string]any)["current"] != nil {
 		t.Error("the default namespace has a tour")
 	}
@@ -1576,6 +1590,8 @@ func TestAnswersSayWhatIsUnread(t *testing.T) {
 	got := ask(nowhere)
 	l.want(strings.HasPrefix(got, "none") && strings.Contains(got, "1 document is in the sources but never read"),
 		"never read: %s", got)
+	got = ask("Which plan does the account Zebra Corp subscribe to?")
+	l.want(strings.HasPrefix(got, "none") && strings.Contains(got, "never read"), "an unknown name: %s", got)
 	in, err := l.d.IngestIn(w.ctx)
 	l.want(err == nil, "ingest: %v", err)
 	runs := &store.Table{Name: "runs", Columns: store.Cols("id", store.Text, "kind", store.Text, "status", store.Text,
