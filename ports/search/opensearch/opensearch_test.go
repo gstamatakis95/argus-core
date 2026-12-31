@@ -165,7 +165,7 @@ func TestFormats(t *testing.T) {
 		}
 		return ok
 	}
-	second, third := next(2), next(3)
+	second, third := next(x.format+1), next(x.format+2)
 	for _, v := range []*Index{x, second, third} {
 		if kept(v) {
 			t.Fatalf("format %d finds documents before it wrote any", v.format)
@@ -178,7 +178,7 @@ func TestFormats(t *testing.T) {
 		}
 	}
 	if kept(x) || !kept(second) || !kept(third) {
-		t.Error("the third format keeps the second and no other")
+		t.Error("a format keeps the one before it and no other")
 	}
 }
 
