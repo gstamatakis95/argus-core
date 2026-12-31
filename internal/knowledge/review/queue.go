@@ -50,6 +50,8 @@ type QueueItem struct {
 	fact     store.Row
 	classID  string
 	clash    bool
+	aged     bool // nothing confirmed it for longer than its value stays good
+	again    bool // somebody looked at it before, and it is past its time
 }
 
 // QueueDetail is what a queue item is about. The field of its kind is set, classes and properties are elements.
@@ -93,7 +95,11 @@ type QueueResult struct {
 	Order     string
 	Learned   map[string]any
 	WrongLeft float64
+	Aged      int // how many facts are past their time
 }
+
+// Aged is the kind that asks a queue for the facts past their time, whether somebody reviewed them before or not.
+const Aged = "aged"
 
 // QueueQuery says which part of the queue to read: scope all, mine or unassigned, order active or classic.
 type QueueQuery struct {
@@ -150,6 +156,7 @@ type queueData struct {
 	inst    map[string]int
 	nfacts  map[string]int
 	biggest float64
+	aged    map[string][2]int // the facts that nothing confirmed for too long
 }
 
 // WorkQueue reads a page of the work queue.
@@ -235,6 +242,9 @@ func (r *Review) queueCounts(ctx context.Context, v *view) (*queueData, error) {
 		}
 	}
 	d.clash = clashing(ctx, liveRows, v.o)
+	if d.aged, err = r.aged(ctx, v, liveRows); err != nil {
+		return nil, err
+	}
 	if err := r.queueItems(ctx, v, d); err != nil {
 		return nil, err
 	}
@@ -296,18 +306,26 @@ func confOf(a store.Row) float64 {
 	return store.Float(a, "confidence")
 }
 
-// addFacts adds the unreviewed live facts. One that is held only because an entity of it waits is settled with that
-// entity.
+// addFacts adds the live facts that nobody reviewed or that are past their time. One that is held only because an
+// entity of it waits is settled with that entity.
 func (b *queueBuild) addFacts(d *queueData) {
 	for _, a := range d.live {
-		if b.v.ReviewTag(a) != "UNREVIEWED" || b.v.waits(a) {
+		id := store.Str(a, "id")
+		old, again := d.aged[id]
+		again = again && b.v.ReviewTag(a) != "UNREVIEWED"
+		if b.v.ReviewTag(a) != "UNREVIEWED" && !again || b.v.waits(a) {
 			continue
 		}
-		id := store.Str(a, "id")
 		s := b.v.Resolve(store.Str(a, "subject_id"))
 		conf := confOf(a)
 		deg := d.degree[store.Str(a, "subject_id")]
 		risk, why := factRisk(a, d, conf)
+		doubt := 1 - conf
+		if old[0] > 0 {
+			risk, doubt = risk+0.4, max(doubt, 1-float64(old[1])/float64(old[0]))
+			why = slices.Insert(why, 0, fmt.Sprintf("nothing has confirmed it for %d days, and it stays good for %d",
+				old[0], old[1]))
+		}
 		if s != nil && deg >= 6 {
 			why = append(why, fmt.Sprintf("%s carries %d facts", store.Str(s, "name"), deg))
 		}
@@ -322,8 +340,8 @@ func (b *queueBuild) addFacts(d *queueData) {
 		if d.top != 0 {
 			impact = math.Log1p(float64(deg)) / d.top
 		}
-		b.add(&QueueItem{Kind: "fact", ID: id, Reasons: why, fact: a, classID: cls, clash: d.clash[id]}, cls,
-			1-conf, impact, risk)
+		b.add(&QueueItem{Kind: "fact", ID: id, Reasons: why, fact: a, classID: cls, clash: d.clash[id],
+			aged: old[0] > 0, again: again}, cls, doubt, impact, risk)
 	}
 }
 
@@ -524,7 +542,10 @@ func (r *Review) queuePage(ctx context.Context, b *queueBuild, res *QueueResult)
 	items := b.items[:0:0]
 	for _, it := range b.items {
 		res.Facets[it.Kind]++
-		if b.q.Kind == "" || it.Kind == b.q.Kind {
+		if it.aged {
+			res.Aged++
+		}
+		if b.q.Kind == "" || it.Kind == b.q.Kind || b.q.Kind == Aged && it.aged {
 			items = append(items, it)
 		}
 	}
@@ -1270,7 +1291,7 @@ func (a *Active) Rerank(ctx context.Context, r *Review, items []*QueueItem, o *r
 	var facts []*QueueItem
 	var rows []FactRow
 	for _, it := range items {
-		if it.Kind == "fact" {
+		if it.Kind == "fact" && !it.again {
 			facts = append(facts, it)
 			rows = append(rows, FactRow{ID: it.ID, Features: signals(it.fact),
 				PropertyID: store.Str(it.fact, "property_id"), AssertionStatus: store.Str(it.fact, "assertion_status"),

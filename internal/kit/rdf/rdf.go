@@ -21,17 +21,18 @@ import (
 
 // Namespaces the exports use.
 const (
-	RDF  = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-	RDFS = "http://www.w3.org/2000/01/rdf-schema#"
-	OWL  = "http://www.w3.org/2002/07/owl#"
-	XSD  = "http://www.w3.org/2001/XMLSchema#"
-	SKOS = "http://www.w3.org/2004/02/skos/core#"
-	SH   = "http://www.w3.org/ns/shacl#"
-	PROV = "http://www.w3.org/ns/prov#"
-	ONT  = "https://argus.example/ont/"
-	RES  = "https://argus.example/id/"
-	BT   = "https://argus.example/bitemporal#"
-	REV  = "https://argus.example/review#"
+	RDF   = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+	RDFS  = "http://www.w3.org/2000/01/rdf-schema#"
+	OWL   = "http://www.w3.org/2002/07/owl#"
+	XSD   = "http://www.w3.org/2001/XMLSchema#"
+	SKOS  = "http://www.w3.org/2004/02/skos/core#"
+	TERMS = "http://purl.org/dc/terms/"
+	SH    = "http://www.w3.org/ns/shacl#"
+	PROV  = "http://www.w3.org/ns/prov#"
+	ONT   = "https://argus.example/ont/"
+	RES   = "https://argus.example/id/"
+	BT    = "https://argus.example/bitemporal#"
+	REV   = "https://argus.example/review#"
 )
 
 // TermKind tells IRIs, blank nodes and literals apart.

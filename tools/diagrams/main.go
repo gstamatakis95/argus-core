@@ -24,6 +24,9 @@ var book = draw.Book{
 	"features-map":         {Wide: featuresMap, Phone: featuresMapPhone},
 	"correct-fact":         {Wide: correctFact, Phone: correctFactPhone},
 	"ontology-ways":        {Wide: ontologyWays, Phone: ontologyWaysPhone},
+	"checkup":              {Wide: checkup, Phone: checkupPhone},
+	"phase-out":            {Wide: phaseOut, Phone: phaseOutPhone},
+	"good-for":             {Wide: goodFor, Phone: goodForPhone},
 	"fixed-list":           {Wide: fixedList, Phone: fixedListPhone},
 	"history-views":        {Wide: historyViews, Phone: historyViewsPhone},
 	"take-away":            {Wide: takeAway, Phone: takeAwayPhone},
@@ -5782,4 +5785,141 @@ func plannedChangePhone(p *phone) {
 	p.Box(draw.Plain, "The edit is refused", "Whoever made it is told why, right away.")
 	p.Down("")
 	p.Box(draw.People, "An agent's edit goes to review", "A person has the last word.")
+}
+
+// checkupParts are what the checkup compares and what comes of it.
+var checkupParts = []part{
+	{draw.Store, "Your facts", "how each class and property is really used"},
+	{draw.Plain, "Checkup", "Counts, and asks no model"},
+	{draw.People, "You decide", "You see how many facts speak for it"},
+	{draw.Store, "Apply", "The ontology changes, and undo takes it back"},
+	{draw.Quiet, "Set aside", "It is not shown again"},
+}
+
+// checkupFinds are examples of what it finds.
+var checkupFinds = []part{
+	{draw.Plain, "One class, two things", "half have an email, half a tax number"},
+	{draw.Plain, "One value at a time", "nobody ever has two plans at once"},
+	{draw.Plain, "A short list", "gold, silver or bronze, 200 times"},
+	{draw.Plain, "Facts that wait", "nine say that a partner owns it"},
+}
+
+// checkup shows how facts speak for a change of the ontology.
+func checkup() *canvas {
+	c := draw.New(960, 330, "The facts say what is wrong with the ontology")
+	at := func(x, y, w float64, p part) draw.Rect { return c.Box(x, y, w, 90, p.tone, p.name, p.text) }
+	facts, check := at(30, 30, 230, checkupParts[0]), at(300, 30, 200, checkupParts[1])
+	you := at(540, 30, 180, checkupParts[2])
+	c.Across("", facts.Right(0), check.X)
+	c.Across("", check.Right(0), you.X)
+	yes := c.Box(750, 14, 180, 96, checkupParts[3].tone, checkupParts[3].name, checkupParts[3].text)
+	no := c.Box(750, 128, 180, 66, checkupParts[4].tone, checkupParts[4].name, checkupParts[4].text)
+	c.Across("", you.Right(-14), yes.X)
+	c.Arrow("", you.Bottom(0), pt{X: you.Bottom(0).X, Y: 161}, no.Left(0))
+	for i, p := range checkupFinds {
+		c.Box(30+float64(i)*228, 220, 216, 80, p.tone, p.name, p.text)
+	}
+	return c
+}
+
+// checkupPhone is checkup for a phone.
+func checkupPhone(p *phone) {
+	for i, s := range checkupParts[:3] {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Down("")
+	for _, s := range checkupParts[3:] {
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Skip()
+	for _, s := range checkupFinds {
+		p.Box(s.tone, s.name, s.text)
+	}
+}
+
+// phaseSteps are the three stages of a property that goes away.
+var phaseSteps = []part{
+	{draw.Store, "In use", "Agents file seats under “seat count”"},
+	{draw.People, "Phased out", "You say why, until when, and what to use instead: “licenses”"},
+	{draw.Quiet, "Gone", "One press merges what is left into “licenses”"},
+}
+
+// phaseMeans is what holds between the two days.
+var phaseMeans = []part{
+	{draw.Agent, "Agents write “licenses”", "also when a text says “seat count”"},
+	{draw.Store, "Old facts stay", "and are found and answered as before"},
+	{draw.Plain, "The checkup tells you", "when nothing is left or the day has come"},
+}
+
+// phaseOut shows how a property leaves without breaking anything.
+func phaseOut() *canvas {
+	c := draw.New(960, 300, "A property that is phased out")
+	var boxes []draw.Rect
+	for i, p := range phaseSteps {
+		boxes = append(boxes, c.Box(30+float64(i)*315, 30, 270, 90, p.tone, p.name, p.text))
+	}
+	c.Across("", boxes[0].Right(0), boxes[1].X)
+	c.Across("", boxes[1].Right(0), boxes[2].X)
+	for i, p := range phaseMeans {
+		b := c.Box(30+float64(i)*315, 180, 270, 90, p.tone, p.name, p.text)
+		c.Arrow("", pt{X: 480, Y: 120}, pt{X: 480, Y: 150}, pt{X: b.Top(0).X, Y: 150}, b.Top(0))
+	}
+	return c
+}
+
+// phaseOutPhone is phaseOut for a phone.
+func phaseOutPhone(p *phone) {
+	p.Box(phaseSteps[0].tone, phaseSteps[0].name, phaseSteps[0].text)
+	p.Down("")
+	p.Box(phaseSteps[1].tone, phaseSteps[1].name, phaseSteps[1].text)
+	p.Down("")
+	for _, s := range phaseMeans {
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Down("")
+	p.Box(phaseSteps[2].tone, phaseSteps[2].name, phaseSteps[2].text)
+}
+
+// goodSteps are the life of a value whose property says for how long it stays good.
+var goodSteps = []part{
+	{draw.Store, "March 2025", "A release says that Ann is head of sales"},
+	{draw.Plain, "365 days pass", "No document says it again, and nobody looks at it"},
+	{draw.People, "Review asks you", "Is it still true?"},
+}
+
+// goodAnswers are what a person can say.
+var goodAnswers = []part{
+	{draw.People, "Accept", "Good for another 365 days"},
+	{draw.People, "Correct", "The new value takes its place"},
+}
+
+// goodFor shows how a value comes back to the queue.
+func goodFor() *canvas {
+	c := draw.New(960, 270, "“position” stays good for 365 days")
+	at := func(x, y, w float64, p part) draw.Rect { return c.Box(x, y, w, 84, p.tone, p.name, p.text) }
+	said, past := at(30, 93, 220, goodSteps[0]), at(290, 93, 220, goodSteps[1])
+	asks := at(550, 93, 160, goodSteps[2])
+	c.Across("", said.Right(0), past.X)
+	c.Across("", past.Right(0), asks.X)
+	still, new := at(750, 30, 180, goodAnswers[0]), at(750, 156, 180, goodAnswers[1])
+	c.Arrow("", asks.Right(0), pt{X: 730, Y: 135}, pt{X: 730, Y: still.Left(0).Y}, still.Left(0))
+	c.Arrow("", asks.Right(0), pt{X: 730, Y: 135}, pt{X: 730, Y: new.Left(0).Y}, new.Left(0))
+	return c
+}
+
+// goodForPhone is goodFor for a phone.
+func goodForPhone(p *phone) {
+	for i, s := range goodSteps {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Down("")
+	for _, s := range goodAnswers {
+		p.Box(s.tone, s.name, s.text)
+	}
 }

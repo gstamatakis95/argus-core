@@ -1412,3 +1412,54 @@ func TestASplitPropertyMakesTwoLikeIt(t *testing.T) {
 	}
 	check(t, src.Status == "deprecated" && len(parts) == 2, "the source and its parts", parts)
 }
+
+// TestPhasingOutPointsToWhatReplacesIt marks a class and a property, and checks who may still use them, how documents
+// are read meanwhile, and that the mark goes over the wire, into an export and away again.
+func TestPhasingOutPointsToWhatReplacesIt(t *testing.T) {
+	o := onto(t)
+	before := stripLocks(t, o)
+	check(t, o.ForReading() == o, "nothing is leaving, and it is copied", nil)
+	op := Op{"op": "phase_out", "target": "c_plan", "reason": "An org says the same.", "until": "2027-03-31",
+		"use": "c_org"}
+	check(t, reflect.DeepEqual(must(opFromProto(opToProto(op)))["use"], "c_org"), "over the wire", nil)
+	back := must(o.Apply(op, "human"))
+	good := Op{"op": "set_good_for", "target": "p_seats", "days": 90.0}
+	check(t, must(opFromProto(opToProto(good)))["days"] == 90.0, "days over the wire", nil)
+	undoGood := must(o.Apply(good, "human"))
+	check(t, o.Successor("c_plan") == "c_org" && o.Classes["c_plan"].Status == "accepted" &&
+		o.Properties["p_seats"].GoodFor == 90, "the marks", o.Classes["c_plan"])
+
+	read := o.ForReading()
+	check(t, !slices.ContainsFunc(read.ActiveClasses(), func(c *ClassDef) bool { return c.ID == "c_plan" }),
+		"it is still offered", nil)
+	found := read.FindClass(o.Classes["c_plan"].Label)
+	check(t, found != nil && found.ID == "c_org" && o.FindClass(o.Classes["c_plan"].Label).ID == "c_plan",
+		"its name leads to", found)
+
+	var oe *OpError
+	_, err := o.Apply(Op{"op": "add_class", "id": "c_sub", "label": "free plan", "parent": "c_plan"}, "agent")
+	check(t, errors.As(err, &oe) && oe.Code == "leaving" &&
+		strings.Contains(oe.Msg, "Use “"), "an agent builds on it", err)
+	ttl := ToOWL(o, nil)
+	check(t, strings.Contains(ttl.Turtle(), "isReplacedBy"), "the export does not say it", nil)
+
+	for name, bad := range map[string]Op{
+		"no reason":           {"op": "phase_out", "target": "c_org"},
+		"itself":              {"op": "phase_out", "target": "c_org", "reason": "x", "use": "c_org"},
+		"one that leaves too": {"op": "phase_out", "target": "c_org", "reason": "x", "use": "c_plan"},
+		"another kind":        {"op": "phase_out", "target": "c_org", "reason": "x", "use": "p_seats"},
+		"a link and a value":  {"op": "phase_out", "target": "p_sub", "reason": "x", "use": "p_seats"},
+		"no day":              {"op": "phase_out", "target": "c_org", "reason": "x", "until": "soon"},
+		"half a day":          {"op": "set_good_for", "target": "p_seats", "days": 0.5},
+		"no days":             {"op": "set_good_for", "target": "p_seats"},
+	} {
+		_, err := o.Apply(bad, "human")
+		check(t, errors.As(err, &oe), name, err)
+	}
+	must(o.Apply(undoGood, "seed"))
+	must(o.Apply(back, "seed"))
+	check(t, stripLocks(t, o) == before, "the undo left", stripLocks(t, o))
+	must(o.Apply(op, "seed"))
+	must(o.Apply(Op{"op": "phase_out", "target": "c_plan", "value": false}, "human"))
+	check(t, o.Leaving("c_plan") == nil, "it stays after all", nil)
+}

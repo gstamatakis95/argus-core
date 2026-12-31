@@ -302,7 +302,8 @@ type ClassDef struct {
 	MergedInto    string                 `protobuf:"bytes,12,opt,name=merged_into,json=mergedInto,proto3" json:"merged_into,omitempty"`
 	Validity      *v1.Validity           `protobuf:"bytes,13,opt,name=validity,proto3" json:"validity,omitempty"`
 	Review        v1.ReviewStatus        `protobuf:"varint,14,opt,name=review,proto3,enum=argus.common.v1.ReviewStatus" json:"review,omitempty"`
-	Fixed         bool                   `protobuf:"varint,15,opt,name=fixed,proto3" json:"fixed,omitempty"` // a fixed list: agents link to the entities it has, and only a person adds one
+	Fixed         bool                   `protobuf:"varint,15,opt,name=fixed,proto3" json:"fixed,omitempty"`                      // a fixed list: agents link to the entities it has, and only a person adds one
+	PhaseOut      *PhaseOut              `protobuf:"bytes,16,opt,name=phase_out,json=phaseOut,proto3" json:"phase_out,omitempty"` // unset for a class that stays
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -442,6 +443,13 @@ func (x *ClassDef) GetFixed() bool {
 	return false
 }
 
+func (x *ClassDef) GetPhaseOut() *PhaseOut {
+	if x != nil {
+		return x.PhaseOut
+	}
+	return nil
+}
+
 type PropertyDef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -461,6 +469,8 @@ type PropertyDef struct {
 	MergedInto    string                 `protobuf:"bytes,15,opt,name=merged_into,json=mergedInto,proto3" json:"merged_into,omitempty"`
 	Validity      *v1.Validity           `protobuf:"bytes,16,opt,name=validity,proto3" json:"validity,omitempty"`
 	Review        v1.ReviewStatus        `protobuf:"varint,17,opt,name=review,proto3,enum=argus.common.v1.ReviewStatus" json:"review,omitempty"`
+	GoodFor       int32                  `protobuf:"varint,18,opt,name=good_for,json=goodFor,proto3" json:"good_for,omitempty"`   // for how many days a value counts as fresh, 0 for ever
+	PhaseOut      *PhaseOut              `protobuf:"bytes,19,opt,name=phase_out,json=phaseOut,proto3" json:"phase_out,omitempty"` // unset for a property that stays
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -612,6 +622,20 @@ func (x *PropertyDef) GetReview() v1.ReviewStatus {
 		return x.Review
 	}
 	return v1.ReviewStatus(0)
+}
+
+func (x *PropertyDef) GetGoodFor() int32 {
+	if x != nil {
+		return x.GoodFor
+	}
+	return 0
+}
+
+func (x *PropertyDef) GetPhaseOut() *PhaseOut {
+	if x != nil {
+		return x.PhaseOut
+	}
+	return nil
 }
 
 type Version struct {
@@ -1810,6 +1834,138 @@ func (x *SetFixed) GetValue() bool {
 	return false
 }
 
+// PhaseOut says that a class or property is on its way out. What is filed under it stays and is found as before, and
+// agents file nothing new there. With value false it takes that back.
+type PhaseOut struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        string                 `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Value         bool                   `protobuf:"varint,2,opt,name=value,proto3" json:"value,omitempty"`
+	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Until         string                 `protobuf:"bytes,4,opt,name=until,proto3" json:"until,omitempty"` // the day to be done by, such as 2027-03-31
+	Use           string                 `protobuf:"bytes,5,opt,name=use,proto3" json:"use,omitempty"`     // the class or property to take instead
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PhaseOut) Reset() {
+	*x = PhaseOut{}
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PhaseOut) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PhaseOut) ProtoMessage() {}
+
+func (x *PhaseOut) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PhaseOut.ProtoReflect.Descriptor instead.
+func (*PhaseOut) Descriptor() ([]byte, []int) {
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *PhaseOut) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *PhaseOut) GetValue() bool {
+	if x != nil {
+		return x.Value
+	}
+	return false
+}
+
+func (x *PhaseOut) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PhaseOut) GetUntil() string {
+	if x != nil {
+		return x.Until
+	}
+	return ""
+}
+
+func (x *PhaseOut) GetUse() string {
+	if x != nil {
+		return x.Use
+	}
+	return ""
+}
+
+// SetGoodFor says for how many days a value of a property counts as fresh, 0 for ever. An older one that nothing has
+// confirmed since is on the list of facts that need a fresh look.
+type SetGoodFor struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        string                 `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	Days          int32                  `protobuf:"varint,2,opt,name=days,proto3" json:"days,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetGoodFor) Reset() {
+	*x = SetGoodFor{}
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGoodFor) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGoodFor) ProtoMessage() {}
+
+func (x *SetGoodFor) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGoodFor.ProtoReflect.Descriptor instead.
+func (*SetGoodFor) Descriptor() ([]byte, []int) {
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *SetGoodFor) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *SetGoodFor) GetDays() int32 {
+	if x != nil {
+		return x.Days
+	}
+	return 0
+}
+
 type Lock struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Target        string                 `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
@@ -1820,7 +1976,7 @@ type Lock struct {
 
 func (x *Lock) Reset() {
 	*x = Lock{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[20]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1832,7 +1988,7 @@ func (x *Lock) String() string {
 func (*Lock) ProtoMessage() {}
 
 func (x *Lock) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[20]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1845,7 +2001,7 @@ func (x *Lock) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Lock.ProtoReflect.Descriptor instead.
 func (*Lock) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{20}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Lock) GetTarget() string {
@@ -1874,7 +2030,7 @@ type Restore struct {
 
 func (x *Restore) Reset() {
 	*x = Restore{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[21]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1886,7 +2042,7 @@ func (x *Restore) String() string {
 func (*Restore) ProtoMessage() {}
 
 func (x *Restore) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[21]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1899,7 +2055,7 @@ func (x *Restore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Restore.ProtoReflect.Descriptor instead.
 func (*Restore) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{21}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Restore) GetRemove() []string {
@@ -1924,7 +2080,7 @@ type Noop struct {
 
 func (x *Noop) Reset() {
 	*x = Noop{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[22]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1936,7 +2092,7 @@ func (x *Noop) String() string {
 func (*Noop) ProtoMessage() {}
 
 func (x *Noop) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[22]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1949,7 +2105,7 @@ func (x *Noop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Noop.ProtoReflect.Descriptor instead.
 func (*Noop) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{22}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{24}
 }
 
 type Op struct {
@@ -1975,6 +2131,8 @@ type Op struct {
 	//	*Op_Restore
 	//	*Op_Noop
 	//	*Op_SetFixed
+	//	*Op_PhaseOut
+	//	*Op_SetGoodFor
 	Op isOp_Op `protobuf_oneof:"op"`
 	// effective is the day the change happens in the world (any op). Without it the change is a correction.
 	Effective     string `protobuf:"bytes,19,opt,name=effective,proto3" json:"effective,omitempty"`
@@ -1984,7 +2142,7 @@ type Op struct {
 
 func (x *Op) Reset() {
 	*x = Op{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[23]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1996,7 +2154,7 @@ func (x *Op) String() string {
 func (*Op) ProtoMessage() {}
 
 func (x *Op) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[23]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2009,7 +2167,7 @@ func (x *Op) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Op.ProtoReflect.Descriptor instead.
 func (*Op) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{23}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Op) GetOp() isOp_Op {
@@ -2190,6 +2348,24 @@ func (x *Op) GetSetFixed() *SetFixed {
 	return nil
 }
 
+func (x *Op) GetPhaseOut() *PhaseOut {
+	if x != nil {
+		if x, ok := x.Op.(*Op_PhaseOut); ok {
+			return x.PhaseOut
+		}
+	}
+	return nil
+}
+
+func (x *Op) GetSetGoodFor() *SetGoodFor {
+	if x != nil {
+		if x, ok := x.Op.(*Op_SetGoodFor); ok {
+			return x.SetGoodFor
+		}
+	}
+	return nil
+}
+
 func (x *Op) GetEffective() string {
 	if x != nil {
 		return x.Effective
@@ -2277,6 +2453,14 @@ type Op_SetFixed struct {
 	SetFixed *SetFixed `protobuf:"bytes,20,opt,name=set_fixed,json=setFixed,proto3,oneof"`
 }
 
+type Op_PhaseOut struct {
+	PhaseOut *PhaseOut `protobuf:"bytes,21,opt,name=phase_out,json=phaseOut,proto3,oneof"`
+}
+
+type Op_SetGoodFor struct {
+	SetGoodFor *SetGoodFor `protobuf:"bytes,22,opt,name=set_good_for,json=setGoodFor,proto3,oneof"`
+}
+
 func (*Op_AddClass) isOp_Op() {}
 
 func (*Op_AddProperty) isOp_Op() {}
@@ -2315,6 +2499,10 @@ func (*Op_Noop) isOp_Op() {}
 
 func (*Op_SetFixed) isOp_Op() {}
 
+func (*Op_PhaseOut) isOp_Op() {}
+
+func (*Op_SetGoodFor) isOp_Op() {}
+
 type ChangeSet struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2333,7 +2521,7 @@ type ChangeSet struct {
 
 func (x *ChangeSet) Reset() {
 	*x = ChangeSet{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[24]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2345,7 +2533,7 @@ func (x *ChangeSet) String() string {
 func (*ChangeSet) ProtoMessage() {}
 
 func (x *ChangeSet) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[24]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2358,7 +2546,7 @@ func (x *ChangeSet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeSet.ProtoReflect.Descriptor instead.
 func (*ChangeSet) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{24}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ChangeSet) GetId() string {
@@ -2443,7 +2631,7 @@ type GetOntologyRequest struct {
 
 func (x *GetOntologyRequest) Reset() {
 	*x = GetOntologyRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[25]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2455,7 +2643,7 @@ func (x *GetOntologyRequest) String() string {
 func (*GetOntologyRequest) ProtoMessage() {}
 
 func (x *GetOntologyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[25]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2468,7 +2656,7 @@ func (x *GetOntologyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOntologyRequest.ProtoReflect.Descriptor instead.
 func (*GetOntologyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{25}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetOntologyRequest) GetScope() *v1.Scope {
@@ -2508,7 +2696,7 @@ type GetOntologyResponse struct {
 
 func (x *GetOntologyResponse) Reset() {
 	*x = GetOntologyResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[26]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2520,7 +2708,7 @@ func (x *GetOntologyResponse) String() string {
 func (*GetOntologyResponse) ProtoMessage() {}
 
 func (x *GetOntologyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[26]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2533,7 +2721,7 @@ func (x *GetOntologyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOntologyResponse.ProtoReflect.Descriptor instead.
 func (*GetOntologyResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{26}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GetOntologyResponse) GetOntology() *Ontology {
@@ -2554,7 +2742,7 @@ type GetElementRequest struct {
 
 func (x *GetElementRequest) Reset() {
 	*x = GetElementRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[27]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2566,7 +2754,7 @@ func (x *GetElementRequest) String() string {
 func (*GetElementRequest) ProtoMessage() {}
 
 func (x *GetElementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[27]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2579,7 +2767,7 @@ func (x *GetElementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetElementRequest.ProtoReflect.Descriptor instead.
 func (*GetElementRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{27}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetElementRequest) GetScope() *v1.Scope {
@@ -2616,7 +2804,7 @@ type FindElementRequest struct {
 
 func (x *FindElementRequest) Reset() {
 	*x = FindElementRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[28]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2628,7 +2816,7 @@ func (x *FindElementRequest) String() string {
 func (*FindElementRequest) ProtoMessage() {}
 
 func (x *FindElementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[28]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2641,7 +2829,7 @@ func (x *FindElementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindElementRequest.ProtoReflect.Descriptor instead.
 func (*FindElementRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{28}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *FindElementRequest) GetScope() *v1.Scope {
@@ -2693,7 +2881,7 @@ type GetElementResponse struct {
 
 func (x *GetElementResponse) Reset() {
 	*x = GetElementResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[29]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2705,7 +2893,7 @@ func (x *GetElementResponse) String() string {
 func (*GetElementResponse) ProtoMessage() {}
 
 func (x *GetElementResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[29]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2718,7 +2906,7 @@ func (x *GetElementResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetElementResponse.ProtoReflect.Descriptor instead.
 func (*GetElementResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{29}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetElementResponse) GetElement() isGetElementResponse_Element {
@@ -2780,7 +2968,7 @@ type HierarchyRequest struct {
 
 func (x *HierarchyRequest) Reset() {
 	*x = HierarchyRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[30]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2792,7 +2980,7 @@ func (x *HierarchyRequest) String() string {
 func (*HierarchyRequest) ProtoMessage() {}
 
 func (x *HierarchyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[30]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2805,7 +2993,7 @@ func (x *HierarchyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HierarchyRequest.ProtoReflect.Descriptor instead.
 func (*HierarchyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{30}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *HierarchyRequest) GetScope() *v1.Scope {
@@ -2841,7 +3029,7 @@ type HierarchyResponse struct {
 
 func (x *HierarchyResponse) Reset() {
 	*x = HierarchyResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[31]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2853,7 +3041,7 @@ func (x *HierarchyResponse) String() string {
 func (*HierarchyResponse) ProtoMessage() {}
 
 func (x *HierarchyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[31]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2866,7 +3054,7 @@ func (x *HierarchyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HierarchyResponse.ProtoReflect.Descriptor instead.
 func (*HierarchyResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{31}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *HierarchyResponse) GetAncestors() []string {
@@ -2910,7 +3098,7 @@ type IsARequest struct {
 
 func (x *IsARequest) Reset() {
 	*x = IsARequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[32]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2922,7 +3110,7 @@ func (x *IsARequest) String() string {
 func (*IsARequest) ProtoMessage() {}
 
 func (x *IsARequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[32]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2935,7 +3123,7 @@ func (x *IsARequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IsARequest.ProtoReflect.Descriptor instead.
 func (*IsARequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{32}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *IsARequest) GetScope() *v1.Scope {
@@ -2983,7 +3171,7 @@ type IsAResponse struct {
 
 func (x *IsAResponse) Reset() {
 	*x = IsAResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[33]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2995,7 +3183,7 @@ func (x *IsAResponse) String() string {
 func (*IsAResponse) ProtoMessage() {}
 
 func (x *IsAResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[33]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3008,7 +3196,7 @@ func (x *IsAResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IsAResponse.ProtoReflect.Descriptor instead.
 func (*IsAResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{33}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *IsAResponse) GetHolds() bool {
@@ -3038,7 +3226,7 @@ type ApplyRequest struct {
 
 func (x *ApplyRequest) Reset() {
 	*x = ApplyRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[34]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3050,7 +3238,7 @@ func (x *ApplyRequest) String() string {
 func (*ApplyRequest) ProtoMessage() {}
 
 func (x *ApplyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[34]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3063,7 +3251,7 @@ func (x *ApplyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyRequest.ProtoReflect.Descriptor instead.
 func (*ApplyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{34}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ApplyRequest) GetScope() *v1.Scope {
@@ -3112,7 +3300,7 @@ type OpFailure struct {
 
 func (x *OpFailure) Reset() {
 	*x = OpFailure{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[35]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3124,7 +3312,7 @@ func (x *OpFailure) String() string {
 func (*OpFailure) ProtoMessage() {}
 
 func (x *OpFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[35]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3137,7 +3325,7 @@ func (x *OpFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpFailure.ProtoReflect.Descriptor instead.
 func (*OpFailure) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{35}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *OpFailure) GetIndex() int32 {
@@ -3172,7 +3360,7 @@ type ApplyResponse struct {
 
 func (x *ApplyResponse) Reset() {
 	*x = ApplyResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[36]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3184,7 +3372,7 @@ func (x *ApplyResponse) String() string {
 func (*ApplyResponse) ProtoMessage() {}
 
 func (x *ApplyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[36]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3197,7 +3385,7 @@ func (x *ApplyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyResponse.ProtoReflect.Descriptor instead.
 func (*ApplyResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{36}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ApplyResponse) GetChangeSet() *ChangeSet {
@@ -3233,7 +3421,7 @@ type UndoRequest struct {
 
 func (x *UndoRequest) Reset() {
 	*x = UndoRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[37]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3245,7 +3433,7 @@ func (x *UndoRequest) String() string {
 func (*UndoRequest) ProtoMessage() {}
 
 func (x *UndoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[37]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3258,7 +3446,7 @@ func (x *UndoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UndoRequest.ProtoReflect.Descriptor instead.
 func (*UndoRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{37}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *UndoRequest) GetScope() *v1.Scope {
@@ -3300,7 +3488,7 @@ type ListChangeSetsRequest struct {
 
 func (x *ListChangeSetsRequest) Reset() {
 	*x = ListChangeSetsRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[38]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3312,7 +3500,7 @@ func (x *ListChangeSetsRequest) String() string {
 func (*ListChangeSetsRequest) ProtoMessage() {}
 
 func (x *ListChangeSetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[38]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3325,7 +3513,7 @@ func (x *ListChangeSetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangeSetsRequest.ProtoReflect.Descriptor instead.
 func (*ListChangeSetsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{38}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListChangeSetsRequest) GetScope() *v1.Scope {
@@ -3359,7 +3547,7 @@ type ListChangeSetsResponse struct {
 
 func (x *ListChangeSetsResponse) Reset() {
 	*x = ListChangeSetsResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[39]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3371,7 +3559,7 @@ func (x *ListChangeSetsResponse) String() string {
 func (*ListChangeSetsResponse) ProtoMessage() {}
 
 func (x *ListChangeSetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[39]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3384,7 +3572,7 @@ func (x *ListChangeSetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangeSetsResponse.ProtoReflect.Descriptor instead.
 func (*ListChangeSetsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{39}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListChangeSetsResponse) GetChangeSets() []*ChangeSet {
@@ -3412,7 +3600,7 @@ type DiffRequest struct {
 
 func (x *DiffRequest) Reset() {
 	*x = DiffRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[40]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3424,7 +3612,7 @@ func (x *DiffRequest) String() string {
 func (*DiffRequest) ProtoMessage() {}
 
 func (x *DiffRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[40]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3437,7 +3625,7 @@ func (x *DiffRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffRequest.ProtoReflect.Descriptor instead.
 func (*DiffRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{40}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *DiffRequest) GetScope() *v1.Scope {
@@ -3475,7 +3663,7 @@ type ElementChange struct {
 
 func (x *ElementChange) Reset() {
 	*x = ElementChange{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[41]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3487,7 +3675,7 @@ func (x *ElementChange) String() string {
 func (*ElementChange) ProtoMessage() {}
 
 func (x *ElementChange) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[41]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3500,7 +3688,7 @@ func (x *ElementChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ElementChange.ProtoReflect.Descriptor instead.
 func (*ElementChange) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{41}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ElementChange) GetId() string {
@@ -3556,7 +3744,7 @@ type DiffResponse struct {
 
 func (x *DiffResponse) Reset() {
 	*x = DiffResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[42]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3568,7 +3756,7 @@ func (x *DiffResponse) String() string {
 func (*DiffResponse) ProtoMessage() {}
 
 func (x *DiffResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[42]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3581,7 +3769,7 @@ func (x *DiffResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiffResponse.ProtoReflect.Descriptor instead.
 func (*DiffResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{42}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *DiffResponse) GetAdded() []*ElementChange {
@@ -3618,7 +3806,7 @@ type Issue struct {
 
 func (x *Issue) Reset() {
 	*x = Issue{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[43]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3630,7 +3818,7 @@ func (x *Issue) String() string {
 func (*Issue) ProtoMessage() {}
 
 func (x *Issue) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[43]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3643,7 +3831,7 @@ func (x *Issue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Issue.ProtoReflect.Descriptor instead.
 func (*Issue) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{43}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *Issue) GetCheck() string {
@@ -3691,7 +3879,7 @@ type ValidateRequest struct {
 
 func (x *ValidateRequest) Reset() {
 	*x = ValidateRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[44]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3703,7 +3891,7 @@ func (x *ValidateRequest) String() string {
 func (*ValidateRequest) ProtoMessage() {}
 
 func (x *ValidateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[44]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3716,7 +3904,7 @@ func (x *ValidateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateRequest.ProtoReflect.Descriptor instead.
 func (*ValidateRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{44}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ValidateRequest) GetScope() *v1.Scope {
@@ -3745,7 +3933,7 @@ type ValidateResponse struct {
 
 func (x *ValidateResponse) Reset() {
 	*x = ValidateResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[45]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3757,7 +3945,7 @@ func (x *ValidateResponse) String() string {
 func (*ValidateResponse) ProtoMessage() {}
 
 func (x *ValidateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[45]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3770,7 +3958,7 @@ func (x *ValidateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValidateResponse.ProtoReflect.Descriptor instead.
 func (*ValidateResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{45}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ValidateResponse) GetConforms() bool {
@@ -3814,7 +4002,7 @@ type ExportRequest struct {
 
 func (x *ExportRequest) Reset() {
 	*x = ExportRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[46]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3826,7 +4014,7 @@ func (x *ExportRequest) String() string {
 func (*ExportRequest) ProtoMessage() {}
 
 func (x *ExportRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[46]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3839,7 +4027,7 @@ func (x *ExportRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportRequest.ProtoReflect.Descriptor instead.
 func (*ExportRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{46}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ExportRequest) GetScope() *v1.Scope {
@@ -3888,7 +4076,7 @@ type ExportResponse struct {
 
 func (x *ExportResponse) Reset() {
 	*x = ExportResponse{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[47]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3900,7 +4088,7 @@ func (x *ExportResponse) String() string {
 func (*ExportResponse) ProtoMessage() {}
 
 func (x *ExportResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[47]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3913,7 +4101,7 @@ func (x *ExportResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportResponse.ProtoReflect.Descriptor instead.
 func (*ExportResponse) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{47}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ExportResponse) GetFilename() string {
@@ -3947,7 +4135,7 @@ type GetDocumentRequest struct {
 
 func (x *GetDocumentRequest) Reset() {
 	*x = GetDocumentRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[48]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3959,7 +4147,7 @@ func (x *GetDocumentRequest) String() string {
 func (*GetDocumentRequest) ProtoMessage() {}
 
 func (x *GetDocumentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[48]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3972,7 +4160,7 @@ func (x *GetDocumentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDocumentRequest.ProtoReflect.Descriptor instead.
 func (*GetDocumentRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{48}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *GetDocumentRequest) GetScope() *v1.Scope {
@@ -3999,7 +4187,7 @@ type GetGraphRequest struct {
 
 func (x *GetGraphRequest) Reset() {
 	*x = GetGraphRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[49]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4011,7 +4199,7 @@ func (x *GetGraphRequest) String() string {
 func (*GetGraphRequest) ProtoMessage() {}
 
 func (x *GetGraphRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[49]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4024,7 +4212,7 @@ func (x *GetGraphRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGraphRequest.ProtoReflect.Descriptor instead.
 func (*GetGraphRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{49}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetGraphRequest) GetScope() *v1.Scope {
@@ -4051,7 +4239,7 @@ type GetPageRequest struct {
 
 func (x *GetPageRequest) Reset() {
 	*x = GetPageRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[50]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4063,7 +4251,7 @@ func (x *GetPageRequest) String() string {
 func (*GetPageRequest) ProtoMessage() {}
 
 func (x *GetPageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[50]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4076,7 +4264,7 @@ func (x *GetPageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPageRequest.ProtoReflect.Descriptor instead.
 func (*GetPageRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{50}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetPageRequest) GetScope() *v1.Scope {
@@ -4102,7 +4290,7 @@ type ListVersionsRequest struct {
 
 func (x *ListVersionsRequest) Reset() {
 	*x = ListVersionsRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[51]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4114,7 +4302,7 @@ func (x *ListVersionsRequest) String() string {
 func (*ListVersionsRequest) ProtoMessage() {}
 
 func (x *ListVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[51]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4127,7 +4315,7 @@ func (x *ListVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListVersionsRequest.ProtoReflect.Descriptor instead.
 func (*ListVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{51}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListVersionsRequest) GetScope() *v1.Scope {
@@ -4148,7 +4336,7 @@ type CompareVersionsRequest struct {
 
 func (x *CompareVersionsRequest) Reset() {
 	*x = CompareVersionsRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[52]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4160,7 +4348,7 @@ func (x *CompareVersionsRequest) String() string {
 func (*CompareVersionsRequest) ProtoMessage() {}
 
 func (x *CompareVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[52]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4173,7 +4361,7 @@ func (x *CompareVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareVersionsRequest.ProtoReflect.Descriptor instead.
 func (*CompareVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{52}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *CompareVersionsRequest) GetScope() *v1.Scope {
@@ -4207,7 +4395,7 @@ type CheckOntologyRequest struct {
 
 func (x *CheckOntologyRequest) Reset() {
 	*x = CheckOntologyRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[53]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4219,7 +4407,7 @@ func (x *CheckOntologyRequest) String() string {
 func (*CheckOntologyRequest) ProtoMessage() {}
 
 func (x *CheckOntologyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[53]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4232,7 +4420,7 @@ func (x *CheckOntologyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckOntologyRequest.ProtoReflect.Descriptor instead.
 func (*CheckOntologyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{53}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *CheckOntologyRequest) GetScope() *v1.Scope {
@@ -4261,7 +4449,7 @@ type EditOntologyRequest struct {
 
 func (x *EditOntologyRequest) Reset() {
 	*x = EditOntologyRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[54]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4273,7 +4461,7 @@ func (x *EditOntologyRequest) String() string {
 func (*EditOntologyRequest) ProtoMessage() {}
 
 func (x *EditOntologyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[54]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4286,7 +4474,7 @@ func (x *EditOntologyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditOntologyRequest.ProtoReflect.Descriptor instead.
 func (*EditOntologyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{54}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *EditOntologyRequest) GetScope() *v1.Scope {
@@ -4328,7 +4516,7 @@ type PinElementRequest struct {
 
 func (x *PinElementRequest) Reset() {
 	*x = PinElementRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[55]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4340,7 +4528,7 @@ func (x *PinElementRequest) String() string {
 func (*PinElementRequest) ProtoMessage() {}
 
 func (x *PinElementRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[55]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4353,7 +4541,7 @@ func (x *PinElementRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinElementRequest.ProtoReflect.Descriptor instead.
 func (*PinElementRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{55}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *PinElementRequest) GetScope() *v1.Scope {
@@ -4388,7 +4576,7 @@ type CreateDraftRequest struct {
 
 func (x *CreateDraftRequest) Reset() {
 	*x = CreateDraftRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[56]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4400,7 +4588,7 @@ func (x *CreateDraftRequest) String() string {
 func (*CreateDraftRequest) ProtoMessage() {}
 
 func (x *CreateDraftRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[56]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4413,7 +4601,7 @@ func (x *CreateDraftRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDraftRequest.ProtoReflect.Descriptor instead.
 func (*CreateDraftRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{56}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *CreateDraftRequest) GetScope() *v1.Scope {
@@ -4448,7 +4636,7 @@ type ApplyDraftRequest struct {
 
 func (x *ApplyDraftRequest) Reset() {
 	*x = ApplyDraftRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[57]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4460,7 +4648,7 @@ func (x *ApplyDraftRequest) String() string {
 func (*ApplyDraftRequest) ProtoMessage() {}
 
 func (x *ApplyDraftRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[57]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4473,7 +4661,7 @@ func (x *ApplyDraftRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyDraftRequest.ProtoReflect.Descriptor instead.
 func (*ApplyDraftRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{57}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ApplyDraftRequest) GetScope() *v1.Scope {
@@ -4506,7 +4694,7 @@ type ListChangesRequest struct {
 
 func (x *ListChangesRequest) Reset() {
 	*x = ListChangesRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[58]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4518,7 +4706,7 @@ func (x *ListChangesRequest) String() string {
 func (*ListChangesRequest) ProtoMessage() {}
 
 func (x *ListChangesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[58]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4531,7 +4719,7 @@ func (x *ListChangesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChangesRequest.ProtoReflect.Descriptor instead.
 func (*ListChangesRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{58}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *ListChangesRequest) GetScope() *v1.Scope {
@@ -4551,7 +4739,7 @@ type GetChangeRequest struct {
 
 func (x *GetChangeRequest) Reset() {
 	*x = GetChangeRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[59]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4563,7 +4751,7 @@ func (x *GetChangeRequest) String() string {
 func (*GetChangeRequest) ProtoMessage() {}
 
 func (x *GetChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[59]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4576,7 +4764,7 @@ func (x *GetChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChangeRequest.ProtoReflect.Descriptor instead.
 func (*GetChangeRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{59}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GetChangeRequest) GetScope() *v1.Scope {
@@ -4606,7 +4794,7 @@ type DecideChangeRequest struct {
 
 func (x *DecideChangeRequest) Reset() {
 	*x = DecideChangeRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[60]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4618,7 +4806,7 @@ func (x *DecideChangeRequest) String() string {
 func (*DecideChangeRequest) ProtoMessage() {}
 
 func (x *DecideChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[60]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4631,7 +4819,7 @@ func (x *DecideChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DecideChangeRequest.ProtoReflect.Descriptor instead.
 func (*DecideChangeRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{60}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *DecideChangeRequest) GetScope() *v1.Scope {
@@ -4681,7 +4869,7 @@ type RevertChangeRequest struct {
 
 func (x *RevertChangeRequest) Reset() {
 	*x = RevertChangeRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[61]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4693,7 +4881,7 @@ func (x *RevertChangeRequest) String() string {
 func (*RevertChangeRequest) ProtoMessage() {}
 
 func (x *RevertChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[61]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4706,7 +4894,7 @@ func (x *RevertChangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevertChangeRequest.ProtoReflect.Descriptor instead.
 func (*RevertChangeRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{61}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *RevertChangeRequest) GetScope() *v1.Scope {
@@ -4747,7 +4935,7 @@ type ListDuplicatesRequest struct {
 
 func (x *ListDuplicatesRequest) Reset() {
 	*x = ListDuplicatesRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[62]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4759,7 +4947,7 @@ func (x *ListDuplicatesRequest) String() string {
 func (*ListDuplicatesRequest) ProtoMessage() {}
 
 func (x *ListDuplicatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[62]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4772,7 +4960,7 @@ func (x *ListDuplicatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDuplicatesRequest.ProtoReflect.Descriptor instead.
 func (*ListDuplicatesRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{62}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ListDuplicatesRequest) GetScope() *v1.Scope {
@@ -4800,7 +4988,7 @@ type CompareElementsRequest struct {
 
 func (x *CompareElementsRequest) Reset() {
 	*x = CompareElementsRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[63]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4812,7 +5000,7 @@ func (x *CompareElementsRequest) String() string {
 func (*CompareElementsRequest) ProtoMessage() {}
 
 func (x *CompareElementsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[63]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4825,7 +5013,7 @@ func (x *CompareElementsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareElementsRequest.ProtoReflect.Descriptor instead.
 func (*CompareElementsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{63}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *CompareElementsRequest) GetScope() *v1.Scope {
@@ -4849,6 +5037,165 @@ func (x *CompareElementsRequest) GetTarget() string {
 	return ""
 }
 
+// CheckupRequest asks what the facts say about the design of the ontology.
+type CheckupRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckupRequest) Reset() {
+	*x = CheckupRequest{}
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckupRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckupRequest) ProtoMessage() {}
+
+func (x *CheckupRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckupRequest.ProtoReflect.Descriptor instead.
+func (*CheckupRequest) Descriptor() ([]byte, []int) {
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *CheckupRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+// SetAsideRequest keeps the checkup from showing a problem again. DeleteRule with the rule that comes back undoes it.
+type SetAsideRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
+	Reviewer      string                 `protobuf:"bytes,3,opt,name=reviewer,proto3" json:"reviewer,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAsideRequest) Reset() {
+	*x = SetAsideRequest{}
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAsideRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAsideRequest) ProtoMessage() {}
+
+func (x *SetAsideRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAsideRequest.ProtoReflect.Descriptor instead.
+func (*SetAsideRequest) Descriptor() ([]byte, []int) {
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *SetAsideRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *SetAsideRequest) GetKey() string {
+	if x != nil {
+		return x.Key
+	}
+	return ""
+}
+
+func (x *SetAsideRequest) GetReviewer() string {
+	if x != nil {
+		return x.Reviewer
+	}
+	return ""
+}
+
+// GetUsesRequest asks what outside the graph names a class or property.
+type GetUsesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUsesRequest) Reset() {
+	*x = GetUsesRequest{}
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUsesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUsesRequest) ProtoMessage() {}
+
+func (x *GetUsesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUsesRequest.ProtoReflect.Descriptor instead.
+func (*GetUsesRequest) Descriptor() ([]byte, []int) {
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *GetUsesRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *GetUsesRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 type KeepApartRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -4861,7 +5208,7 @@ type KeepApartRequest struct {
 
 func (x *KeepApartRequest) Reset() {
 	*x = KeepApartRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[64]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4873,7 +5220,7 @@ func (x *KeepApartRequest) String() string {
 func (*KeepApartRequest) ProtoMessage() {}
 
 func (x *KeepApartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[64]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4886,7 +5233,7 @@ func (x *KeepApartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepApartRequest.ProtoReflect.Descriptor instead.
 func (*KeepApartRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{64}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *KeepApartRequest) GetScope() *v1.Scope {
@@ -4931,7 +5278,7 @@ type OpDecision struct {
 
 func (x *OpDecision) Reset() {
 	*x = OpDecision{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[65]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4943,7 +5290,7 @@ func (x *OpDecision) String() string {
 func (*OpDecision) ProtoMessage() {}
 
 func (x *OpDecision) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[65]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4956,7 +5303,7 @@ func (x *OpDecision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpDecision.ProtoReflect.Descriptor instead.
 func (*OpDecision) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{65}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *OpDecision) GetAction() string {
@@ -5011,7 +5358,7 @@ type PlanSplitRequest struct {
 
 func (x *PlanSplitRequest) Reset() {
 	*x = PlanSplitRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[66]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5023,7 +5370,7 @@ func (x *PlanSplitRequest) String() string {
 func (*PlanSplitRequest) ProtoMessage() {}
 
 func (x *PlanSplitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[66]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5036,7 +5383,7 @@ func (x *PlanSplitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanSplitRequest.ProtoReflect.Descriptor instead.
 func (*PlanSplitRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{66}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *PlanSplitRequest) GetScope() *v1.Scope {
@@ -5065,7 +5412,7 @@ type OntologySource struct {
 
 func (x *OntologySource) Reset() {
 	*x = OntologySource{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[67]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5077,7 +5424,7 @@ func (x *OntologySource) String() string {
 func (*OntologySource) ProtoMessage() {}
 
 func (x *OntologySource) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[67]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5090,7 +5437,7 @@ func (x *OntologySource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OntologySource.ProtoReflect.Descriptor instead.
 func (*OntologySource) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{67}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *OntologySource) GetNamespace() string {
@@ -5125,7 +5472,7 @@ type ElementChoice struct {
 
 func (x *ElementChoice) Reset() {
 	*x = ElementChoice{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[68]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5137,7 +5484,7 @@ func (x *ElementChoice) String() string {
 func (*ElementChoice) ProtoMessage() {}
 
 func (x *ElementChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[68]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5150,7 +5497,7 @@ func (x *ElementChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ElementChoice.ProtoReflect.Descriptor instead.
 func (*ElementChoice) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{68}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ElementChoice) GetId() string {
@@ -5179,7 +5526,7 @@ type CompareOntologiesRequest struct {
 
 func (x *CompareOntologiesRequest) Reset() {
 	*x = CompareOntologiesRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[69]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5191,7 +5538,7 @@ func (x *CompareOntologiesRequest) String() string {
 func (*CompareOntologiesRequest) ProtoMessage() {}
 
 func (x *CompareOntologiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[69]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5204,7 +5551,7 @@ func (x *CompareOntologiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompareOntologiesRequest.ProtoReflect.Descriptor instead.
 func (*CompareOntologiesRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{69}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *CompareOntologiesRequest) GetScope() *v1.Scope {
@@ -5248,7 +5595,7 @@ type MergeOntologyRequest struct {
 
 func (x *MergeOntologyRequest) Reset() {
 	*x = MergeOntologyRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[70]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5260,7 +5607,7 @@ func (x *MergeOntologyRequest) String() string {
 func (*MergeOntologyRequest) ProtoMessage() {}
 
 func (x *MergeOntologyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[70]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5273,7 +5620,7 @@ func (x *MergeOntologyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeOntologyRequest.ProtoReflect.Descriptor instead.
 func (*MergeOntologyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{70}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *MergeOntologyRequest) GetScope() *v1.Scope {
@@ -5321,7 +5668,7 @@ type PlanOntologySplitRequest struct {
 
 func (x *PlanOntologySplitRequest) Reset() {
 	*x = PlanOntologySplitRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[71]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5333,7 +5680,7 @@ func (x *PlanOntologySplitRequest) String() string {
 func (*PlanOntologySplitRequest) ProtoMessage() {}
 
 func (x *PlanOntologySplitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[71]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5346,7 +5693,7 @@ func (x *PlanOntologySplitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanOntologySplitRequest.ProtoReflect.Descriptor instead.
 func (*PlanOntologySplitRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{71}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *PlanOntologySplitRequest) GetScope() *v1.Scope {
@@ -5377,7 +5724,7 @@ type SplitOntologyRequest struct {
 
 func (x *SplitOntologyRequest) Reset() {
 	*x = SplitOntologyRequest{}
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[72]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5389,7 +5736,7 @@ func (x *SplitOntologyRequest) String() string {
 func (*SplitOntologyRequest) ProtoMessage() {}
 
 func (x *SplitOntologyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_registry_v1_registry_proto_msgTypes[72]
+	mi := &file_argus_registry_v1_registry_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5402,7 +5749,7 @@ func (x *SplitOntologyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SplitOntologyRequest.ProtoReflect.Descriptor instead.
 func (*SplitOntologyRequest) Descriptor() ([]byte, []int) {
-	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{72}
+	return file_argus_registry_v1_registry_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *SplitOntologyRequest) GetScope() *v1.Scope {
@@ -5451,7 +5798,7 @@ var File_argus_registry_v1_registry_proto protoreflect.FileDescriptor
 
 const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\n" +
-	" argus/registry/v1/registry.proto\x12\x11argus.registry.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xf8\x03\n" +
+	" argus/registry/v1/registry.proto\x12\x11argus.registry.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xb2\x04\n" +
 	"\bClassDef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1e\n" +
@@ -5471,7 +5818,8 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"mergedInto\x125\n" +
 	"\bvalidity\x18\r \x01(\v2\x19.argus.common.v1.ValidityR\bvalidity\x125\n" +
 	"\x06review\x18\x0e \x01(\x0e2\x1d.argus.common.v1.ReviewStatusR\x06review\x12\x14\n" +
-	"\x05fixed\x18\x0f \x01(\bR\x05fixed\"\xee\x04\n" +
+	"\x05fixed\x18\x0f \x01(\bR\x05fixed\x128\n" +
+	"\tphase_out\x18\x10 \x01(\v2\x1b.argus.registry.v1.PhaseOutR\bphaseOut\"\xc3\x05\n" +
 	"\vPropertyDef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1f.argus.registry.v1.PropertyKindR\x04kind\x12\x14\n" +
@@ -5494,7 +5842,9 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\vmerged_into\x18\x0f \x01(\tR\n" +
 	"mergedInto\x125\n" +
 	"\bvalidity\x18\x10 \x01(\v2\x19.argus.common.v1.ValidityR\bvalidity\x125\n" +
-	"\x06review\x18\x11 \x01(\x0e2\x1d.argus.common.v1.ReviewStatusR\x06review\"K\n" +
+	"\x06review\x18\x11 \x01(\x0e2\x1d.argus.common.v1.ReviewStatusR\x06review\x12\x19\n" +
+	"\bgood_for\x18\x12 \x01(\x05R\agoodFor\x128\n" +
+	"\tphase_out\x18\x13 \x01(\v2\x1b.argus.registry.v1.PhaseOutR\bphaseOut\"K\n" +
 	"\aVersion\x12\x14\n" +
 	"\x05major\x18\x01 \x01(\x05R\x05major\x12\x14\n" +
 	"\x05minor\x18\x02 \x01(\x05R\x05minor\x12\x14\n" +
@@ -5596,14 +5946,25 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\bproperty\x18\x02 \x01(\tR\bproperty\"8\n" +
 	"\bSetFixed\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\tR\x06target\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\bR\x05value\"6\n" +
+	"\x05value\x18\x02 \x01(\bR\x05value\"x\n" +
+	"\bPhaseOut\x12\x16\n" +
+	"\x06target\x18\x01 \x01(\tR\x06target\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\bR\x05value\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x14\n" +
+	"\x05until\x18\x04 \x01(\tR\x05until\x12\x10\n" +
+	"\x03use\x18\x05 \x01(\tR\x03use\"8\n" +
+	"\n" +
+	"SetGoodFor\x12\x16\n" +
+	"\x06target\x18\x01 \x01(\tR\x06target\x12\x12\n" +
+	"\x04days\x18\x02 \x01(\x05R\x04days\"6\n" +
 	"\x04Lock\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\tR\x06target\x12\x16\n" +
 	"\x06locked\x18\x02 \x01(\bR\x06locked\"F\n" +
 	"\aRestore\x12\x16\n" +
 	"\x06remove\x18\x01 \x03(\tR\x06remove\x12#\n" +
 	"\relements_json\x18\x02 \x01(\tR\felementsJson\"\x06\n" +
-	"\x04Noop\"\xb1\t\n" +
+	"\x04Noop\"\xb0\n" +
+	"\n" +
 	"\x02Op\x12:\n" +
 	"\tadd_class\x18\x01 \x01(\v2\x1b.argus.registry.v1.AddClassH\x00R\baddClass\x12C\n" +
 	"\fadd_property\x18\x02 \x01(\v2\x1e.argus.registry.v1.AddPropertyH\x00R\vaddProperty\x123\n" +
@@ -5625,7 +5986,10 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\x04lock\x18\x10 \x01(\v2\x17.argus.registry.v1.LockH\x00R\x04lock\x126\n" +
 	"\arestore\x18\x11 \x01(\v2\x1a.argus.registry.v1.RestoreH\x00R\arestore\x12-\n" +
 	"\x04noop\x18\x12 \x01(\v2\x17.argus.registry.v1.NoopH\x00R\x04noop\x12:\n" +
-	"\tset_fixed\x18\x14 \x01(\v2\x1b.argus.registry.v1.SetFixedH\x00R\bsetFixed\x12\x1c\n" +
+	"\tset_fixed\x18\x14 \x01(\v2\x1b.argus.registry.v1.SetFixedH\x00R\bsetFixed\x12:\n" +
+	"\tphase_out\x18\x15 \x01(\v2\x1b.argus.registry.v1.PhaseOutH\x00R\bphaseOut\x12A\n" +
+	"\fset_good_for\x18\x16 \x01(\v2\x1d.argus.registry.v1.SetGoodForH\x00R\n" +
+	"setGoodFor\x12\x1c\n" +
 	"\teffective\x18\x13 \x01(\tR\teffectiveB\x04\n" +
 	"\x02op\"\xe5\x02\n" +
 	"\tChangeSet\x12\x0e\n" +
@@ -5820,7 +6184,16 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\x16CompareElementsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x16\n" +
-	"\x06target\x18\x03 \x01(\tR\x06target\"x\n" +
+	"\x06target\x18\x03 \x01(\tR\x06target\">\n" +
+	"\x0eCheckupRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"m\n" +
+	"\x0fSetAsideRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x10\n" +
+	"\x03key\x18\x02 \x01(\tR\x03key\x12\x1a\n" +
+	"\breviewer\x18\x03 \x01(\tR\breviewer\"N\n" +
+	"\x0eGetUsesRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"x\n" +
 	"\x10KeepApartRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\f\n" +
 	"\x01a\x18\x02 \x01(\tR\x01a\x12\f\n" +
@@ -5903,7 +6276,7 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\x0eListChangeSets\x12(.argus.registry.v1.ListChangeSetsRequest\x1a).argus.registry.v1.ListChangeSetsResponse\x12G\n" +
 	"\x04Diff\x12\x1e.argus.registry.v1.DiffRequest\x1a\x1f.argus.registry.v1.DiffResponse\x12S\n" +
 	"\bValidate\x12\".argus.registry.v1.ValidateRequest\x1a#.argus.registry.v1.ValidateResponse\x12M\n" +
-	"\x06Export\x12 .argus.registry.v1.ExportRequest\x1a!.argus.registry.v1.ExportResponse2\xfd\r\n" +
+	"\x06Export\x12 .argus.registry.v1.ExportRequest\x1a!.argus.registry.v1.ExportResponse2\xd4\x0f\n" +
 	"\x0fOntologyService\x12M\n" +
 	"\vGetDocument\x12%.argus.registry.v1.GetDocumentRequest\x1a\x17.google.protobuf.Struct\x12G\n" +
 	"\bGetGraph\x12\".argus.registry.v1.GetGraphRequest\x1a\x17.google.protobuf.Struct\x12E\n" +
@@ -5923,7 +6296,10 @@ const file_argus_registry_v1_registry_proto_rawDesc = "" +
 	"\fRevertChange\x12&.argus.registry.v1.RevertChangeRequest\x1a\x17.google.protobuf.Struct\x12S\n" +
 	"\x0eListDuplicates\x12(.argus.registry.v1.ListDuplicatesRequest\x1a\x17.google.protobuf.Struct\x12U\n" +
 	"\x0fCompareElements\x12).argus.registry.v1.CompareElementsRequest\x1a\x17.google.protobuf.Struct\x12I\n" +
-	"\tKeepApart\x12#.argus.registry.v1.KeepApartRequest\x1a\x17.google.protobuf.Struct\x12I\n" +
+	"\tKeepApart\x12#.argus.registry.v1.KeepApartRequest\x1a\x17.google.protobuf.Struct\x12E\n" +
+	"\aCheckup\x12!.argus.registry.v1.CheckupRequest\x1a\x17.google.protobuf.Struct\x12G\n" +
+	"\bSetAside\x12\".argus.registry.v1.SetAsideRequest\x1a\x17.google.protobuf.Struct\x12E\n" +
+	"\aGetUses\x12!.argus.registry.v1.GetUsesRequest\x1a\x17.google.protobuf.Struct\x12I\n" +
 	"\tPlanSplit\x12#.argus.registry.v1.PlanSplitRequest\x1a\x17.google.protobuf.Struct\x12Y\n" +
 	"\x11CompareOntologies\x12+.argus.registry.v1.CompareOntologiesRequest\x1a\x17.google.protobuf.Struct\x12Q\n" +
 	"\rMergeOntology\x12'.argus.registry.v1.MergeOntologyRequest\x1a\x17.google.protobuf.Struct\x12Y\n" +
@@ -5943,7 +6319,7 @@ func file_argus_registry_v1_registry_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_registry_v1_registry_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_argus_registry_v1_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 75)
+var file_argus_registry_v1_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
 var file_argus_registry_v1_registry_proto_goTypes = []any{
 	(Status)(0),                      // 0: argus.registry.v1.Status
 	(Origin)(0),                      // 1: argus.registry.v1.Origin
@@ -5970,258 +6346,276 @@ var file_argus_registry_v1_registry_proto_goTypes = []any{
 	(*SetDisjoint)(nil),              // 22: argus.registry.v1.SetDisjoint
 	(*SetKey)(nil),                   // 23: argus.registry.v1.SetKey
 	(*SetFixed)(nil),                 // 24: argus.registry.v1.SetFixed
-	(*Lock)(nil),                     // 25: argus.registry.v1.Lock
-	(*Restore)(nil),                  // 26: argus.registry.v1.Restore
-	(*Noop)(nil),                     // 27: argus.registry.v1.Noop
-	(*Op)(nil),                       // 28: argus.registry.v1.Op
-	(*ChangeSet)(nil),                // 29: argus.registry.v1.ChangeSet
-	(*GetOntologyRequest)(nil),       // 30: argus.registry.v1.GetOntologyRequest
-	(*GetOntologyResponse)(nil),      // 31: argus.registry.v1.GetOntologyResponse
-	(*GetElementRequest)(nil),        // 32: argus.registry.v1.GetElementRequest
-	(*FindElementRequest)(nil),       // 33: argus.registry.v1.FindElementRequest
-	(*GetElementResponse)(nil),       // 34: argus.registry.v1.GetElementResponse
-	(*HierarchyRequest)(nil),         // 35: argus.registry.v1.HierarchyRequest
-	(*HierarchyResponse)(nil),        // 36: argus.registry.v1.HierarchyResponse
-	(*IsARequest)(nil),               // 37: argus.registry.v1.IsARequest
-	(*IsAResponse)(nil),              // 38: argus.registry.v1.IsAResponse
-	(*ApplyRequest)(nil),             // 39: argus.registry.v1.ApplyRequest
-	(*OpFailure)(nil),                // 40: argus.registry.v1.OpFailure
-	(*ApplyResponse)(nil),            // 41: argus.registry.v1.ApplyResponse
-	(*UndoRequest)(nil),              // 42: argus.registry.v1.UndoRequest
-	(*ListChangeSetsRequest)(nil),    // 43: argus.registry.v1.ListChangeSetsRequest
-	(*ListChangeSetsResponse)(nil),   // 44: argus.registry.v1.ListChangeSetsResponse
-	(*DiffRequest)(nil),              // 45: argus.registry.v1.DiffRequest
-	(*ElementChange)(nil),            // 46: argus.registry.v1.ElementChange
-	(*DiffResponse)(nil),             // 47: argus.registry.v1.DiffResponse
-	(*Issue)(nil),                    // 48: argus.registry.v1.Issue
-	(*ValidateRequest)(nil),          // 49: argus.registry.v1.ValidateRequest
-	(*ValidateResponse)(nil),         // 50: argus.registry.v1.ValidateResponse
-	(*ExportRequest)(nil),            // 51: argus.registry.v1.ExportRequest
-	(*ExportResponse)(nil),           // 52: argus.registry.v1.ExportResponse
-	(*GetDocumentRequest)(nil),       // 53: argus.registry.v1.GetDocumentRequest
-	(*GetGraphRequest)(nil),          // 54: argus.registry.v1.GetGraphRequest
-	(*GetPageRequest)(nil),           // 55: argus.registry.v1.GetPageRequest
-	(*ListVersionsRequest)(nil),      // 56: argus.registry.v1.ListVersionsRequest
-	(*CompareVersionsRequest)(nil),   // 57: argus.registry.v1.CompareVersionsRequest
-	(*CheckOntologyRequest)(nil),     // 58: argus.registry.v1.CheckOntologyRequest
-	(*EditOntologyRequest)(nil),      // 59: argus.registry.v1.EditOntologyRequest
-	(*PinElementRequest)(nil),        // 60: argus.registry.v1.PinElementRequest
-	(*CreateDraftRequest)(nil),       // 61: argus.registry.v1.CreateDraftRequest
-	(*ApplyDraftRequest)(nil),        // 62: argus.registry.v1.ApplyDraftRequest
-	(*ListChangesRequest)(nil),       // 63: argus.registry.v1.ListChangesRequest
-	(*GetChangeRequest)(nil),         // 64: argus.registry.v1.GetChangeRequest
-	(*DecideChangeRequest)(nil),      // 65: argus.registry.v1.DecideChangeRequest
-	(*RevertChangeRequest)(nil),      // 66: argus.registry.v1.RevertChangeRequest
-	(*ListDuplicatesRequest)(nil),    // 67: argus.registry.v1.ListDuplicatesRequest
-	(*CompareElementsRequest)(nil),   // 68: argus.registry.v1.CompareElementsRequest
-	(*KeepApartRequest)(nil),         // 69: argus.registry.v1.KeepApartRequest
-	(*OpDecision)(nil),               // 70: argus.registry.v1.OpDecision
-	(*PlanSplitRequest)(nil),         // 71: argus.registry.v1.PlanSplitRequest
-	(*OntologySource)(nil),           // 72: argus.registry.v1.OntologySource
-	(*ElementChoice)(nil),            // 73: argus.registry.v1.ElementChoice
-	(*CompareOntologiesRequest)(nil), // 74: argus.registry.v1.CompareOntologiesRequest
-	(*MergeOntologyRequest)(nil),     // 75: argus.registry.v1.MergeOntologyRequest
-	(*PlanOntologySplitRequest)(nil), // 76: argus.registry.v1.PlanOntologySplitRequest
-	(*SplitOntologyRequest)(nil),     // 77: argus.registry.v1.SplitOntologyRequest
-	nil,                              // 78: argus.registry.v1.Issue.DetailEntry
-	nil,                              // 79: argus.registry.v1.ValidateResponse.CountsEntry
-	(*v1.Validity)(nil),              // 80: argus.common.v1.Validity
-	(v1.ReviewStatus)(0),             // 81: argus.common.v1.ReviewStatus
-	(*v1.Author)(nil),                // 82: argus.common.v1.Author
-	(*v1.Scope)(nil),                 // 83: argus.common.v1.Scope
-	(*v1.TimePoint)(nil),             // 84: argus.common.v1.TimePoint
-	(*v1.PageRequest)(nil),           // 85: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),          // 86: argus.common.v1.PageResponse
-	(*structpb.Struct)(nil),          // 87: google.protobuf.Struct
-	(*v1.Items)(nil),                 // 88: argus.common.v1.Items
+	(*PhaseOut)(nil),                 // 25: argus.registry.v1.PhaseOut
+	(*SetGoodFor)(nil),               // 26: argus.registry.v1.SetGoodFor
+	(*Lock)(nil),                     // 27: argus.registry.v1.Lock
+	(*Restore)(nil),                  // 28: argus.registry.v1.Restore
+	(*Noop)(nil),                     // 29: argus.registry.v1.Noop
+	(*Op)(nil),                       // 30: argus.registry.v1.Op
+	(*ChangeSet)(nil),                // 31: argus.registry.v1.ChangeSet
+	(*GetOntologyRequest)(nil),       // 32: argus.registry.v1.GetOntologyRequest
+	(*GetOntologyResponse)(nil),      // 33: argus.registry.v1.GetOntologyResponse
+	(*GetElementRequest)(nil),        // 34: argus.registry.v1.GetElementRequest
+	(*FindElementRequest)(nil),       // 35: argus.registry.v1.FindElementRequest
+	(*GetElementResponse)(nil),       // 36: argus.registry.v1.GetElementResponse
+	(*HierarchyRequest)(nil),         // 37: argus.registry.v1.HierarchyRequest
+	(*HierarchyResponse)(nil),        // 38: argus.registry.v1.HierarchyResponse
+	(*IsARequest)(nil),               // 39: argus.registry.v1.IsARequest
+	(*IsAResponse)(nil),              // 40: argus.registry.v1.IsAResponse
+	(*ApplyRequest)(nil),             // 41: argus.registry.v1.ApplyRequest
+	(*OpFailure)(nil),                // 42: argus.registry.v1.OpFailure
+	(*ApplyResponse)(nil),            // 43: argus.registry.v1.ApplyResponse
+	(*UndoRequest)(nil),              // 44: argus.registry.v1.UndoRequest
+	(*ListChangeSetsRequest)(nil),    // 45: argus.registry.v1.ListChangeSetsRequest
+	(*ListChangeSetsResponse)(nil),   // 46: argus.registry.v1.ListChangeSetsResponse
+	(*DiffRequest)(nil),              // 47: argus.registry.v1.DiffRequest
+	(*ElementChange)(nil),            // 48: argus.registry.v1.ElementChange
+	(*DiffResponse)(nil),             // 49: argus.registry.v1.DiffResponse
+	(*Issue)(nil),                    // 50: argus.registry.v1.Issue
+	(*ValidateRequest)(nil),          // 51: argus.registry.v1.ValidateRequest
+	(*ValidateResponse)(nil),         // 52: argus.registry.v1.ValidateResponse
+	(*ExportRequest)(nil),            // 53: argus.registry.v1.ExportRequest
+	(*ExportResponse)(nil),           // 54: argus.registry.v1.ExportResponse
+	(*GetDocumentRequest)(nil),       // 55: argus.registry.v1.GetDocumentRequest
+	(*GetGraphRequest)(nil),          // 56: argus.registry.v1.GetGraphRequest
+	(*GetPageRequest)(nil),           // 57: argus.registry.v1.GetPageRequest
+	(*ListVersionsRequest)(nil),      // 58: argus.registry.v1.ListVersionsRequest
+	(*CompareVersionsRequest)(nil),   // 59: argus.registry.v1.CompareVersionsRequest
+	(*CheckOntologyRequest)(nil),     // 60: argus.registry.v1.CheckOntologyRequest
+	(*EditOntologyRequest)(nil),      // 61: argus.registry.v1.EditOntologyRequest
+	(*PinElementRequest)(nil),        // 62: argus.registry.v1.PinElementRequest
+	(*CreateDraftRequest)(nil),       // 63: argus.registry.v1.CreateDraftRequest
+	(*ApplyDraftRequest)(nil),        // 64: argus.registry.v1.ApplyDraftRequest
+	(*ListChangesRequest)(nil),       // 65: argus.registry.v1.ListChangesRequest
+	(*GetChangeRequest)(nil),         // 66: argus.registry.v1.GetChangeRequest
+	(*DecideChangeRequest)(nil),      // 67: argus.registry.v1.DecideChangeRequest
+	(*RevertChangeRequest)(nil),      // 68: argus.registry.v1.RevertChangeRequest
+	(*ListDuplicatesRequest)(nil),    // 69: argus.registry.v1.ListDuplicatesRequest
+	(*CompareElementsRequest)(nil),   // 70: argus.registry.v1.CompareElementsRequest
+	(*CheckupRequest)(nil),           // 71: argus.registry.v1.CheckupRequest
+	(*SetAsideRequest)(nil),          // 72: argus.registry.v1.SetAsideRequest
+	(*GetUsesRequest)(nil),           // 73: argus.registry.v1.GetUsesRequest
+	(*KeepApartRequest)(nil),         // 74: argus.registry.v1.KeepApartRequest
+	(*OpDecision)(nil),               // 75: argus.registry.v1.OpDecision
+	(*PlanSplitRequest)(nil),         // 76: argus.registry.v1.PlanSplitRequest
+	(*OntologySource)(nil),           // 77: argus.registry.v1.OntologySource
+	(*ElementChoice)(nil),            // 78: argus.registry.v1.ElementChoice
+	(*CompareOntologiesRequest)(nil), // 79: argus.registry.v1.CompareOntologiesRequest
+	(*MergeOntologyRequest)(nil),     // 80: argus.registry.v1.MergeOntologyRequest
+	(*PlanOntologySplitRequest)(nil), // 81: argus.registry.v1.PlanOntologySplitRequest
+	(*SplitOntologyRequest)(nil),     // 82: argus.registry.v1.SplitOntologyRequest
+	nil,                              // 83: argus.registry.v1.Issue.DetailEntry
+	nil,                              // 84: argus.registry.v1.ValidateResponse.CountsEntry
+	(*v1.Validity)(nil),              // 85: argus.common.v1.Validity
+	(v1.ReviewStatus)(0),             // 86: argus.common.v1.ReviewStatus
+	(*v1.Author)(nil),                // 87: argus.common.v1.Author
+	(*v1.Scope)(nil),                 // 88: argus.common.v1.Scope
+	(*v1.TimePoint)(nil),             // 89: argus.common.v1.TimePoint
+	(*v1.PageRequest)(nil),           // 90: argus.common.v1.PageRequest
+	(*v1.PageResponse)(nil),          // 91: argus.common.v1.PageResponse
+	(*structpb.Struct)(nil),          // 92: google.protobuf.Struct
+	(*v1.Items)(nil),                 // 93: argus.common.v1.Items
 }
 var file_argus_registry_v1_registry_proto_depIdxs = []int32{
 	0,   // 0: argus.registry.v1.ClassDef.status:type_name -> argus.registry.v1.Status
 	1,   // 1: argus.registry.v1.ClassDef.origin:type_name -> argus.registry.v1.Origin
-	80,  // 2: argus.registry.v1.ClassDef.validity:type_name -> argus.common.v1.Validity
-	81,  // 3: argus.registry.v1.ClassDef.review:type_name -> argus.common.v1.ReviewStatus
-	2,   // 4: argus.registry.v1.PropertyDef.kind:type_name -> argus.registry.v1.PropertyKind
-	3,   // 5: argus.registry.v1.PropertyDef.cardinality:type_name -> argus.registry.v1.Cardinality
-	0,   // 6: argus.registry.v1.PropertyDef.status:type_name -> argus.registry.v1.Status
-	1,   // 7: argus.registry.v1.PropertyDef.origin:type_name -> argus.registry.v1.Origin
-	80,  // 8: argus.registry.v1.PropertyDef.validity:type_name -> argus.common.v1.Validity
-	81,  // 9: argus.registry.v1.PropertyDef.review:type_name -> argus.common.v1.ReviewStatus
-	7,   // 10: argus.registry.v1.Ontology.version:type_name -> argus.registry.v1.Version
-	5,   // 11: argus.registry.v1.Ontology.classes:type_name -> argus.registry.v1.ClassDef
-	6,   // 12: argus.registry.v1.Ontology.properties:type_name -> argus.registry.v1.PropertyDef
-	80,  // 13: argus.registry.v1.AddClass.validity:type_name -> argus.common.v1.Validity
-	2,   // 14: argus.registry.v1.AddProperty.kind:type_name -> argus.registry.v1.PropertyKind
-	3,   // 15: argus.registry.v1.AddProperty.cardinality:type_name -> argus.registry.v1.Cardinality
-	80,  // 16: argus.registry.v1.AddProperty.validity:type_name -> argus.common.v1.Validity
-	16,  // 17: argus.registry.v1.Split.into:type_name -> argus.registry.v1.SplitPart
-	80,  // 18: argus.registry.v1.SetValidity.validity:type_name -> argus.common.v1.Validity
-	3,   // 19: argus.registry.v1.SetCardinality.cardinality:type_name -> argus.registry.v1.Cardinality
-	9,   // 20: argus.registry.v1.Op.add_class:type_name -> argus.registry.v1.AddClass
-	10,  // 21: argus.registry.v1.Op.add_property:type_name -> argus.registry.v1.AddProperty
-	11,  // 22: argus.registry.v1.Op.rename:type_name -> argus.registry.v1.Rename
-	12,  // 23: argus.registry.v1.Op.set_definition:type_name -> argus.registry.v1.SetDefinition
-	13,  // 24: argus.registry.v1.Op.add_alias:type_name -> argus.registry.v1.Alias
-	13,  // 25: argus.registry.v1.Op.remove_alias:type_name -> argus.registry.v1.Alias
-	14,  // 26: argus.registry.v1.Op.set_parent:type_name -> argus.registry.v1.SetParent
-	15,  // 27: argus.registry.v1.Op.merge:type_name -> argus.registry.v1.Merge
-	17,  // 28: argus.registry.v1.Op.split:type_name -> argus.registry.v1.Split
-	18,  // 29: argus.registry.v1.Op.deprecate:type_name -> argus.registry.v1.Deprecate
-	19,  // 30: argus.registry.v1.Op.set_validity:type_name -> argus.registry.v1.SetValidity
-	20,  // 31: argus.registry.v1.Op.set_domain_range:type_name -> argus.registry.v1.SetDomainRange
-	21,  // 32: argus.registry.v1.Op.set_cardinality:type_name -> argus.registry.v1.SetCardinality
-	22,  // 33: argus.registry.v1.Op.set_disjoint:type_name -> argus.registry.v1.SetDisjoint
-	23,  // 34: argus.registry.v1.Op.set_key:type_name -> argus.registry.v1.SetKey
-	25,  // 35: argus.registry.v1.Op.lock:type_name -> argus.registry.v1.Lock
-	26,  // 36: argus.registry.v1.Op.restore:type_name -> argus.registry.v1.Restore
-	27,  // 37: argus.registry.v1.Op.noop:type_name -> argus.registry.v1.Noop
-	24,  // 38: argus.registry.v1.Op.set_fixed:type_name -> argus.registry.v1.SetFixed
-	7,   // 39: argus.registry.v1.ChangeSet.version:type_name -> argus.registry.v1.Version
-	82,  // 40: argus.registry.v1.ChangeSet.author:type_name -> argus.common.v1.Author
-	28,  // 41: argus.registry.v1.ChangeSet.ops:type_name -> argus.registry.v1.Op
-	7,   // 42: argus.registry.v1.ChangeSet.base_version:type_name -> argus.registry.v1.Version
-	83,  // 43: argus.registry.v1.GetOntologyRequest.scope:type_name -> argus.common.v1.Scope
-	84,  // 44: argus.registry.v1.GetOntologyRequest.at:type_name -> argus.common.v1.TimePoint
-	7,   // 45: argus.registry.v1.GetOntologyRequest.version:type_name -> argus.registry.v1.Version
-	8,   // 46: argus.registry.v1.GetOntologyResponse.ontology:type_name -> argus.registry.v1.Ontology
-	83,  // 47: argus.registry.v1.GetElementRequest.scope:type_name -> argus.common.v1.Scope
-	84,  // 48: argus.registry.v1.GetElementRequest.at:type_name -> argus.common.v1.TimePoint
-	83,  // 49: argus.registry.v1.FindElementRequest.scope:type_name -> argus.common.v1.Scope
-	2,   // 50: argus.registry.v1.FindElementRequest.property_kind:type_name -> argus.registry.v1.PropertyKind
-	84,  // 51: argus.registry.v1.FindElementRequest.at:type_name -> argus.common.v1.TimePoint
-	5,   // 52: argus.registry.v1.GetElementResponse.class_def:type_name -> argus.registry.v1.ClassDef
-	6,   // 53: argus.registry.v1.GetElementResponse.property_def:type_name -> argus.registry.v1.PropertyDef
-	83,  // 54: argus.registry.v1.HierarchyRequest.scope:type_name -> argus.common.v1.Scope
-	84,  // 55: argus.registry.v1.HierarchyRequest.at:type_name -> argus.common.v1.TimePoint
-	83,  // 56: argus.registry.v1.IsARequest.scope:type_name -> argus.common.v1.Scope
-	84,  // 57: argus.registry.v1.IsARequest.at:type_name -> argus.common.v1.TimePoint
-	83,  // 58: argus.registry.v1.ApplyRequest.scope:type_name -> argus.common.v1.Scope
-	28,  // 59: argus.registry.v1.ApplyRequest.ops:type_name -> argus.registry.v1.Op
-	82,  // 60: argus.registry.v1.ApplyRequest.author:type_name -> argus.common.v1.Author
-	29,  // 61: argus.registry.v1.ApplyResponse.change_set:type_name -> argus.registry.v1.ChangeSet
-	7,   // 62: argus.registry.v1.ApplyResponse.version:type_name -> argus.registry.v1.Version
-	40,  // 63: argus.registry.v1.ApplyResponse.failures:type_name -> argus.registry.v1.OpFailure
-	83,  // 64: argus.registry.v1.UndoRequest.scope:type_name -> argus.common.v1.Scope
-	82,  // 65: argus.registry.v1.UndoRequest.author:type_name -> argus.common.v1.Author
-	83,  // 66: argus.registry.v1.ListChangeSetsRequest.scope:type_name -> argus.common.v1.Scope
-	85,  // 67: argus.registry.v1.ListChangeSetsRequest.page:type_name -> argus.common.v1.PageRequest
-	29,  // 68: argus.registry.v1.ListChangeSetsResponse.change_sets:type_name -> argus.registry.v1.ChangeSet
-	86,  // 69: argus.registry.v1.ListChangeSetsResponse.page:type_name -> argus.common.v1.PageResponse
-	83,  // 70: argus.registry.v1.DiffRequest.scope:type_name -> argus.common.v1.Scope
-	7,   // 71: argus.registry.v1.DiffRequest.from:type_name -> argus.registry.v1.Version
-	7,   // 72: argus.registry.v1.DiffRequest.to:type_name -> argus.registry.v1.Version
-	46,  // 73: argus.registry.v1.DiffResponse.added:type_name -> argus.registry.v1.ElementChange
-	46,  // 74: argus.registry.v1.DiffResponse.removed:type_name -> argus.registry.v1.ElementChange
-	46,  // 75: argus.registry.v1.DiffResponse.changed:type_name -> argus.registry.v1.ElementChange
-	4,   // 76: argus.registry.v1.Issue.severity:type_name -> argus.registry.v1.Severity
-	78,  // 77: argus.registry.v1.Issue.detail:type_name -> argus.registry.v1.Issue.DetailEntry
-	83,  // 78: argus.registry.v1.ValidateRequest.scope:type_name -> argus.common.v1.Scope
-	48,  // 79: argus.registry.v1.ValidateResponse.issues:type_name -> argus.registry.v1.Issue
-	79,  // 80: argus.registry.v1.ValidateResponse.counts:type_name -> argus.registry.v1.ValidateResponse.CountsEntry
-	7,   // 81: argus.registry.v1.ValidateResponse.version:type_name -> argus.registry.v1.Version
-	83,  // 82: argus.registry.v1.ExportRequest.scope:type_name -> argus.common.v1.Scope
-	84,  // 83: argus.registry.v1.ExportRequest.at:type_name -> argus.common.v1.TimePoint
-	7,   // 84: argus.registry.v1.ExportRequest.version:type_name -> argus.registry.v1.Version
-	83,  // 85: argus.registry.v1.GetDocumentRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 86: argus.registry.v1.GetGraphRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 87: argus.registry.v1.GetPageRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 88: argus.registry.v1.ListVersionsRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 89: argus.registry.v1.CompareVersionsRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 90: argus.registry.v1.CheckOntologyRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 91: argus.registry.v1.EditOntologyRequest.scope:type_name -> argus.common.v1.Scope
-	87,  // 92: argus.registry.v1.EditOntologyRequest.ops:type_name -> google.protobuf.Struct
-	83,  // 93: argus.registry.v1.PinElementRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 94: argus.registry.v1.CreateDraftRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 95: argus.registry.v1.ApplyDraftRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 96: argus.registry.v1.ListChangesRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 97: argus.registry.v1.GetChangeRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 98: argus.registry.v1.DecideChangeRequest.scope:type_name -> argus.common.v1.Scope
-	70,  // 99: argus.registry.v1.DecideChangeRequest.decisions:type_name -> argus.registry.v1.OpDecision
-	83,  // 100: argus.registry.v1.RevertChangeRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 101: argus.registry.v1.ListDuplicatesRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 102: argus.registry.v1.CompareElementsRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 103: argus.registry.v1.KeepApartRequest.scope:type_name -> argus.common.v1.Scope
-	87,  // 104: argus.registry.v1.OpDecision.op:type_name -> google.protobuf.Struct
-	83,  // 105: argus.registry.v1.PlanSplitRequest.scope:type_name -> argus.common.v1.Scope
-	87,  // 106: argus.registry.v1.PlanSplitRequest.op:type_name -> google.protobuf.Struct
-	83,  // 107: argus.registry.v1.CompareOntologiesRequest.scope:type_name -> argus.common.v1.Scope
-	72,  // 108: argus.registry.v1.CompareOntologiesRequest.from:type_name -> argus.registry.v1.OntologySource
-	73,  // 109: argus.registry.v1.CompareOntologiesRequest.choices:type_name -> argus.registry.v1.ElementChoice
-	83,  // 110: argus.registry.v1.MergeOntologyRequest.scope:type_name -> argus.common.v1.Scope
-	72,  // 111: argus.registry.v1.MergeOntologyRequest.from:type_name -> argus.registry.v1.OntologySource
-	73,  // 112: argus.registry.v1.MergeOntologyRequest.choices:type_name -> argus.registry.v1.ElementChoice
-	83,  // 113: argus.registry.v1.PlanOntologySplitRequest.scope:type_name -> argus.common.v1.Scope
-	83,  // 114: argus.registry.v1.SplitOntologyRequest.scope:type_name -> argus.common.v1.Scope
-	30,  // 115: argus.registry.v1.RegistryService.GetOntology:input_type -> argus.registry.v1.GetOntologyRequest
-	32,  // 116: argus.registry.v1.RegistryService.GetElement:input_type -> argus.registry.v1.GetElementRequest
-	33,  // 117: argus.registry.v1.RegistryService.FindElement:input_type -> argus.registry.v1.FindElementRequest
-	35,  // 118: argus.registry.v1.RegistryService.Hierarchy:input_type -> argus.registry.v1.HierarchyRequest
-	37,  // 119: argus.registry.v1.RegistryService.IsA:input_type -> argus.registry.v1.IsARequest
-	39,  // 120: argus.registry.v1.RegistryService.Apply:input_type -> argus.registry.v1.ApplyRequest
-	42,  // 121: argus.registry.v1.RegistryService.Undo:input_type -> argus.registry.v1.UndoRequest
-	43,  // 122: argus.registry.v1.RegistryService.ListChangeSets:input_type -> argus.registry.v1.ListChangeSetsRequest
-	45,  // 123: argus.registry.v1.RegistryService.Diff:input_type -> argus.registry.v1.DiffRequest
-	49,  // 124: argus.registry.v1.RegistryService.Validate:input_type -> argus.registry.v1.ValidateRequest
-	51,  // 125: argus.registry.v1.RegistryService.Export:input_type -> argus.registry.v1.ExportRequest
-	53,  // 126: argus.registry.v1.OntologyService.GetDocument:input_type -> argus.registry.v1.GetDocumentRequest
-	54,  // 127: argus.registry.v1.OntologyService.GetGraph:input_type -> argus.registry.v1.GetGraphRequest
-	55,  // 128: argus.registry.v1.OntologyService.GetPage:input_type -> argus.registry.v1.GetPageRequest
-	56,  // 129: argus.registry.v1.OntologyService.ListVersions:input_type -> argus.registry.v1.ListVersionsRequest
-	57,  // 130: argus.registry.v1.OntologyService.CompareVersions:input_type -> argus.registry.v1.CompareVersionsRequest
-	58,  // 131: argus.registry.v1.OntologyService.CheckOntology:input_type -> argus.registry.v1.CheckOntologyRequest
-	59,  // 132: argus.registry.v1.OntologyService.EditOntology:input_type -> argus.registry.v1.EditOntologyRequest
-	60,  // 133: argus.registry.v1.OntologyService.PinElement:input_type -> argus.registry.v1.PinElementRequest
-	61,  // 134: argus.registry.v1.OntologyService.CreateDraft:input_type -> argus.registry.v1.CreateDraftRequest
-	62,  // 135: argus.registry.v1.OntologyService.ApplyDraft:input_type -> argus.registry.v1.ApplyDraftRequest
-	63,  // 136: argus.registry.v1.OntologyService.ListChanges:input_type -> argus.registry.v1.ListChangesRequest
-	64,  // 137: argus.registry.v1.OntologyService.GetChange:input_type -> argus.registry.v1.GetChangeRequest
-	65,  // 138: argus.registry.v1.OntologyService.DecideChange:input_type -> argus.registry.v1.DecideChangeRequest
-	66,  // 139: argus.registry.v1.OntologyService.RevertChange:input_type -> argus.registry.v1.RevertChangeRequest
-	67,  // 140: argus.registry.v1.OntologyService.ListDuplicates:input_type -> argus.registry.v1.ListDuplicatesRequest
-	68,  // 141: argus.registry.v1.OntologyService.CompareElements:input_type -> argus.registry.v1.CompareElementsRequest
-	69,  // 142: argus.registry.v1.OntologyService.KeepApart:input_type -> argus.registry.v1.KeepApartRequest
-	71,  // 143: argus.registry.v1.OntologyService.PlanSplit:input_type -> argus.registry.v1.PlanSplitRequest
-	74,  // 144: argus.registry.v1.OntologyService.CompareOntologies:input_type -> argus.registry.v1.CompareOntologiesRequest
-	75,  // 145: argus.registry.v1.OntologyService.MergeOntology:input_type -> argus.registry.v1.MergeOntologyRequest
-	76,  // 146: argus.registry.v1.OntologyService.PlanOntologySplit:input_type -> argus.registry.v1.PlanOntologySplitRequest
-	77,  // 147: argus.registry.v1.OntologyService.SplitOntology:input_type -> argus.registry.v1.SplitOntologyRequest
-	31,  // 148: argus.registry.v1.RegistryService.GetOntology:output_type -> argus.registry.v1.GetOntologyResponse
-	34,  // 149: argus.registry.v1.RegistryService.GetElement:output_type -> argus.registry.v1.GetElementResponse
-	34,  // 150: argus.registry.v1.RegistryService.FindElement:output_type -> argus.registry.v1.GetElementResponse
-	36,  // 151: argus.registry.v1.RegistryService.Hierarchy:output_type -> argus.registry.v1.HierarchyResponse
-	38,  // 152: argus.registry.v1.RegistryService.IsA:output_type -> argus.registry.v1.IsAResponse
-	41,  // 153: argus.registry.v1.RegistryService.Apply:output_type -> argus.registry.v1.ApplyResponse
-	41,  // 154: argus.registry.v1.RegistryService.Undo:output_type -> argus.registry.v1.ApplyResponse
-	44,  // 155: argus.registry.v1.RegistryService.ListChangeSets:output_type -> argus.registry.v1.ListChangeSetsResponse
-	47,  // 156: argus.registry.v1.RegistryService.Diff:output_type -> argus.registry.v1.DiffResponse
-	50,  // 157: argus.registry.v1.RegistryService.Validate:output_type -> argus.registry.v1.ValidateResponse
-	52,  // 158: argus.registry.v1.RegistryService.Export:output_type -> argus.registry.v1.ExportResponse
-	87,  // 159: argus.registry.v1.OntologyService.GetDocument:output_type -> google.protobuf.Struct
-	87,  // 160: argus.registry.v1.OntologyService.GetGraph:output_type -> google.protobuf.Struct
-	87,  // 161: argus.registry.v1.OntologyService.GetPage:output_type -> google.protobuf.Struct
-	88,  // 162: argus.registry.v1.OntologyService.ListVersions:output_type -> argus.common.v1.Items
-	87,  // 163: argus.registry.v1.OntologyService.CompareVersions:output_type -> google.protobuf.Struct
-	87,  // 164: argus.registry.v1.OntologyService.CheckOntology:output_type -> google.protobuf.Struct
-	87,  // 165: argus.registry.v1.OntologyService.EditOntology:output_type -> google.protobuf.Struct
-	87,  // 166: argus.registry.v1.OntologyService.PinElement:output_type -> google.protobuf.Struct
-	87,  // 167: argus.registry.v1.OntologyService.CreateDraft:output_type -> google.protobuf.Struct
-	87,  // 168: argus.registry.v1.OntologyService.ApplyDraft:output_type -> google.protobuf.Struct
-	88,  // 169: argus.registry.v1.OntologyService.ListChanges:output_type -> argus.common.v1.Items
-	87,  // 170: argus.registry.v1.OntologyService.GetChange:output_type -> google.protobuf.Struct
-	87,  // 171: argus.registry.v1.OntologyService.DecideChange:output_type -> google.protobuf.Struct
-	87,  // 172: argus.registry.v1.OntologyService.RevertChange:output_type -> google.protobuf.Struct
-	87,  // 173: argus.registry.v1.OntologyService.ListDuplicates:output_type -> google.protobuf.Struct
-	87,  // 174: argus.registry.v1.OntologyService.CompareElements:output_type -> google.protobuf.Struct
-	87,  // 175: argus.registry.v1.OntologyService.KeepApart:output_type -> google.protobuf.Struct
-	87,  // 176: argus.registry.v1.OntologyService.PlanSplit:output_type -> google.protobuf.Struct
-	87,  // 177: argus.registry.v1.OntologyService.CompareOntologies:output_type -> google.protobuf.Struct
-	87,  // 178: argus.registry.v1.OntologyService.MergeOntology:output_type -> google.protobuf.Struct
-	87,  // 179: argus.registry.v1.OntologyService.PlanOntologySplit:output_type -> google.protobuf.Struct
-	87,  // 180: argus.registry.v1.OntologyService.SplitOntology:output_type -> google.protobuf.Struct
-	148, // [148:181] is the sub-list for method output_type
-	115, // [115:148] is the sub-list for method input_type
-	115, // [115:115] is the sub-list for extension type_name
-	115, // [115:115] is the sub-list for extension extendee
-	0,   // [0:115] is the sub-list for field type_name
+	85,  // 2: argus.registry.v1.ClassDef.validity:type_name -> argus.common.v1.Validity
+	86,  // 3: argus.registry.v1.ClassDef.review:type_name -> argus.common.v1.ReviewStatus
+	25,  // 4: argus.registry.v1.ClassDef.phase_out:type_name -> argus.registry.v1.PhaseOut
+	2,   // 5: argus.registry.v1.PropertyDef.kind:type_name -> argus.registry.v1.PropertyKind
+	3,   // 6: argus.registry.v1.PropertyDef.cardinality:type_name -> argus.registry.v1.Cardinality
+	0,   // 7: argus.registry.v1.PropertyDef.status:type_name -> argus.registry.v1.Status
+	1,   // 8: argus.registry.v1.PropertyDef.origin:type_name -> argus.registry.v1.Origin
+	85,  // 9: argus.registry.v1.PropertyDef.validity:type_name -> argus.common.v1.Validity
+	86,  // 10: argus.registry.v1.PropertyDef.review:type_name -> argus.common.v1.ReviewStatus
+	25,  // 11: argus.registry.v1.PropertyDef.phase_out:type_name -> argus.registry.v1.PhaseOut
+	7,   // 12: argus.registry.v1.Ontology.version:type_name -> argus.registry.v1.Version
+	5,   // 13: argus.registry.v1.Ontology.classes:type_name -> argus.registry.v1.ClassDef
+	6,   // 14: argus.registry.v1.Ontology.properties:type_name -> argus.registry.v1.PropertyDef
+	85,  // 15: argus.registry.v1.AddClass.validity:type_name -> argus.common.v1.Validity
+	2,   // 16: argus.registry.v1.AddProperty.kind:type_name -> argus.registry.v1.PropertyKind
+	3,   // 17: argus.registry.v1.AddProperty.cardinality:type_name -> argus.registry.v1.Cardinality
+	85,  // 18: argus.registry.v1.AddProperty.validity:type_name -> argus.common.v1.Validity
+	16,  // 19: argus.registry.v1.Split.into:type_name -> argus.registry.v1.SplitPart
+	85,  // 20: argus.registry.v1.SetValidity.validity:type_name -> argus.common.v1.Validity
+	3,   // 21: argus.registry.v1.SetCardinality.cardinality:type_name -> argus.registry.v1.Cardinality
+	9,   // 22: argus.registry.v1.Op.add_class:type_name -> argus.registry.v1.AddClass
+	10,  // 23: argus.registry.v1.Op.add_property:type_name -> argus.registry.v1.AddProperty
+	11,  // 24: argus.registry.v1.Op.rename:type_name -> argus.registry.v1.Rename
+	12,  // 25: argus.registry.v1.Op.set_definition:type_name -> argus.registry.v1.SetDefinition
+	13,  // 26: argus.registry.v1.Op.add_alias:type_name -> argus.registry.v1.Alias
+	13,  // 27: argus.registry.v1.Op.remove_alias:type_name -> argus.registry.v1.Alias
+	14,  // 28: argus.registry.v1.Op.set_parent:type_name -> argus.registry.v1.SetParent
+	15,  // 29: argus.registry.v1.Op.merge:type_name -> argus.registry.v1.Merge
+	17,  // 30: argus.registry.v1.Op.split:type_name -> argus.registry.v1.Split
+	18,  // 31: argus.registry.v1.Op.deprecate:type_name -> argus.registry.v1.Deprecate
+	19,  // 32: argus.registry.v1.Op.set_validity:type_name -> argus.registry.v1.SetValidity
+	20,  // 33: argus.registry.v1.Op.set_domain_range:type_name -> argus.registry.v1.SetDomainRange
+	21,  // 34: argus.registry.v1.Op.set_cardinality:type_name -> argus.registry.v1.SetCardinality
+	22,  // 35: argus.registry.v1.Op.set_disjoint:type_name -> argus.registry.v1.SetDisjoint
+	23,  // 36: argus.registry.v1.Op.set_key:type_name -> argus.registry.v1.SetKey
+	27,  // 37: argus.registry.v1.Op.lock:type_name -> argus.registry.v1.Lock
+	28,  // 38: argus.registry.v1.Op.restore:type_name -> argus.registry.v1.Restore
+	29,  // 39: argus.registry.v1.Op.noop:type_name -> argus.registry.v1.Noop
+	24,  // 40: argus.registry.v1.Op.set_fixed:type_name -> argus.registry.v1.SetFixed
+	25,  // 41: argus.registry.v1.Op.phase_out:type_name -> argus.registry.v1.PhaseOut
+	26,  // 42: argus.registry.v1.Op.set_good_for:type_name -> argus.registry.v1.SetGoodFor
+	7,   // 43: argus.registry.v1.ChangeSet.version:type_name -> argus.registry.v1.Version
+	87,  // 44: argus.registry.v1.ChangeSet.author:type_name -> argus.common.v1.Author
+	30,  // 45: argus.registry.v1.ChangeSet.ops:type_name -> argus.registry.v1.Op
+	7,   // 46: argus.registry.v1.ChangeSet.base_version:type_name -> argus.registry.v1.Version
+	88,  // 47: argus.registry.v1.GetOntologyRequest.scope:type_name -> argus.common.v1.Scope
+	89,  // 48: argus.registry.v1.GetOntologyRequest.at:type_name -> argus.common.v1.TimePoint
+	7,   // 49: argus.registry.v1.GetOntologyRequest.version:type_name -> argus.registry.v1.Version
+	8,   // 50: argus.registry.v1.GetOntologyResponse.ontology:type_name -> argus.registry.v1.Ontology
+	88,  // 51: argus.registry.v1.GetElementRequest.scope:type_name -> argus.common.v1.Scope
+	89,  // 52: argus.registry.v1.GetElementRequest.at:type_name -> argus.common.v1.TimePoint
+	88,  // 53: argus.registry.v1.FindElementRequest.scope:type_name -> argus.common.v1.Scope
+	2,   // 54: argus.registry.v1.FindElementRequest.property_kind:type_name -> argus.registry.v1.PropertyKind
+	89,  // 55: argus.registry.v1.FindElementRequest.at:type_name -> argus.common.v1.TimePoint
+	5,   // 56: argus.registry.v1.GetElementResponse.class_def:type_name -> argus.registry.v1.ClassDef
+	6,   // 57: argus.registry.v1.GetElementResponse.property_def:type_name -> argus.registry.v1.PropertyDef
+	88,  // 58: argus.registry.v1.HierarchyRequest.scope:type_name -> argus.common.v1.Scope
+	89,  // 59: argus.registry.v1.HierarchyRequest.at:type_name -> argus.common.v1.TimePoint
+	88,  // 60: argus.registry.v1.IsARequest.scope:type_name -> argus.common.v1.Scope
+	89,  // 61: argus.registry.v1.IsARequest.at:type_name -> argus.common.v1.TimePoint
+	88,  // 62: argus.registry.v1.ApplyRequest.scope:type_name -> argus.common.v1.Scope
+	30,  // 63: argus.registry.v1.ApplyRequest.ops:type_name -> argus.registry.v1.Op
+	87,  // 64: argus.registry.v1.ApplyRequest.author:type_name -> argus.common.v1.Author
+	31,  // 65: argus.registry.v1.ApplyResponse.change_set:type_name -> argus.registry.v1.ChangeSet
+	7,   // 66: argus.registry.v1.ApplyResponse.version:type_name -> argus.registry.v1.Version
+	42,  // 67: argus.registry.v1.ApplyResponse.failures:type_name -> argus.registry.v1.OpFailure
+	88,  // 68: argus.registry.v1.UndoRequest.scope:type_name -> argus.common.v1.Scope
+	87,  // 69: argus.registry.v1.UndoRequest.author:type_name -> argus.common.v1.Author
+	88,  // 70: argus.registry.v1.ListChangeSetsRequest.scope:type_name -> argus.common.v1.Scope
+	90,  // 71: argus.registry.v1.ListChangeSetsRequest.page:type_name -> argus.common.v1.PageRequest
+	31,  // 72: argus.registry.v1.ListChangeSetsResponse.change_sets:type_name -> argus.registry.v1.ChangeSet
+	91,  // 73: argus.registry.v1.ListChangeSetsResponse.page:type_name -> argus.common.v1.PageResponse
+	88,  // 74: argus.registry.v1.DiffRequest.scope:type_name -> argus.common.v1.Scope
+	7,   // 75: argus.registry.v1.DiffRequest.from:type_name -> argus.registry.v1.Version
+	7,   // 76: argus.registry.v1.DiffRequest.to:type_name -> argus.registry.v1.Version
+	48,  // 77: argus.registry.v1.DiffResponse.added:type_name -> argus.registry.v1.ElementChange
+	48,  // 78: argus.registry.v1.DiffResponse.removed:type_name -> argus.registry.v1.ElementChange
+	48,  // 79: argus.registry.v1.DiffResponse.changed:type_name -> argus.registry.v1.ElementChange
+	4,   // 80: argus.registry.v1.Issue.severity:type_name -> argus.registry.v1.Severity
+	83,  // 81: argus.registry.v1.Issue.detail:type_name -> argus.registry.v1.Issue.DetailEntry
+	88,  // 82: argus.registry.v1.ValidateRequest.scope:type_name -> argus.common.v1.Scope
+	50,  // 83: argus.registry.v1.ValidateResponse.issues:type_name -> argus.registry.v1.Issue
+	84,  // 84: argus.registry.v1.ValidateResponse.counts:type_name -> argus.registry.v1.ValidateResponse.CountsEntry
+	7,   // 85: argus.registry.v1.ValidateResponse.version:type_name -> argus.registry.v1.Version
+	88,  // 86: argus.registry.v1.ExportRequest.scope:type_name -> argus.common.v1.Scope
+	89,  // 87: argus.registry.v1.ExportRequest.at:type_name -> argus.common.v1.TimePoint
+	7,   // 88: argus.registry.v1.ExportRequest.version:type_name -> argus.registry.v1.Version
+	88,  // 89: argus.registry.v1.GetDocumentRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 90: argus.registry.v1.GetGraphRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 91: argus.registry.v1.GetPageRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 92: argus.registry.v1.ListVersionsRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 93: argus.registry.v1.CompareVersionsRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 94: argus.registry.v1.CheckOntologyRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 95: argus.registry.v1.EditOntologyRequest.scope:type_name -> argus.common.v1.Scope
+	92,  // 96: argus.registry.v1.EditOntologyRequest.ops:type_name -> google.protobuf.Struct
+	88,  // 97: argus.registry.v1.PinElementRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 98: argus.registry.v1.CreateDraftRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 99: argus.registry.v1.ApplyDraftRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 100: argus.registry.v1.ListChangesRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 101: argus.registry.v1.GetChangeRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 102: argus.registry.v1.DecideChangeRequest.scope:type_name -> argus.common.v1.Scope
+	75,  // 103: argus.registry.v1.DecideChangeRequest.decisions:type_name -> argus.registry.v1.OpDecision
+	88,  // 104: argus.registry.v1.RevertChangeRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 105: argus.registry.v1.ListDuplicatesRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 106: argus.registry.v1.CompareElementsRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 107: argus.registry.v1.CheckupRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 108: argus.registry.v1.SetAsideRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 109: argus.registry.v1.GetUsesRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 110: argus.registry.v1.KeepApartRequest.scope:type_name -> argus.common.v1.Scope
+	92,  // 111: argus.registry.v1.OpDecision.op:type_name -> google.protobuf.Struct
+	88,  // 112: argus.registry.v1.PlanSplitRequest.scope:type_name -> argus.common.v1.Scope
+	92,  // 113: argus.registry.v1.PlanSplitRequest.op:type_name -> google.protobuf.Struct
+	88,  // 114: argus.registry.v1.CompareOntologiesRequest.scope:type_name -> argus.common.v1.Scope
+	77,  // 115: argus.registry.v1.CompareOntologiesRequest.from:type_name -> argus.registry.v1.OntologySource
+	78,  // 116: argus.registry.v1.CompareOntologiesRequest.choices:type_name -> argus.registry.v1.ElementChoice
+	88,  // 117: argus.registry.v1.MergeOntologyRequest.scope:type_name -> argus.common.v1.Scope
+	77,  // 118: argus.registry.v1.MergeOntologyRequest.from:type_name -> argus.registry.v1.OntologySource
+	78,  // 119: argus.registry.v1.MergeOntologyRequest.choices:type_name -> argus.registry.v1.ElementChoice
+	88,  // 120: argus.registry.v1.PlanOntologySplitRequest.scope:type_name -> argus.common.v1.Scope
+	88,  // 121: argus.registry.v1.SplitOntologyRequest.scope:type_name -> argus.common.v1.Scope
+	32,  // 122: argus.registry.v1.RegistryService.GetOntology:input_type -> argus.registry.v1.GetOntologyRequest
+	34,  // 123: argus.registry.v1.RegistryService.GetElement:input_type -> argus.registry.v1.GetElementRequest
+	35,  // 124: argus.registry.v1.RegistryService.FindElement:input_type -> argus.registry.v1.FindElementRequest
+	37,  // 125: argus.registry.v1.RegistryService.Hierarchy:input_type -> argus.registry.v1.HierarchyRequest
+	39,  // 126: argus.registry.v1.RegistryService.IsA:input_type -> argus.registry.v1.IsARequest
+	41,  // 127: argus.registry.v1.RegistryService.Apply:input_type -> argus.registry.v1.ApplyRequest
+	44,  // 128: argus.registry.v1.RegistryService.Undo:input_type -> argus.registry.v1.UndoRequest
+	45,  // 129: argus.registry.v1.RegistryService.ListChangeSets:input_type -> argus.registry.v1.ListChangeSetsRequest
+	47,  // 130: argus.registry.v1.RegistryService.Diff:input_type -> argus.registry.v1.DiffRequest
+	51,  // 131: argus.registry.v1.RegistryService.Validate:input_type -> argus.registry.v1.ValidateRequest
+	53,  // 132: argus.registry.v1.RegistryService.Export:input_type -> argus.registry.v1.ExportRequest
+	55,  // 133: argus.registry.v1.OntologyService.GetDocument:input_type -> argus.registry.v1.GetDocumentRequest
+	56,  // 134: argus.registry.v1.OntologyService.GetGraph:input_type -> argus.registry.v1.GetGraphRequest
+	57,  // 135: argus.registry.v1.OntologyService.GetPage:input_type -> argus.registry.v1.GetPageRequest
+	58,  // 136: argus.registry.v1.OntologyService.ListVersions:input_type -> argus.registry.v1.ListVersionsRequest
+	59,  // 137: argus.registry.v1.OntologyService.CompareVersions:input_type -> argus.registry.v1.CompareVersionsRequest
+	60,  // 138: argus.registry.v1.OntologyService.CheckOntology:input_type -> argus.registry.v1.CheckOntologyRequest
+	61,  // 139: argus.registry.v1.OntologyService.EditOntology:input_type -> argus.registry.v1.EditOntologyRequest
+	62,  // 140: argus.registry.v1.OntologyService.PinElement:input_type -> argus.registry.v1.PinElementRequest
+	63,  // 141: argus.registry.v1.OntologyService.CreateDraft:input_type -> argus.registry.v1.CreateDraftRequest
+	64,  // 142: argus.registry.v1.OntologyService.ApplyDraft:input_type -> argus.registry.v1.ApplyDraftRequest
+	65,  // 143: argus.registry.v1.OntologyService.ListChanges:input_type -> argus.registry.v1.ListChangesRequest
+	66,  // 144: argus.registry.v1.OntologyService.GetChange:input_type -> argus.registry.v1.GetChangeRequest
+	67,  // 145: argus.registry.v1.OntologyService.DecideChange:input_type -> argus.registry.v1.DecideChangeRequest
+	68,  // 146: argus.registry.v1.OntologyService.RevertChange:input_type -> argus.registry.v1.RevertChangeRequest
+	69,  // 147: argus.registry.v1.OntologyService.ListDuplicates:input_type -> argus.registry.v1.ListDuplicatesRequest
+	70,  // 148: argus.registry.v1.OntologyService.CompareElements:input_type -> argus.registry.v1.CompareElementsRequest
+	74,  // 149: argus.registry.v1.OntologyService.KeepApart:input_type -> argus.registry.v1.KeepApartRequest
+	71,  // 150: argus.registry.v1.OntologyService.Checkup:input_type -> argus.registry.v1.CheckupRequest
+	72,  // 151: argus.registry.v1.OntologyService.SetAside:input_type -> argus.registry.v1.SetAsideRequest
+	73,  // 152: argus.registry.v1.OntologyService.GetUses:input_type -> argus.registry.v1.GetUsesRequest
+	76,  // 153: argus.registry.v1.OntologyService.PlanSplit:input_type -> argus.registry.v1.PlanSplitRequest
+	79,  // 154: argus.registry.v1.OntologyService.CompareOntologies:input_type -> argus.registry.v1.CompareOntologiesRequest
+	80,  // 155: argus.registry.v1.OntologyService.MergeOntology:input_type -> argus.registry.v1.MergeOntologyRequest
+	81,  // 156: argus.registry.v1.OntologyService.PlanOntologySplit:input_type -> argus.registry.v1.PlanOntologySplitRequest
+	82,  // 157: argus.registry.v1.OntologyService.SplitOntology:input_type -> argus.registry.v1.SplitOntologyRequest
+	33,  // 158: argus.registry.v1.RegistryService.GetOntology:output_type -> argus.registry.v1.GetOntologyResponse
+	36,  // 159: argus.registry.v1.RegistryService.GetElement:output_type -> argus.registry.v1.GetElementResponse
+	36,  // 160: argus.registry.v1.RegistryService.FindElement:output_type -> argus.registry.v1.GetElementResponse
+	38,  // 161: argus.registry.v1.RegistryService.Hierarchy:output_type -> argus.registry.v1.HierarchyResponse
+	40,  // 162: argus.registry.v1.RegistryService.IsA:output_type -> argus.registry.v1.IsAResponse
+	43,  // 163: argus.registry.v1.RegistryService.Apply:output_type -> argus.registry.v1.ApplyResponse
+	43,  // 164: argus.registry.v1.RegistryService.Undo:output_type -> argus.registry.v1.ApplyResponse
+	46,  // 165: argus.registry.v1.RegistryService.ListChangeSets:output_type -> argus.registry.v1.ListChangeSetsResponse
+	49,  // 166: argus.registry.v1.RegistryService.Diff:output_type -> argus.registry.v1.DiffResponse
+	52,  // 167: argus.registry.v1.RegistryService.Validate:output_type -> argus.registry.v1.ValidateResponse
+	54,  // 168: argus.registry.v1.RegistryService.Export:output_type -> argus.registry.v1.ExportResponse
+	92,  // 169: argus.registry.v1.OntologyService.GetDocument:output_type -> google.protobuf.Struct
+	92,  // 170: argus.registry.v1.OntologyService.GetGraph:output_type -> google.protobuf.Struct
+	92,  // 171: argus.registry.v1.OntologyService.GetPage:output_type -> google.protobuf.Struct
+	93,  // 172: argus.registry.v1.OntologyService.ListVersions:output_type -> argus.common.v1.Items
+	92,  // 173: argus.registry.v1.OntologyService.CompareVersions:output_type -> google.protobuf.Struct
+	92,  // 174: argus.registry.v1.OntologyService.CheckOntology:output_type -> google.protobuf.Struct
+	92,  // 175: argus.registry.v1.OntologyService.EditOntology:output_type -> google.protobuf.Struct
+	92,  // 176: argus.registry.v1.OntologyService.PinElement:output_type -> google.protobuf.Struct
+	92,  // 177: argus.registry.v1.OntologyService.CreateDraft:output_type -> google.protobuf.Struct
+	92,  // 178: argus.registry.v1.OntologyService.ApplyDraft:output_type -> google.protobuf.Struct
+	93,  // 179: argus.registry.v1.OntologyService.ListChanges:output_type -> argus.common.v1.Items
+	92,  // 180: argus.registry.v1.OntologyService.GetChange:output_type -> google.protobuf.Struct
+	92,  // 181: argus.registry.v1.OntologyService.DecideChange:output_type -> google.protobuf.Struct
+	92,  // 182: argus.registry.v1.OntologyService.RevertChange:output_type -> google.protobuf.Struct
+	92,  // 183: argus.registry.v1.OntologyService.ListDuplicates:output_type -> google.protobuf.Struct
+	92,  // 184: argus.registry.v1.OntologyService.CompareElements:output_type -> google.protobuf.Struct
+	92,  // 185: argus.registry.v1.OntologyService.KeepApart:output_type -> google.protobuf.Struct
+	92,  // 186: argus.registry.v1.OntologyService.Checkup:output_type -> google.protobuf.Struct
+	92,  // 187: argus.registry.v1.OntologyService.SetAside:output_type -> google.protobuf.Struct
+	92,  // 188: argus.registry.v1.OntologyService.GetUses:output_type -> google.protobuf.Struct
+	92,  // 189: argus.registry.v1.OntologyService.PlanSplit:output_type -> google.protobuf.Struct
+	92,  // 190: argus.registry.v1.OntologyService.CompareOntologies:output_type -> google.protobuf.Struct
+	92,  // 191: argus.registry.v1.OntologyService.MergeOntology:output_type -> google.protobuf.Struct
+	92,  // 192: argus.registry.v1.OntologyService.PlanOntologySplit:output_type -> google.protobuf.Struct
+	92,  // 193: argus.registry.v1.OntologyService.SplitOntology:output_type -> google.protobuf.Struct
+	158, // [158:194] is the sub-list for method output_type
+	122, // [122:158] is the sub-list for method input_type
+	122, // [122:122] is the sub-list for extension type_name
+	122, // [122:122] is the sub-list for extension extendee
+	0,   // [0:122] is the sub-list for field type_name
 }
 
 func init() { file_argus_registry_v1_registry_proto_init() }
@@ -6229,7 +6623,7 @@ func file_argus_registry_v1_registry_proto_init() {
 	if File_argus_registry_v1_registry_proto != nil {
 		return
 	}
-	file_argus_registry_v1_registry_proto_msgTypes[23].OneofWrappers = []any{
+	file_argus_registry_v1_registry_proto_msgTypes[25].OneofWrappers = []any{
 		(*Op_AddClass)(nil),
 		(*Op_AddProperty)(nil),
 		(*Op_Rename)(nil),
@@ -6249,20 +6643,22 @@ func file_argus_registry_v1_registry_proto_init() {
 		(*Op_Restore)(nil),
 		(*Op_Noop)(nil),
 		(*Op_SetFixed)(nil),
+		(*Op_PhaseOut)(nil),
+		(*Op_SetGoodFor)(nil),
 	}
-	file_argus_registry_v1_registry_proto_msgTypes[29].OneofWrappers = []any{
+	file_argus_registry_v1_registry_proto_msgTypes[31].OneofWrappers = []any{
 		(*GetElementResponse_ClassDef)(nil),
 		(*GetElementResponse_PropertyDef)(nil),
 	}
-	file_argus_registry_v1_registry_proto_msgTypes[46].OneofWrappers = []any{}
-	file_argus_registry_v1_registry_proto_msgTypes[53].OneofWrappers = []any{}
+	file_argus_registry_v1_registry_proto_msgTypes[48].OneofWrappers = []any{}
+	file_argus_registry_v1_registry_proto_msgTypes[55].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_registry_v1_registry_proto_rawDesc), len(file_argus_registry_v1_registry_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   75,
+			NumMessages:   80,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

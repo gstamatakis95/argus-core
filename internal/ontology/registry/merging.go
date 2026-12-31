@@ -588,7 +588,12 @@ func (m *Matching) Ops(ctx context.Context) []Op {
 			add, more := m.addClass(x, el.(*ClassDef))
 			first, last = append(first, add), append(last, more...)
 		case x.Do == Added:
-			first = append(first, m.addProperty(x, el.(*PropertyDef)))
+			p := el.(*PropertyDef)
+			first = append(first, m.addProperty(x, p))
+			if p.GoodFor > 0 {
+				last = append(last, Op{"op": "set_good_for", "target": x.Here, "days": p.GoodFor})
+			}
+			last = append(last, m.leaving(x, p.PhaseOut)...)
 		}
 	}
 	return append(first, last...)
@@ -646,12 +651,24 @@ func (m *Matching) addClass(x *Match, c *ClassDef) (add Op, more []Op) {
 	if c.Fixed {
 		more = append(more, Op{"op": "set_fixed", "target": x.Here})
 	}
+	more = append(more, m.leaving(x, c.PhaseOut)...)
 	for _, d := range c.DisjointWith {
 		if to := m.To(d); to != "" && (m.by[d].Do == Same || c.ID < d) {
 			more = append(more, Op{"op": "set_disjoint", "a": x.Here, "b": to})
 		}
 	}
 	return add, more
+}
+
+// leaving is the op that marks an added element as being phased out when it is there, none for one that stays.
+func (m *Matching) leaving(x *Match, l *PhaseOut) []Op {
+	if l == nil {
+		return nil
+	}
+	op := Op{"op": "phase_out", "target": x.Here, "reason": l.Reason}
+	setStr(op, "until", l.Until)
+	setStr(op, "use", m.To(m.there.Successor(x.ID)))
+	return []Op{op}
 }
 
 // addProperty is the op that adds a property.

@@ -145,6 +145,9 @@ func (r *Review) SuggestFact(ctx context.Context, c FactClaim) (*Received, error
 	if err := v.setObject(pl, p, c.Object, c.ObjectClass); err != nil {
 		return nil, err
 	}
+	if err := v.stays(pl); err != nil {
+		return nil, err
+	}
 	if err := setPeriod(pl, c.ValidFrom, c.ValidTo); err != nil {
 		return nil, err
 	}
@@ -406,6 +409,23 @@ func (v *view) propertyFor(name string, subject map[string]any) (*registry.Prope
 		return nil, fault.Invalid("the property %q does not belong to the class %s: %s", name, label, have)
 	}
 	return nil, fault.Invalid("the ontology has no property %q for the class %s: %s", name, label, have)
+}
+
+// stays refuses an agent's fact that would file something new under a class or property that is being phased out. What
+// is there already may still be linked to.
+func (v *view) stays(pl map[string]any) error {
+	ids := []string{store.Str(pl, "property_id")}
+	for _, end := range []string{"subject", "object"} {
+		if e := store.Map(pl, end); store.Bool(e, "new") {
+			ids = append(ids, store.Str(e, "class_id"))
+		}
+	}
+	for _, id := range ids {
+		if why := v.o.Instead(id); why != "" {
+			return fault.Invalid("%s", why)
+		}
+	}
+	return nil
 }
 
 // setObject checks what a fact points to or the value it states, and puts it in the payload.
@@ -1292,6 +1312,9 @@ func (f *finder) statement(x FoundFact) (map[string]any, error) {
 			return nil, fault.Invalid("a person said that %q is not something to keep", n)
 		}
 	}
+	if err := f.v.stays(pl); err != nil {
+		return nil, err
+	}
 	return pl, setPeriod(pl, x.ValidFrom, x.ValidTo)
 }
 
@@ -1346,13 +1369,14 @@ func deepCopy(ops []registry.Op) []registry.Op {
 
 // resolveRefs turns the labels an op names into ids. It returns the problem when a label names nothing.
 func resolveRefs(op registry.Op, o *registry.Ontology) string {
-	for _, f := range []string{"target", "source", "parent", "a", "b", "domain", "range"} {
+	for _, f := range []string{"target", "source", "parent", "a", "b", "domain", "range", "use"} {
 		v, ok := op[f].(string)
 		if !ok || o.Get(v) != nil || (f == "range" && op["kind"] == "data") {
 			continue
 		}
 		var id string
-		if c := o.FindClass(v); c != nil {
+		ofProperty := f == "use" && o.Properties[store.Str(op, "target")] != nil
+		if c := o.FindClass(v); c != nil && !ofProperty {
 			id = c.ID
 		} else if f != "range" {
 			if p := o.FindProperty(v, ""); p != nil {
@@ -2189,6 +2213,7 @@ var setters = map[string]map[string]string{
 	"set_definition":   {"definition": "definition"},
 	"set_cardinality":  {"cardinality": "cardinality"},
 	"set_domain_range": {"domain": "domain", "range": "range", "enum_values": "enum_values"},
+	"set_good_for":     {"days": "good_for"},
 }
 
 // undoOps are the person's ops that take back an applied agent op without disturbing anything applied after it.
@@ -2201,6 +2226,11 @@ func undoOps(op registry.Op, inverse map[string]any, o *registry.Ontology, merge
 		return []registry.Op{{"op": "remove_alias", "target": op["target"], "alias": op["alias"]}}
 	case "set_disjoint":
 		return []registry.Op{with(op, registry.Op{"value": false})}
+	case "phase_out":
+		if o.Leaving(store.Str(op, "target")) == nil {
+			return nil
+		}
+		return []registry.Op{{"op": "phase_out", "target": op["target"], "value": false}}
 	case "set_fixed":
 		if c := o.Classes[store.Str(op, "target")]; c == nil || c.Fixed != registry.ValueOf(op) {
 			return nil

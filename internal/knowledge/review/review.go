@@ -67,6 +67,7 @@ type Graph interface {
 	Facts(ctx context.Context) ([]store.Row, error)
 	Entities(ctx context.Context) ([]store.Row, error)
 	EvidenceCounts(ctx context.Context) (map[string]int, error)
+	LastSaid(ctx context.Context, ids []string) (map[string]string, error)
 	Evidence(ctx context.Context, ids []string) (map[string][]knowledge.EvidenceView, error)
 	Corrected(ctx context.Context) (map[string]bool, error)
 	Stamp(ctx context.Context) (string, error)
@@ -410,6 +411,15 @@ func (g KnowledgeGraph) EvidenceCounts(ctx context.Context) (map[string]int, err
 		return nil, err
 	}
 	return k.EvidenceCounts(ctx)
+}
+
+// LastSaid is when a source last said each of some facts.
+func (g KnowledgeGraph) LastSaid(ctx context.Context, ids []string) (map[string]string, error) {
+	k, err := g.k(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return k.LastSaid(ctx, ids)
 }
 
 // Evidence reads the evidence of some targets, in the order of their start.

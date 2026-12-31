@@ -11,11 +11,17 @@ import (
 	"strings"
 	"time"
 
+	testsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1"
+	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	reasonerv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/reasoner/v1"
+	recordsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/records/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/namespaces"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
@@ -604,4 +610,175 @@ func (d *Domains) leave(ctx context.Context, p *SplitPlan, to string, s Splittin
 		out.ChangesetID, out.Version = edited.ChangesetID, edited.Version
 		return nil
 	})
+}
+
+// What hangs on a class or property outside the graph. Whoever is about to retire, merge or split one sees it first.
+
+// Use is something outside the graph that names a class or property. Count is how many there are, for what is counted
+// and not named.
+type Use struct {
+	Kind  string `json:"kind"` // automation, records, statement, watch, test or leaving
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Count int    `json:"count"`
+}
+
+// UsesOf lists what names a class or property: the automations, the kinds of records, the statements of the reasoner,
+// the answer tests, how many people watch it, and what is phased out in favor of it.
+func (d *Domains) UsesOf(ctx context.Context, o *registry.Ontology, id string) ([]Use, error) {
+	out := []Use{}
+	for _, c := range o.ClassList() {
+		if l := o.Leaving(c.ID); l != nil && o.Resolve(l.Use) == id {
+			out = append(out, Use{Kind: "leaving", ID: c.ID, Label: c.Label, Count: 1})
+		}
+	}
+	for _, p := range o.PropertyList() {
+		if l := o.Leaving(p.ID); l != nil && o.Resolve(l.Use) == id {
+			out = append(out, Use{Kind: "leaving", ID: p.ID, Label: p.Label, Count: 1})
+		}
+	}
+	for _, find := range []func(context.Context, *registry.Ontology, string) ([]Use, error){d.automationsOn,
+		d.kindsOn, d.statementsOn, d.testsOn, d.watchesOn} {
+		us, err := find(ctx, o, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, us...)
+	}
+	return out, nil
+}
+
+// automationsOn are the automations that wait for a class or property, or read one in a step.
+func (d *Domains) automationsOn(ctx context.Context, _ *registry.Ontology, id string) ([]Use, error) {
+	r, err := d.Rules.For(ctx, scope.Of(ctx))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Use
+	for _, x := range rows {
+		if names(basic.Object(x.Form), id) || names(basic.Object(x.Draft), id) {
+			out = append(out, Use{Kind: "automation", ID: x.ID, Label: x.Title, Count: 1})
+		}
+	}
+	return out, nil
+}
+
+// names tells whether a JSON value holds an id, alone or as a step of a path such as facts.ownedBy.
+func names(v any, id string) bool {
+	switch x := v.(type) {
+	case string:
+		return x == id || !strings.Contains(x, " ") && slices.Contains(strings.FieldsFunc(x, func(r rune) bool {
+			return strings.ContainsRune(".{}", r)
+		}), id)
+	case []any:
+		return slices.ContainsFunc(x, func(e any) bool { return names(e, id) })
+	case map[string]any:
+		for _, e := range x {
+			if names(e, id) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// kindsOn are the kinds of records that become things of a class or facts of a property. They name both in words.
+func (d *Domains) kindsOn(ctx context.Context, o *registry.Ontology, id string) ([]Use, error) {
+	got, err := d.Records.Kinds(ctx, scope.Of(ctx))
+	if err != nil {
+		return nil, err
+	}
+	_, isClass := o.Classes[id]
+	is := func(name string) bool {
+		if isClass {
+			c := o.FindClass(name)
+			return c != nil && c.ID == id
+		}
+		p := o.FindProperty(name, "")
+		return p != nil && p.ID == id
+	}
+	var out []Use
+	for _, k := range got.GetKinds() {
+		uses := isClass && is(k.GetName())
+		for _, r := range k.GetRules() {
+			fact := r.GetGoes() == recordsv1.Goes_GOES_FACT
+			uses = uses || r.GetName() != "" && fact != isClass && is(r.GetName())
+		}
+		if k.GetActive() && uses {
+			out = append(out, Use{Kind: "records", ID: k.GetId(), Label: k.GetName(), Count: int(k.GetRecords())})
+		}
+	}
+	return out, nil
+}
+
+// statementsOn are the statements that somebody added to the reasoner about a class or property.
+func (d *Domains) statementsOn(ctx context.Context, _ *registry.Ontology, id string) ([]Use, error) {
+	got, err := d.Reasoner.ListStatements(ctx, &reasonerv1.ListStatementsRequest{About: id,
+		Scope: &commonv1.Scope{Tenant: scope.Of(ctx).Tenant, Namespace: scope.Of(ctx).Namespace}})
+	if err != nil {
+		return nil, err
+	}
+	var out []Use
+	for _, st := range got.GetStatements() {
+		out = append(out, Use{Kind: "statement", ID: st.GetId(), Label: st.GetText(), Count: 1})
+	}
+	return out, nil
+}
+
+// testsOn are the sets of answer tests with a question whose answer has to cite a fact of a property. They name it in
+// words.
+func (d *Domains) testsOn(ctx context.Context, o *registry.Ontology, id string) ([]Use, error) {
+	p := o.Properties[id]
+	if p == nil {
+		return nil, nil
+	}
+	sets, err := d.Tests.Datasets(ctx, scope.Of(ctx))
+	if err != nil {
+		return nil, err
+	}
+	var out []Use
+	for _, s := range sets {
+		qs, _, err := d.Tests.Questions(ctx, scope.Of(ctx).Tenant, s.GetId())
+		if err != nil {
+			return nil, err
+		}
+		n := 0
+		for _, q := range qs {
+			if slices.ContainsFunc(q.GetChecks().GetFacts(), func(f *testsv1.Fact) bool {
+				return textutil.NormLabel(f.GetProperty()) == textutil.NormLabel(p.Label)
+			}) {
+				n++
+			}
+		}
+		if n > 0 {
+			out = append(out, Use{Kind: "test", ID: s.GetId(), Label: s.GetName(), Count: n})
+		}
+	}
+	return out, nil
+}
+
+// watchesOn counts who watches a class or property. It does not say who.
+func (d *Domains) watchesOn(ctx context.Context, _ *registry.Ontology, id string) ([]Use, error) {
+	a, err := d.Alerts.For(ctx, scope.Of(ctx))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := a.Store().Rows(ctx, alerts.Watches, store.Query{Cols: []string{"target_id", "properties"}})
+	if err != nil {
+		return nil, err
+	}
+	n := 0
+	for _, w := range rows {
+		if store.Str(w, "target_id") == id || slices.Contains(store.Strings(w, "properties"), id) {
+			n++
+		}
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	return []Use{{Kind: "watch", ID: id, Count: n}}, nil
 }

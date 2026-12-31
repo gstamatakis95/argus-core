@@ -13,6 +13,15 @@ What changes from one version to the next. The newest is on top. Read the part U
 - New calls of `OntologyService`: `PlanSplit`, `CompareOntologies`, `MergeOntology`, `PlanOntologySplit` and `SplitOntology`. The op `split` of `EditOntology` now takes properties too, and each part can say what it `takes`, its `members`, and whether it gets the `rest`.
 - `EditOntology` refuses a new property whose kind is neither `object` nor `data`. It took any word, and the values of such a property were lost.
 
+### An ontology that fits the facts
+
+- **The checkup finds where the ontology and the facts disagree**: a class that holds two kinds of things, a text that is really a short list, a property that only ever has one value, is too wide or too narrow, or lacks a value. Each problem shows the facts behind it and the change that settles it. No model is asked. [The guide](docs/pages/ontology.html#the-checkup)
+- **Phase a class or property out** before you retire it, with the reason, a day and what to use instead. Agents and new documents use the replacement at once, and old facts stay. [The guide](docs/pages/ontology.html#phasing-something-out)
+- **Say how long a value stays good.** A job title that nothing confirmed for a year comes back to Review, and Accept makes it good for as long again. [The guide](docs/pages/review.html#values-that-need-a-fresh-look)
+- **See what uses a class or property**: automations, answer tests, statements, kinds of records and who watches it.
+- **See what is usually known and missing here.** The page of an entity lists the properties that most things of its class have and it has not.
+- New calls of `OntologyService`: `Checkup`, `SetAside` and `GetUses`. New ops of `EditOntology`: `phase_out` and `set_good_for`. `TeamService/ListWork` takes the kind `aged`, `GetEntity` answers with `missing`, and each property of a class in `GetPage` with `known`.
+
 ### Models
 
 - **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Models a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).
