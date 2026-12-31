@@ -276,6 +276,19 @@ async function runs({ page, open, here, calm, press, dialog, says, links, closes
   await check("older runs are added", async () => await page.locator(".au-runs > li").count() === 100)
   await page.unroute("**/*.RulesService/ListRuns")
 
+  // one that an older version wrote in its workflow language
+  await page.route("**/*.RulesService/GetRule", async route => {
+    const answer = await route.fetch()
+    route.fulfill({ response: answer, json: { ...await answer.json(), unread: "do: [notify]" } })
+  })
+  await open("automations/many")
+  await page.reload()
+  const old = page.locator(".au-note")
+  await check("the old text of an automation is shown", async () => /do: \[notify\]/.test(await old.innerText()))
+  await old.locator("summary").click()
+  await check("the old text folds away", async () => !await old.locator("pre").isVisible())
+  await page.unroute("**/*.RulesService/GetRule")
+
   // why
   await open("automations")
   await press("Why did it start?")
