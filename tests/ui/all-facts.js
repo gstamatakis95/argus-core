@@ -18,6 +18,13 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   const graph = await rpc("OntologyService/GetGraph"), prop = label => graph.properties.find(p => p.label === label).id
   const cls = label => graph.classes.find(c => c.label === label).id
 
+  // ---- a page number that somebody typed ----
+  const facts = await total({ state: "live" }), last = 40 * Math.floor((facts - 1) / 40)
+  for (const [typed, from] of [["abc", 0], ["999999", last]]) {
+    await open(`facts?offset=${typed}`)
+    await check(`the page ${typed} is one that there is`, async () => (await pager.innerText()).startsWith(`${from + 1} to `) && await rows.count() > 0 && Number(query().offset || 0) === from, here())
+  }
+
   // ---- filters, one by one and together ----
   await open("facts")
   await shows("all current facts", { state: "live" })

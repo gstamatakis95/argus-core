@@ -439,7 +439,7 @@ func (v *view) setObject(pl map[string]any, p *registry.PropertyDef, object any,
 	if p.Range != "string" && !knowledge.Compatible(p.Range, dtype) {
 		return fault.Invalid("%s takes a value of type %s, and %q is a %s", p.Label, p.Range, text, dtype)
 	}
-	if p.Range == "enum" && len(p.EnumValues) > 0 && !slices.Contains(p.EnumValues, norm) {
+	if !registry.Allows(p.Range, p.EnumValues, norm) {
 		return fault.Invalid("%s must be one of %s", p.Label, strings.Join(p.EnumValues, ", "))
 	}
 	pl["value"], pl["value_norm"] = object, norm
@@ -2782,6 +2782,15 @@ func (g KnowledgeGraph) UndoMigration(ctx context.Context, ops map[string]regist
 	return m.out, k.SetAside(ctx, m.back)
 }
 
+// HoldAgain sets waiting again what counted only while the ontology was let everybody add to a list that is fixed now.
+func (g KnowledgeGraph) HoldAgain(ctx context.Context, was *registry.Ontology) error {
+	k, err := g.k(ctx)
+	if err != nil {
+		return err
+	}
+	return k.HoldAgain(ctx, knowledge.OntologyView{O: was})
+}
+
 // returnEntities gives a class the entities back that it had at a time: those that the change filed under another
 // class, and those that it left without one.
 func (m *migrator) returnEntities(ctx context.Context, id string, op registry.Op, at string) error {
@@ -2905,6 +2914,9 @@ func (r *Review) FollowUndo(ctx context.Context, was *registry.Ontology, changes
 	}
 	out, err := r.moveBack(ctx, back, again, was, now, at)
 	if err != nil {
+		return out, err
+	}
+	if err := r.graph.HoldAgain(ctx, was); err != nil {
 		return out, err
 	}
 	_, err = r.graph.Revalidate(ctx, knowledge.Part{})

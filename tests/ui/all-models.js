@@ -7,7 +7,7 @@
 // Needs Node 18+ and Playwright.
 const person = require("./lib/person.js")
 
-person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfold, arrives, rpc }) => {
+person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfold, arrives, pretend, rpc }) => {
   const pick = (label = "Model", scope = page) => scope.locator("label.model-pick", { hasText: label }).locator("select").first()
   const choose = async (model, label, scope) => {
     const list = pick(label, scope)
@@ -131,4 +131,34 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await choose("medium", "Model", plain)
   await plain.locator("textarea").fill("rename client to customer")
   await check("a change in plain words goes to the chosen model", async () => (await asked("CreateDraft", () => press("Draft the change", plain))).curate.model === "medium")
+
+  // ---- answer tests ----
+  const author = { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" }, plans = await rpc("AnswerTestsService/PutDataset", { name: "Plans", author })
+  await rpc("AnswerTestsService/PutQuestions", { dataset_id: plans.id, author, questions: [{ text: "What does Lumen Freight subscribe to?", checks: { answer: "Summit" } }] })
+  await open(`tests/${plans.id}`)
+  await press("Run")
+  await choose("large", "Model that grades", dialog)
+  await press("Start the run", dialog)
+  await page.getByText("Graded by").waitFor()
+  await check("a run names the model that graded it as the list did", () => page.getByText("Graded by large.").isVisible())
+  const down = "the last try did not work, because the language model did not answer"
+  const run = await pretend("**/*.AnswerTestsService/GetRun", d => ({ ...d, state: "RUN_STATE_RUNNING", totals: { questions: 1 } }))
+  const results = await pretend("**/*.AnswerTestsService/ListResults", d => { d.results.forEach(r => Object.assign(r, { done: false, error: down })) })
+  await page.reload()
+  await check("a run says that the model does not answer while it tries again", () => page.getByText(`1 question: ${down}. It is tried again soon.`).isVisible())
+  await check("and nobody graded it yet", async () => !await page.getByText("Graded by").count())
+  await run()
+  await results()
+
+  // ---- limits ----
+  await open("people/workspaces")
+  await press("Model limits")
+  await press("Add a limit", dialog)
+  await field("Model", dialog).fill("no-such-model")
+  await field("Requests a minute", dialog).fill("30")
+  await press("Save", dialog)
+  await check("a model that nobody knows is asked about", () => dialog.getByText(/No model here is called no-such-model[^]*claude-haiku-5-5/).isVisible())
+  await field("Model", dialog).fill("claude-haiku-5-5")
+  await press("Save", dialog)
+  await says("Saved 1 limit")
 }, { fine: /status of 4/ })

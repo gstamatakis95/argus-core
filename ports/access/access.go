@@ -162,7 +162,7 @@ var catalogue = []Action{
 	{ID: OntologyRead, Label: "Read the graph", Group: "Knowledge",
 		Description: "Browse the ontology, entities, facts, sources and their history"},
 	{ID: AskQuery, Label: "Ask the graph", Group: "Knowledge",
-		Description: "Ask questions and run searches (may use the workspace's model key)"},
+		Description: "Ask questions and run searches, which may ask a language model"},
 	{ID: FactsSuggest, Label: "Suggest facts", Group: "Knowledge",
 		Description: "Send facts and reports of wrong answers for a person to accept, without changing the graph. " +
 			"Whoever may edit the ontology has this too"},
@@ -180,7 +180,7 @@ var catalogue = []Action{
 		Description: "Write, publish and pause rules that send messages, ask models or start agents when the graph " +
 			"changes, and answer their questions"},
 	{ID: SettingsManage, Label: "Manage settings", Group: "Administration",
-		Description: "Model keys, spend limits, namespace configuration, and the places that automations may reach"},
+		Description: "Choices and limits of models, namespace configuration, and the places automations may reach"},
 	{ID: MembersManage, Label: "Manage people", Group: "Administration", WorkspaceOnly: true,
 		Description: "Add and invite people and agents, change their roles, manage teams and namespace access"},
 	{ID: RolesManage, Label: "Manage roles", Group: "Administration", WorkspaceOnly: true,

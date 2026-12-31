@@ -66,6 +66,7 @@ b { font-weight: 600; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--blue); width: 1rem; height: 1rem; }
 
 /* ---- shell ---- */
+.shell[hidden] { display: none; }
 .shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 100vh; }
 .rail { background: var(--rail-bg); color: var(--rail-ink); border-right: 1px solid var(--rail-line); display: flex; flex-direction: column; gap: .75rem; position: sticky; top: 0; height: 100vh; padding: 0 .75rem .75rem; }
 .brand { display: flex; align-items: center; gap: .625rem; height: var(--bar); flex: none; font-weight: 600; font-size: var(--t-md); color: var(--rail-on); margin: 0 -.75rem; padding: 0 1.375rem; border-bottom: 1px solid var(--rail-line); }
@@ -623,6 +624,7 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .taught b { font-size: var(--t-xl); font-weight: 600; text-align: right; } .taught span { color: var(--ink-2); font-size: var(--t-sm); }
 
 /* Namespace picker in the rail (namespace.js) */
+.workspace { padding: 0 .625rem; font-size: var(--t-sm); color: var(--rail-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; } .workspace b { color: var(--rail-on); } .workspace:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ns-picker { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .375rem .5rem; padding: 0 .625rem; font-size: var(--t-sm); color: var(--rail-dim); }
 .ns-picker select, .ns-picker input { width: 100%; min-height: var(--control); padding: .25rem .5rem; border-radius: var(--r); border: 1px solid var(--rail-edge); background: var(--rail-field); color: var(--rail-on); font-weight: 600; }
 .ns-picker option { color: var(--rail-bg); }

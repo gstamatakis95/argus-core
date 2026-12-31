@@ -31,6 +31,7 @@
 <tr><td>Move a class under another</td><td>It inherits the properties of its new parent</td></tr>
 <tr><td>Change what a property belongs to or points to</td><td>Facts that no longer fit <a href="review.html#what-a-change-breaks">wait for a look</a></td></tr>
 <tr><td>Say how many values it has</td><td>With one at a time, a new value ends the one before it</td></tr>
+<tr><td>Say which values it may have</td><td>For a property whose value is one of a list. A fact with another value waits until a person looks at it. Once you allow that value, the facts that waited for it count</td></tr>
 <tr><td>Make a class a fixed list</td><td>Agents link to what is in it and add nothing, see <a href="#fixed-lists">fixed lists</a></td></tr>
 <tr><td>Merge into another</td><td>Entities and facts move over, see <a href="review.html#merging-classes-and-properties">merging</a></td></tr>
 <tr><td>Retire</td><td>It stays in the history, and agents do not propose it again</td></tr>
@@ -44,7 +45,7 @@
 <p>Some things you already know in full: your services, your customers, your offices. Add them, or let a spreadsheet do it, and then choose <strong>Fixed list</strong> on the class. From then on agents link what they read to the names and other names on the list, and never add to it.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/fixed-list-phone.svg">
 <img src="../diagrams/fixed-list.svg" alt="A name in a text that is on the list is linked. A name that is not on it waits with its facts for a person, who says that it is another name for something on the list, puts it on the list, or rejects it."></picture>
-<p>A name that is not on the list is not lost, since it may be a real one that somebody wrote differently. It waits in <a href="review.html#names-that-are-not-on-the-list">Review</a> with its facts. Until you decide, none of that shows up in answers, in search or in the graph.</p>
+<p>A name that is not on the list is not lost, since it may be a real one that somebody wrote differently. It waits in <a href="review.html#names-that-are-not-on-the-list">Review</a> with its facts. Until you decide, none of that shows up in answers, in search, in the graph or in an export. The lists of entities and facts show it, marked as waiting.</p>
 <p>Lists of facts do show it. <code>KnowledgeService/ListFacts</code> gives such a fact with <code>"state": "pending"</code>, the same as one that waits because it contradicts another. Ask with <code>"state": "committed"</code> for the facts that count.</p>
 <ul>
 <li>The kinds under a class with a fixed list are fixed too.</li>

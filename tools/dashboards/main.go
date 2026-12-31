@@ -367,12 +367,14 @@ func system(d *drawer) board {
 					column{"Failed", "short", d.timesOf("argus.db.latency", failed, schema...)},
 					column{"Median", "s", d.quantileNow(0.5, "argus.db.latency", schema...)},
 					column{"95%", "s", d.quantileNow(0.95, "argus.db.latency", schema...)}).sized(24, 10),
-				lines("Time of a statement", "s", "Half, and 95 of 100, are faster",
+				lines("Time of a statement", "s", "Half, and 95 of 100, are faster. "+noDatabase,
 					d.quantile(0.5, "argus.db.latency"), d.quantile(0.95, "argus.db.latency")),
-				lines("Open connections", "short", "", d.each("argus.db.connections", "state")),
+				lines("Open connections", "short", noDatabase,
+					d.each("argus.db.connections", "state")),
 			}},
 			{"Other services", []panel{
-				lines("Requests per minute", "short", "Such as the search engine, a webhook or Confluence",
+				lines("Requests per minute", "short",
+					"Such as the search engine, a webhook or Confluence. Empty when there is none",
 					d.perMinute("argus.outbound.requests", "", "peer")),
 				table("Services", "In the time on screen", peer,
 					column{"Requests", "short", d.total("argus.outbound.requests", "", peer...)},
@@ -509,6 +511,9 @@ func number(title, unit, about string, q query, limits ...float64) panel {
 		"fieldConfig": obj{"overrides": []obj{}, "defaults": obj{"unit": unit, "noValue": "0", "color": obj{
 			"mode": "thresholds"}, "thresholds": obj{"mode": "absolute", "steps": steps}}}}}
 }
+
+// noDatabase says why the panels about Postgres can be empty.
+const noDatabase = "Empty with memory://, which has no database"
 
 // lines is a panel with a line for each series over time.
 func lines(title, unit, about string, qs ...query) panel {

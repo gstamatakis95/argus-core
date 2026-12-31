@@ -1,6 +1,10 @@
 // Pg keeps the work queue in one Postgres table, in a schema of its own (argus_ops). Jobs are taken with FOR
 // UPDATE SKIP LOCKED inside the claim_jobs function. Workers of other processes find new work with Due, one read of
 // an index, and those of the same process are woken at once.
+//
+// The policy of the table is on and not forced, so it does not hold for the role that owns the table, which is that of
+// argus. This is on purpose: a worker takes, counts and cleans up the jobs of every tenant, before it has a scope. So
+// whatever reads a job for somebody names their tenant here, as Get and Find do.
 
 package jobs
 

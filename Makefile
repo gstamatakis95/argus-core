@@ -85,7 +85,7 @@ search: ## Start the scratch OpenSearch (PG=1 does it for you where it is needed
 db-stop: ## Stop the scratch Postgres and OpenSearch and drop their data
 	docker compose --profile bench rm -sfv bench-db bench-search
 
-dashboards: ## Grafana with the dashboards on http://localhost:3000, then: make demo ARGS="--set telemetry=otlp"
+dashboards: ## Grafana with the dashboards on http://localhost:3000, then: make demo PG=1 ARGS="--set telemetry=otlp"
 	docker compose -f docker-compose.yml -f dashboards/compose.yml up -d --wait dashboards
 
 demo: $(SERVES) ## The workbench with the sample corpus on http://localhost:8080, gone when it stops

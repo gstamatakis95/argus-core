@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ type fakes struct {
 }
 
 // Check refuses rounds below zero.
-func (f *fakes) Check(o *pb.AskOptions) error {
+func (f *fakes) Check(_ context.Context, _ scope.Scope, o *pb.AskOptions) error {
 	if o.GetLimits().GetRounds() < 0 {
 		return fault.ErrInvalid
 	}
@@ -379,6 +380,36 @@ func TestFailures(t *testing.T) {
 		store.Row{"created_at": "2026-01-01T00:00:00.000000+00:00"}))
 	if got := ok[[]*pb.Run](l)(l.s.Runs(l.ctx, "default", id, 0)); got[len(got)-1].State != pb.RunState_RUN_STATE_DONE {
 		t.Fatalf("never closed %v", got)
+	}
+}
+
+// TestAFailedTryIsSaid reads a run whose model is down between two tries, and after the last one.
+func TestAFailedTryIsSaid(t *testing.T) {
+	l := newLab(t)
+	id := l.dataset(expects("q"))
+	l.f.reply = func(Asked) (*Reply, error) {
+		return nil, fmt.Errorf("ask: %w", &port.Transient{Err: errors.New("dial tcp 10.0.0.7:8852: refused")})
+	}
+	r := ok[*pb.Run](l)(l.s.StartRun(l.ctx, scope.Default, &pb.StartRunRequest{DatasetId: id}))
+	w := &jobs.Worker{Store: l.s.Jobs, Kinds: []string{JobKind}, Handler: l.s.Handle,
+		Backoff: func(int) time.Duration { return 0 }}
+	ok[int](l)(w.RunOnce(l.ctx))
+	rs, _, err := l.s.Results(l.ctx, "default", r.Id)
+	if err != nil || rs[0].Done ||
+		rs[0].Error != "the last try did not work, because the language model did not answer" {
+		t.Fatalf("while it is tried again: %v %v", rs, err)
+	}
+	l.work()
+	rs, _, err = l.s.Results(l.ctx, "default", r.Id)
+	if err != nil || !rs[0].Done ||
+		rs[0].Error != "the question could not be asked, because the language model did not answer" {
+		t.Fatalf("after the last try: %v %v", rs, err)
+	}
+	l.f.reply = summit
+	r = ok[*pb.Run](l)(l.s.StartRun(l.ctx, scope.Default, &pb.StartRunRequest{DatasetId: id}))
+	l.work()
+	if rs, _, err = l.s.Results(l.ctx, "default", r.Id); err != nil || rs[0].Error != "" {
+		t.Fatalf("after one that worked: %v %v", rs, err)
 	}
 }
 

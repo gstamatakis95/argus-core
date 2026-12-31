@@ -116,7 +116,7 @@ func TestWebhook(t *testing.T) {
 		With: map[string]any{"to": "pager", "data": map[string]any{"a": 1}}}
 	out, err := a.Do(t.Context(), q)
 	if err != nil || out.(map[string]any)["done"] != true || got["id"] != "run_1/do/0/tell" ||
-		got["specversion"] != "1.0" {
+		got["specversion"] != "1.0" || a.Default["data"] != "{change}" {
 		t.Errorf("%v %v %v", out, err, got)
 	}
 	if err := flow.Fits(a.Input, map[string]any{"to": "other", "data": nil}); err == nil {

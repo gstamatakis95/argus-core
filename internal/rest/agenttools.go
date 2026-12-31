@@ -83,7 +83,7 @@ func (t graphTools) Call(ctx context.Context, name string, raw []byte) (any, err
 		return map[string]any{"error": rdf.QueryMessage(err, 400)}, nil
 	}
 	if fault.KindOf(err) != nil {
-		return map[string]any{"error": err.Error()}, nil
+		return map[string]any{"error": fault.Says(err)}, nil
 	}
 	return out, err
 }
@@ -184,6 +184,7 @@ func (g *API) entityWithFacts(ctx context.Context, eid string) (store.Row, error
 	if err != nil {
 		return nil, err
 	}
+	facts = slices.DeleteFunc(facts, w.c.Aside)
 	out, err := w.factsWithEvidence(facts)
 	if err != nil {
 		return nil, err

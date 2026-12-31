@@ -6,6 +6,7 @@
 package telemetry
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,25 +68,25 @@ func Register(name string, factory func() (Sink, error)) {
 	sinks[name] = factory
 }
 
-// Configure switches to the named sink. An unknown or failing sink falls back to none with a warning.
-func Configure(name string) {
-	mu.Lock()
-	defer mu.Unlock()
-	if name == "" {
-		name = "none"
-	}
-	f, ok := sinks[name]
+// Configure switches to the named sink, or to none when the name is empty. When there is no such sink, or it does not
+// start, telemetry is off and the error says why. A sink that starts has reached nobody yet, so a receiver that is away
+// is no error.
+func Configure(name string) error {
+	mu.RLock()
+	f, ok := sinks[cmp.Or(name, "none")]
+	names := slices.Sorted(maps.Keys(sinks))
+	mu.RUnlock()
 	if !ok {
-		slog.Warn("unknown telemetry sink, telemetry is off", "sink", name)
-		current = Null{}
-		return
+		Use(Null{})
+		return fmt.Errorf("telemetry: there is no %q, take one of %s", name, strings.Join(names, ", "))
 	}
 	s, err := f()
 	if err != nil {
-		slog.Warn("telemetry sink failed to start, telemetry is off", "sink", name, "err", err)
-		s = Null{}
+		Use(Null{})
+		return fmt.Errorf("telemetry %s: %w", name, err)
 	}
-	current = s
+	Use(s)
+	return nil
 }
 
 // Use installs a sink directly (tests and binaries that build their own).

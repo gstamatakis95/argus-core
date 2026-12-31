@@ -225,7 +225,8 @@ func TestClustersByMeaning(t *testing.T) {
 	l.want(got.View.By == pb.By_BY_MEANING && got.Reading.GetTotal() == 2 && got.Reading.Note == "", "%v", got)
 	l.follows(clusters.ReadKind)
 	got = l.clusters(`{"topics":2}`)
-	l.want(strings.Contains(got.Reading.GetNote(), "out of order") && len(got.Topics) == 2, "%v", got.Reading)
+	l.want(strings.Contains(got.Reading.GetNote(), "did not accept the call") && len(got.Topics) == 2,
+		"%v", got.Reading)
 	l.want(l.grouped("PinCluster", fmt.Sprintf(`{"view":{"topics":2},"id":%q}`, got.Topics[0].Id), &pb.Pin{}) == 400,
 		"a topic that will change is pinned")
 	m.broken = false
@@ -294,7 +295,7 @@ func TestNamedTopics(t *testing.T) {
 	l.want(got.NamesOn && got.Naming.GetTotal() == 2 && got.Naming.Done == 0 && got.Topics[0].Name == "", "%v", got)
 	l.titles(2)
 	got = l.clusters(`{"topics":2}`)
-	l.want(strings.Contains(got.Naming.GetNote(), "no credit") && len(got.Topics) == 2, "%v", got.Naming)
+	l.want(strings.Contains(got.Naming.GetNote(), "did not accept the call") && len(got.Topics) == 2, "%v", got.Naming)
 	m.broken = false
 	l.titles(2)
 	got = l.clusters(`{"topics":2}`)
@@ -401,6 +402,10 @@ func TestClusterNews(t *testing.T) {
 	m := l.scripts(map[string]string{"report_clusters": `{"report":"More sign-ins fail."}`})
 	l.want(l.grouped("GetClusterNews", ask+`,"useModel":true}`, news) == 200 && news.ByModel &&
 		news.Report == "More sign-ins fail." && strings.Contains(m.asked["report_clusters"], "growing"), "%v", news)
+	l.scripts(map[string]string{"report_clusters": `{"report":["a","b"]}`})
+	raw := l.do(503, "ClustersService/GetClusterNews", map[string]any{"useModel": true,
+		"view": map[string]any{"topics": 2}})
+	l.want(strings.Contains(string(raw), "in a form that can be read"), "no JSON: %s", raw)
 	l.want(l.grouped("GetClusterNews", `{"since":"2999-01-01T00:00:00Z"}`, news) == 400, "news from the future")
 }
 
@@ -899,7 +904,8 @@ func TestLabellingEnds(t *testing.T) {
 	l.want(x.State == pb.LabellingState_LABELLING_STATE_DONE && x.Calls == 2 && x.Left == 0, "asked again: %v", x)
 	m.fail = true
 	x = l.labels(l.starts(`{"maxCalls":5}`).Id)
-	l.want(x.State == pb.LabellingState_LABELLING_STATE_STOPPED && strings.Contains(x.Note, "no credit"), "%v", x)
+	l.want(x.State == pb.LabellingState_LABELLING_STATE_STOPPED && strings.HasSuffix(x.Note, "did not accept the call"),
+		"%v", x)
 	m.fail = false
 	x = l.starts(`{"maxCalls":5}`)
 	l.want(l.grouped("ChangeLabelling", fmt.Sprintf(`{"id":%q,"stop":true}`, x.Id), x) == 200, "stop")

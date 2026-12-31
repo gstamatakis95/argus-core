@@ -26,6 +26,5 @@
 @media (max-width: 760px) {
   .bars:has(.tour) { position: static; }
   .tour-stop, .sample { flex-direction: column; align-items: stretch; gap: .625rem; }
-  .tour-when, .tour-name, .tour-stop .dim { display: none; } .tour-stops { flex-basis: 100%; margin: 0; } .tour-part:first-child { margin: 0; }
-  .tour-part .dim { display: none; }
+  .tour-when, .tour-name { display: none; } .tour-stops { flex-basis: 100%; margin: 0; } .tour-part:first-child { margin: 0; }
 }

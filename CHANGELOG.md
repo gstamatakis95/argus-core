@@ -38,6 +38,10 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Alerts have fewer calls.** `SetState` also snoozes, and `Watch` also changes a watch. The field `memberId` is `member`, `at` is `created_at`, and `counts` holds `open` by kind and `unread`. The operations `snooze_alert` and `edit_watch` for agents are part of `set_alert_state` and `add_watch`.
 - **One status for one kind of refusal.** What cannot be done as things stand now, such as a change while you look at a day in the past or a run without an ontology, is `failed_precondition`, which is 400 over JSON. A change over something that another person changed since you loaded it is `aborted`, which is 409. Work that is too large is `resource_exhausted`, which is 429, and 413 for a file. The text no longer starts with "invalid: ".
 - **A field that a call does not know is refused** in JSON (400). The error names the field and the ones there are. v0.3.0 ignored it, so a question with `txAt` in place of `knownAt` got the answer of today. gRPC and binary Protobuf still ignore fields that they do not know.
+- **An upload may be a form**, as `curl -F file=@call.txt` sends it. Before, the form around the file was stored as part of its text. A form with no file or with several is refused.
+- **An address where nothing is answers in JSON** with `code` and `message`, as a call does. It names the call that was meant when one is spelled nearly like it, and for a route of v0.3.0 the service that took its place.
+- `X-Argus-Seen` with something that is no time is refused with 400, where it answered 500, and is in [the guide](docs/pages/usage.html#the-api-by-task). The operation `add_document` takes a text without a `format`.
+- **While OpenSearch is away, search says so** with 503 `unavailable`, where it answered 500 "something went wrong". A question is still answered from the facts, with a note that the texts were not looked at.
 - **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
 - **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
 - **A fact says how its source puts it.** `assertion_status` is `asserted`, `negated`, `hypothetical` or `requested`, and takes the place of `negated` in `WriteFacts`, `Watch`, `AddFacts` and the agent tools `add_facts` and `suggest_fact`. `Preview`, `FindPaths`, the history and the answers to agents have it too. Before, "might grow to 26 seats" looked the same as a plain fact there.
@@ -47,6 +51,24 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **A left out middle name is suggested as a duplicate.** "Christina Koch" and "Christina Hammock Koch" are shown to a person when they have something in common, and are never merged without one.
 - **Accepting facts no longer lowers others.** A fact from a spreadsheet, a record or an agent went from 1.00 to about 0.8 with the first verdicts on other facts. It now stays where its reader put it, until verdicts on facts like it say otherwise.
+- **What waits for a fixed list stays out until a person decides.** A name that is not on the list, or that was rejected, and every fact about it are left out of Ask, search, the graph, paths, the film, summaries, the agent tools and the exports. Before, they came back as if they were true. The search index is built again by itself after the upgrade.
+- **An undo closes a fixed list again.** What had come onto the list only because a merge or a switch had opened it waits again, unless a person decided about it in between.
+- **Allowed values match in any writing.** “High” on the list and “high” in a text are the same value, in every alphabet. A list keeps each value once and no empty ones.
+- **Refusals say why.** Accepting many facts at once gives the same sentence for a refused one as accepting it alone. A report on clusters that the model did not write in a readable form says so. Both said "something went wrong on the server". A run of answer tests on a namespace that does not exist is refused, where it used to finish with every answer wrong.
+- `ListVersions` of the ontology says in `author_kind` whether a person or an agent made a version.
+- **Messages name things and not ids.** A refused edit of the ontology says “account” and not `cls_0e2e`, and that something is retired or was merged into what. When a model fails, people read whether the provider did not answer, refused the call or is over a limit. Its address and its answer are in the log of the server only.
+- **A web hook says what changed.** Its event carries the change, unless a rule gives data of its own. It used to be empty.
+- **What left the graph leaves the list of entities, and comes back as the same row.** After a source was removed, or a kind of record was taken out, its entities stood in Entities without a fact, and a second time once they came back.
+- **Tables with the same columns are read the same way.** The rows of a second sheet became things of a kind called "name" and lost their facts, because only the name of the first file said what its rows are.
+- **A fact written by hand has to fit its property.** A date takes a date, a number or an amount a number, and a list one of its values. Spaces alone are no value, and a contact has no monthly price. The refusal says what the property takes.
+- **A large text file is looked through for new classes in seconds.** Fifteen thousand short sentences kept a workspace busy for minutes, and every later upload of it waited.
+- **Nothing of a deleted workspace stays in the database.** Copies of its ontology, the names its automations use and the history of its answer tests were left behind. The same holds for a sample that is removed.
+- **Two people who merge the same two entities at once, each into the other name, no longer both read that it worked.** The second one is told which name was kept.
+- **A search for facts with a filter finds what the filter names.** A search for “launch date” among the launch dates found nothing, because the words also name a launch pad and only its neighbourhood was looked at.
+- **A filter value that does not exist is refused with the values that do.** The lists of facts and entities, the graph and the search answered with an empty list.
+- **An agent no longer takes away what a person accepted by rejecting the thing it is about.** It could reject an entity with accepted facts on it, and facts and entities marked as reviewed. What nobody confirmed it may still reject.
+- **“How many missions are there?” counts the missions.** Ask read the word as the first half of “mission specialist” and counted two of those. When a part of a question could not be read and nothing matches, it no longer says 0.
+- **“Which missions launch before 2027 but after Artemis I?” lists the launches before 2027** and says that it did not compare with Artemis I. It was read as the last day of 2026.
 
 ### Removed
 
@@ -67,7 +89,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.
 - **Ask first.** `argus migrate --check` says what an upgrade would do and changes nothing.
 - An upgrade is one transaction for the whole database. When anything fails, the database is as it was.
-- An older version that meets a database of a newer one goes on when the newer one only added something. Else it stops, says which version to start, and writes nothing.
+- An older version that meets a database of a newer one goes on when the newer one only added something. Else it stops, says which version to start, and writes nothing. `/readyz` and the calls of that older version give 503 with the reason, whichever part was changed.
 - **Fewer tables.** Argus has 150 where it had 181. Each part has one file that shows all of its tables. The table `migrations` of each schema says which files ran and which version ran them, and `goose_db_version` is gone.
 - Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
 - In Go, `server.Migrate` takes the version of the program, and `server.Look` compares a database with it.
@@ -82,6 +104,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
 - The Reasoner no longer shows an id in place of a name for things that only an added statement speaks of.
 - In Go, `Server.Welcome` loads the sample on a first start, for programs that hold Argus in themselves.
+- **After an upgrade the old sample says what it is.** It showed the tour of the new one, with stops for things it never had. Its bar now offers the new sample, which is loaded beside the old one.
 
 ### Clusters
 
@@ -111,6 +134,9 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **Argus listens to Kafka.** Name a topic in `argus.yaml`, and its messages come in as entries in the background. A crash loses none of them, and a broken message does not hold up the others. Other queues fit behind the same interface. See [the guide](docs/pages/streams.html).
 - A process that Kafka gave up on no longer replaces a newer message with an older one of the same id (Kafka 3.1 or later).
+- **A namespace that was made by writing into it is in the list**, also one from before. A slip in the header `Argus-Namespace` or in `--namespace` used to put data where nobody found it.
+- **`argus load` no longer fails over entries that give too little for an ontology.** It ends with exit code 0, says that they are stored and not read yet, and counts them under `left`. Without a file it says that it reads standard input, and it stops there on SIGTERM.
+- `argus mcp` answers a line that is no JSON-RPC message with an error and goes on, where the whole session ended.
 - `argus load` refuses an entry that the database can never store and goes on, where it used to stop.
 - **A stream waits for its workspace.** It takes no message while the workspace was not made yet, is paused or is being deleted.
 - Long numbers in the data of an entry, and long ids in Excel files, keep all of their digits.
@@ -149,6 +175,21 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Long lists are read faster from Postgres.** A list that is read page by page now follows its index, where every page sorted all rows before. The first look at the clusters of a million documents takes 20 seconds in place of 70.
 - Escape closes a dialog also at the moment its form appears.
 - **What you type stays.** A form that is open keeps its input when the screen reads new data in the background. A field of a kind of records that you put back right after saving stays put back.
+- **Alerts, Inbox and the bell open for people who signed in.** The workbench sent a made up name with their requests, and the service refused them what is their own. It now ignores such a name from somebody who signed in.
+- **In a workspace that you made, changes carry your name.** They said "reviewer" for whoever signed in as `admin`.
+- **Somebody new can make their first workspace** on the screen that welcomes them, where they may.
+- **The workspace you are in stands above the namespace menu**, and a tab stays in its workspace when it loads again.
+- **A session that ends no longer costs what you were writing.** You sign in again and the form is still there. Before you sign in, the workbench asks the service nothing but who you are.
+- **Edit the values that a property may have** on the page of the property, and when you add one. Before, only the API could. Once a value is allowed, the facts that waited for it count.
+- **A fact that is held back says why**, in Facts and in Review, such as a value that is not on the list.
+- **Whoever may only read is offered no button that is refused**: the runs on the Overview, merging and telling apart, undoing a version, forgetting a rule, and loading or deleting the sample.
+- **Looking at a day in the past**, the screens that always show today say so in a line at the top, and that comments, hand-overs and watches are saved all the same.
+- **What people did stands apart from what agents did** on the page of an entity. History names the person whose account a program used.
+- **A run of answer tests says when the model does not answer.** It stood still without a word. It names the model that grades only once one did.
+- **A limit for a model that nobody knows is asked about** before it is saved.
+- **On a phone the tour keeps the sentence that says what to do.**
+- The first arrow key in the namespace menu opens the list and moves nobody to another namespace.
+- Messages use words in place of ids and names of fields. The address of the provider of a model is shown only to people who manage the settings. Long values are cut, with the whole of them on hover. A page number out of range shows the last page. A press release in Sources is a page, not a wiki page.
 
 ### Telemetry
 
@@ -158,6 +199,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Postgres and OpenSearch report too**: their numbers and logs are on the dashboard of the database.
 - `telemetry.Timed`, `telemetry.Histogram` and `Sink.Metric` take a context, and `telemetry.Linker` has `Continue`. A sink of your own needs both.
 - **The log goes along with `telemetry: otlp`**, each line with its trace, and one line for each request. Set `otlp.skip_log` to keep it on the machine.
+- **A wrong `telemetry` or `otlp.url` stops the start and says why.** Before, the program hung without a word and could only be killed. In Go, `telemetry.Configure` returns the error in place of a line in the log.
 - Metrics go out every 15 seconds, where it was once a minute, with memory and CPU of the process.
 - The number of documents that a population run read was always 0. It is right now.
 - `argus.clusters.duration` is gone, `argus.work.duration` with the feature `clusters` has it. `argus.auth.requests`, `argus.edge.rate_limited` and `argus.tap.last_event_age_seconds` were never sent and are gone.
@@ -166,6 +208,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - Reading clusters, records and taxonomies takes the right to read the ontology, and downloading a taxonomy the right to export, as the documents they are made of do. A model is asked only for people who may ask questions.
 - What an agent does to a kind or a taxonomy is always marked as done by an agent.
+- **After 20 wrong passwords in a minute the right one is refused too**, until the minute is over. Before, it was let in, so whoever was guessing went on during the wait. A program that sends a password with each call has to wait as well, so give it a token.
 - A copy of a namespace finishes the work on its clusters, records and taxonomies that the original had not done yet.
 
 ## v0.3.0

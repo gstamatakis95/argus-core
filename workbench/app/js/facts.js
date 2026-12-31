@@ -16,6 +16,20 @@ export const Triple = ({ f, link = true }) => html`<span class="triple">
   ${f.assertion_status !== "asserted" && html`<span class="tag ${f.assertion_status}" title=${STANCE[f.assertion_status]}>${f.assertion_status}</span>`}
 </span>`
 
+// Why a fact waits, in words. The service says for each reason which rule it is about.
+const RULES = [
+  [/^enum: '(.*)' not in \[(.*)\]$/, (_, value, list) => `“${value}” is not an allowed value. Allowed are ${list.replaceAll("'", "").replaceAll('"', "")}`],
+  [/^datatype: expected (\S+), got \S+$/, (_, type) => `The value should be ${{ number: "a number", integer: "a whole number", date: "a date", money: "an amount of money", boolean: "yes or no" }[type] || "of another type"}`],
+  [/^(domain|range): (subject|object) /, "the $2 "], [/^\w+: /, ""],
+]
+const upper = s => s && s[0].toUpperCase() + s.slice(1)
+const whyHeld = f => (f.violations || []).map(v => {
+  const [from, to] = RULES.find(([r]) => r.test(v)) || ["", ""]
+  return `${upper(v.replace(from, to))}.`
+}).join(" ")
+const Held = ({ f }) => f.state === "pending" ? html`<span class="tag flag" title=${whyHeld(f) || "It does not count until a person accepts it"}>held back</span>` : null
+const WhyHeld = ({ f }) => f.state === "pending" && whyHeld(f) ? html`<p class="help" data-testid="why-held">${whyHeld(f)}</p>` : null
+
 // Marks a fact that an agent suggested and a person accepted.
 const SuggestedBy = ({ f }) => f.suggested_by ? html`<span class="tag why" title="An agent suggested this and a person accepted it">suggested by ${f.suggested_by}</span>` : null
 
@@ -61,7 +75,7 @@ function FactEditor({ f, properties, onDone }) {
 }
 
 // Everything about one fact: the statement, its status, why the agents believed it, and the fixes.
-export function FactBody({ f, properties, quotes = 2, showTriple = true, log = true, editing, setEditing }) {
+export function FactBody({ f, why = true, properties, quotes = 2, showTriple = true, log = true, editing, setEditing }) {
   const [own, setOwn] = useState(false)
   const isEditing = editing ?? own, setEd = setEditing || setOwn
   const gone = f.state !== "committed" && f.state !== "pending"
@@ -74,7 +88,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, log = t
       <${SuggestedBy} f=${f}/>
       ${f.flagged && !gone && f.review === "UNREVIEWED" && html`<span class="tag flag" title="The agents were not sure about this one">needs a look</span>`}
       ${f.state === "superseded" && html`<span class="tag" title="A newer value replaced this one">replaced${f.valid_to ? " on " + f.valid_to : ""}</span>`}
-      ${f.state === "pending" && html`<span class="tag flag">held back</span>`}
+      <${Held} f=${f}/>
       ${(f.valid_from || f.valid_to) && !gone && html`<span class="faint small" title="When this was true in the world">${f.valid_from ? "since " + f.valid_from.slice(0, 10) : ""}${f.valid_to ? " until " + f.valid_to.slice(0, 10) : ""}</span>`}
       ${f.state === "merged" && html`<span class="tag" title="The same fact was stated more than once. Its sources were moved to the fact that was kept">merged into another fact</span>`}
       ${f.state === "retracted" && html`<span class="tag" title="Its only source was deleted, or its property was retired">withdrawn</span>`}
@@ -85,6 +99,7 @@ export function FactBody({ f, properties, quotes = 2, showTriple = true, log = t
       ${log && html`<${ChangelogButton} id=${f.id}/>`}
       <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
     </div>
+    ${why && html`<${WhyHeld} f=${f}/>`}
     ${(f.evidence || []).slice(0, quotes).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
     ${f.evidence_count > quotes && html`<div class="faint small mt1">and ${plural(f.evidence_count - quotes, "more source")} saying the same</div>`}
     ${!f.evidence_count && f.origin === "human" && html`<div class="faint small mt1">Entered by a person, no source quote.</div>`}
@@ -220,11 +235,13 @@ export function FactsView({ query, graph }) {
               <${SuggestedBy} f=${f}/>
               ${f.flagged && !gone && f.review === "UNREVIEWED" && html`<span class="tag flag">needs a look</span>`}
               ${f.state === "superseded" && html`<span class="tag">replaced</span>`}
+              <${Held} f=${f}/>
               <${Lock} on=${f.locked}/>
               <${Marks} kind="fact" id=${f.id} label=${`${f.subject ? f.subject.name : "?"}, ${f.property.label}, ${factValue(f)}`}/>
               ${!gone && editing?.id !== f.id && can("curate") && html`<button class="btn sm quiet" onClick=${() => setEditing(f)}>Edit</button>`}
               <${ChangelogButton} id=${f.id}/>
             </div>
+            <${WhyHeld} f=${f}/>
             ${editing?.id === f.id && html`<${FactEditor} f=${f} properties=${props} onDone=${() => setEditing(null)}/>`}</td>
           <td>${f.evidence.slice(0, 1).map(ev => html`<${Quote} ev=${ev} factId=${f.id}/>`)}
             ${f.evidence_count > 1 && html`<span class="faint small">and ${plural(f.evidence_count - 1, "more source")}</span>`}

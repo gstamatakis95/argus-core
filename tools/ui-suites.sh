@@ -61,7 +61,7 @@ run_one() {
     node tests/ui/plugins/identity.js $((port + 500)) >"$work/$s.plugin.log" 2>&1 &
     plugin=$!
     sleep 1
-    flags=(--set "sign_in.plugins=[http://127.0.0.1:$((port + 500))]" --set 'sign_in.owners=[ann@example.org]')
+    flags=(--set "sign_in.plugins=[http://127.0.0.1:$((port + 500))]" --set 'sign_in.owners=[ann@example.org]' --set 'sign_in.creators=[dana@example.org]')
   fi
   # a stand-in for a language model, which answers as one of three
   if [[ $s == all-clusterlabels || $s == all-models ]]

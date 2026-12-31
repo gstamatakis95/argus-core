@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -605,6 +606,95 @@ func TestUploadsStayAsTheyWereSent(t *testing.T) {
 	l.want(code == 202, "without a day: %d %v", code, out)
 }
 
+// TestAFormBringsItsFile uploads forms, as curl -F sends them: the file in it is what counts, and not the form.
+func TestAFormBringsItsFile(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	form := func(query string, fields map[string]string, files ...string) (int, map[string]any) {
+		var b bytes.Buffer
+		w := multipart.NewWriter(&b)
+		for k, v := range fields {
+			_ = w.WriteField(k, v)
+		}
+		for _, f := range files {
+			p, _ := w.CreateFormFile("file", f)
+			_, _ = io.WriteString(p, "Globex is on the Gold plan. "+f)
+		}
+		_ = w.Close()
+		return l.upload("Ann", query, w.FormDataContentType(), &b)
+	}
+	code, out := form("", nil, "note.txt")
+	l.want(code == 202 && out["name"] == "note.txt" && out["size"] == float64(36),
+		"a form: %d %v", code, out)
+	code, out = form("name=plan.txt", map[string]string{"name": "no.txt"}, "a.txt")
+	l.want(code == 202 && out["name"] == "plan.txt", "the address names it: %d %v", code, out)
+	code, out = form("", map[string]string{"name": "field.txt", "modified": "2026-13-01"}, "b.txt")
+	l.want(code == 400, "a day of a field that is none: %d %v", code, out)
+	code, out = form("", map[string]string{"name": "field.txt"}, "b.txt")
+	l.want(code == 202 && out["name"] == "field.txt", "a field names it: %d %v", code, out)
+	code, out = form("", nil, "a.txt", "b.txt")
+	l.want(code == 400 && strings.Contains(basic.String(out["detail"]), "2 files"), "two files: %d %v", code, out)
+	code, out = form("name=a.txt", map[string]string{"text": "no file"})
+	l.want(code == 400, "no file: %d %v", code, out)
+	code, out = l.upload("Ann", "name=a.txt", "multipart/form-data; boundary=x", strings.NewReader("no form"))
+	l.want(code == 400, "no form: %d %v", code, out)
+}
+
+// TestNothingIsThere asks for addresses of the old API and for calls with a slip in them: the answer is JSON as that of
+// a call, and says where to go.
+func TestNothingIsThere(t *testing.T) {
+	_, srv := serve(t)
+	for path, want := range map[string]string{
+		"/ui/facts":            "/argus.knowledge.v1.KnowledgeService/",
+		"/ui/facts/f1/history": "ListFacts",
+		"/temporal/as-of":      "argus.knowledge.v1.HistoryService",
+		"/ui/team/alerts":      "argus.alerts.v1.AlertsService",
+		"/search":              "argus.search.v1.SearchService",
+		"/nowhere":             "/docs/usage.html",
+		"/argus.knowledge.v1.KnowledgeService/ListFact": "Did you mean /argus.knowledge.v1.KnowledgeService/ListFacts?",
+		"/argus.knowledge.v1.KnowledgeServce/ListFacts": "Did you mean /argus.knowledge.v1.KnowledgeService/ListFacts?",
+		"/argus.knowledge.v1.KnowledgeService/Zzz":      "FindPaths",
+		"/com.example.Greeter/Hello":                    "no service",
+	} {
+		code, body := post(t, srv.URL+path)
+		if code != http.StatusNotFound || body["code"] != "not_found" ||
+			!strings.Contains(basic.String(body["message"]), want) {
+			t.Errorf("%s: %d %v", path, code, body)
+		}
+	}
+	res, err := http.Get(srv.URL + "/ui/uploads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var body map[string]any
+	if json.NewDecoder(res.Body).Decode(&body) != nil || res.StatusCode != http.StatusMethodNotAllowed ||
+		res.Header.Get("Allow") != "POST" || body["message"] == nil {
+		t.Errorf("another method: %d %v", res.StatusCode, body)
+	}
+	for path, service := range gone {
+		if methods()[service] == nil {
+			t.Errorf("%s leads to %s, which does not exist", path, service)
+		}
+	}
+}
+
+// post sends an empty message and reads the JSON that comes back.
+func post(t *testing.T, url string) (int, map[string]any) {
+	t.Helper()
+	res, err := http.Post(url, "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	var body map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Errorf("%s answers no JSON: %v", url, err)
+	}
+	return res.StatusCode, body
+}
+
 // cut is a body that breaks off.
 type cut struct{ io.Reader }
 
@@ -787,15 +877,18 @@ func (l client) signed(token, name, call, body string) (int, map[string]any) {
 	return l.answer(req)
 }
 
-// refusesOthers asks every route of ownRoutes in the name of Vera, with the token of somebody else, and checks that
-// what she has stays as it is.
+// refusesOthers asks every route of ownRoutes for Vera, with the token of somebody else. A header with her name changes
+// nothing about who asks, a message with her name is refused, and what she has stays as it is.
 func (l client) refusesOthers(token, entity, watch string) {
 	l.t.Helper()
 	fill := strings.NewReplacer("{E}", entity, "{W}", watch, "{A}", "alr_0000000000000000")
 	for _, name := range []string{"Vera", " vera ", "Nobody"} {
 		for _, r := range ownRoutes {
 			code, out := l.signed(token, name, r[0], fill.Replace(r[1]))
-			l.want(code == http.StatusForbidden, "%s as %q: %d %v", r[0], name, code, out)
+			l.want(code != http.StatusForbidden && out["member"] != "Vera", "%s as %q: %d %v", r[0], name, code, out)
+			body := strings.Replace(fill.Replace(r[1]), "{", fmt.Sprintf(`{"member": %q, `, name), 1)
+			code, out = l.signed(token, "", r[0], strings.Replace(body, ", }", "}", 1))
+			l.want(code/100 == 4, "%s for %q: %d %v", r[0], name, code, out)
 		}
 	}
 	a := l.d.Alerts

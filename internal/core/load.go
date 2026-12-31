@@ -261,8 +261,15 @@ func (l *loader) read(ctx context.Context) (*LoadReading, error) {
 	if err != nil || len(todo) == 0 {
 		return &LoadReading{}, err
 	}
-	if err := l.schema(ctx, todo); err != nil {
+	ready, err := l.schema(ctx, todo)
+	if err != nil {
 		return nil, err
+	}
+	if !ready {
+		l.o.Log("the entries are stored and not read yet, because there is no ontology to read them with. Few short " +
+			"entries may be too little to propose one from. Add classes and properties in the workbench, accept what " +
+			"waits there, or load more entries, and run the same command again to have them read")
+		return &LoadReading{Left: len(todo)}, nil
 	}
 	some := todo
 	if n := l.o.Sample; n > 0 && n < len(todo) {
@@ -377,11 +384,12 @@ func (l *loader) length(ctx context.Context, docs []documents.Document) (int, er
 	return int(float64(n) * float64(len(docs)) / float64(len(some))), err
 }
 
-// schema has classes and properties proposed from some entries when the namespace has none.
-func (l *loader) schema(ctx context.Context, todo []documents.Document) error {
+// schema has classes and properties proposed from some entries when the namespace has none. It tells whether there are
+// any to read with.
+func (l *loader) schema(ctx context.Context, todo []documents.Document) (bool, error) {
 	has, err := l.d.Extraction.Ready(ctx)
 	if err != nil || has {
-		return err
+		return has, err
 	}
 	some := todo
 	if len(todo) > l.o.Discover {
@@ -392,7 +400,10 @@ func (l *loader) schema(ctx context.Context, todo []documents.Document) error {
 	if err == nil && store.Str(r, "status") != "done" {
 		err = fmt.Errorf("no ontology was found: %s", store.Str(r, "error"))
 	}
-	return err
+	if err != nil {
+		return false, err
+	}
+	return l.d.Extraction.Ready(ctx)
 }
 
 // unread lists the entries whose text was not read yet, in the order in which they start to hold. One that was taken

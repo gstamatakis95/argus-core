@@ -946,7 +946,8 @@ func (f *film) addFact(id string, vs []store.Row) {
 	})
 	d := store.Map(vs[len(vs)-1], "data")
 	s, ob := f.res(basic.String(d["subject_id"])), f.res(basic.String(d["object_id"]))
-	if s == "" || (basic.Present(d["object_id"]) && (ob == "" || ob == s)) {
+	if s == "" || (basic.Present(d["object_id"]) && (ob == "" || ob == s)) || knowledge.IsAside(f.ents[s]) ||
+		knowledge.IsAside(f.ents[ob]) {
 		return
 	}
 	pid := basic.String(d["property_id"])
@@ -1995,7 +1996,8 @@ func (g *API) listOntologyVersions(ctx context.Context, reg *registry.Store, _ *
 	prev := "0.0.0"
 	for _, v := range vs {
 		m := map[string]any{"version": v.Version, "changeset_id": basic.OrNil(v.ChangesetID), "created_at": v.CreatedAt,
-			"ops": v.Ops, "previous": prev, "author": nil, "kind": nil, "status": nil, "rationale": nil}
+			"ops": v.Ops, "previous": prev, "author_kind": v.AuthorKind,
+			"author": nil, "kind": nil, "status": nil, "rationale": nil}
 		if cs, ok := byID[v.ChangesetID]; ok {
 			for _, k := range []string{"author", "kind", "status", "rationale"} {
 				m[k] = cs[k]

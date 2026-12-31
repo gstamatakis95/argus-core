@@ -251,7 +251,9 @@ func values(list []attribute) map[string]string {
 func report(t *testing.T, url string) {
 	t.Helper()
 	Register(Options{Version: "1.2.3", URL: url, Headers: map[string]string{"X-Key": "k"}})
-	telemetry.Configure(Name)
+	if err := telemetry.Configure(Name); err != nil {
+		t.Fatal(err)
+	}
 	defer telemetry.Use(telemetry.Null{})
 	r := httptest.NewRequest(http.MethodPost, "/ask/secret", nil)
 	r.Header.Set("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")

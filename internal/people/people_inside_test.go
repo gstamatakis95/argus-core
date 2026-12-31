@@ -398,6 +398,26 @@ func TestAFirstPasswordEndsSessions(t *testing.T) {
 	})
 }
 
+// TestAdminHasANameInEveryWorkspace checks admin is on the team of a workspace that was made before they had a name.
+func TestAdminHasANameInEveryWorkspace(t *testing.T) {
+	onEach(t, func(t *testing.T, h *harness) {
+		ctx := context.Background()
+		h.svc.Passwords = true
+		c := must(h.svc.theOperator(ctx))
+		if err := h.svc.DB.Tx(ctx, store.Bind{Tenant: "old", User: c.ID}, func(tx store.Tx) error {
+			return createWorkspace(ctx, tx, c, "old", "Old")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			must(h.svc.FirstAdmin(ctx, ""))
+		}
+		if team := must(h.svc.Team(ctx, "old", "default")); len(team) != 1 || team[0].Name != StandardName {
+			t.Errorf("the team is %v", team)
+		}
+	})
+}
+
 // TestTheQueueOfPasswordsEnds checks callers who left hold up nobody, and that a queue that is full sends people away.
 func TestTheQueueOfPasswordsEnds(t *testing.T) {
 	var d desk
@@ -435,6 +455,33 @@ func TestTheQueueOfPasswordsEnds(t *testing.T) {
 	hash := must(hashPassword("x"))
 	if right, err := d.compare(t.Context(), "maria", hash, "x"); !right || err != nil {
 		t.Errorf("the right password after the crowd: %v %v", right, err)
+	}
+}
+
+// TestTheWaitRefusesTheRightPassword checks nobody learns during the wait which password is right, though it was right
+// before, and that it works again after the wait. A right one is not counted, so a program may send it with every call.
+func TestTheWaitRefusesTheRightPassword(t *testing.T) {
+	var d desk
+	clock, before := now(), now
+	now = func() time.Time { return clock }
+	t.Cleanup(func() { now = before })
+	hash := must(hashPassword("tulip"))
+	for range 3 * maxWrong {
+		if right, err := d.compare(t.Context(), "dana", hash, "tulip"); !right || err != nil {
+			t.Fatalf("the right password: %v %v", right, err)
+		}
+	}
+	for i := range maxWrong {
+		if right, err := d.compare(t.Context(), "dana", hash, fmt.Sprint(i)); right || err != nil {
+			t.Fatalf("wrong password %d: %v %v", i+1, right, err)
+		}
+	}
+	if right, err := d.compare(t.Context(), "dana", hash, "tulip"); right || !errors.Is(err, errTries) {
+		t.Errorf("the right password during the wait: %v %v", right, err)
+	}
+	clock = clock.Add(tryFor)
+	if right, err := d.compare(t.Context(), "dana", hash, "tulip"); !right || err != nil {
+		t.Errorf("the right password after the wait: %v %v", right, err)
 	}
 }
 

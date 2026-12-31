@@ -6,6 +6,7 @@ import { PageHead } from "./parts.js"
 // Ends a session and forgets the token of this tab and what it showed.
 export const signOut = () => fetch("/sign-out", { method: "POST" }).catch(() => {}).then(() => {
   setToken("")
+  setTenant("")
   forget()
   location.reload()
 })
@@ -102,6 +103,21 @@ export function PasswordDialog({ tenant, account }) {
     <div class="row mt3"><button class="btn primary">Save</button><button type="button" class="btn quiet" onClick=${() => setWho(null)}>Cancel</button></div></form><//>`
 }
 
+// Makes a workspace, and hands it to `onMade`.
+export function NewWorkspace({ onClose, onMade }) {
+  const [name, setName] = useState("")
+  const save = async e => {
+    e.preventDefault()
+    const w = await act(() => call("CreateWorkspace", { name: name.trim() }), `Made ${name.trim()}`)
+    if (!w) return
+    onClose()
+    if (onMade) onMade(w)
+  }
+  return html`<${Modal} title="New workspace" onClose=${onClose}><form onSubmit=${save}><div class="editor m0"><label>Name<input class="field" ref=${af} required value=${name} onInput=${e => setName(e.target.value)}/></label>
+    <p class="help">A workspace is separate in everything: people, namespaces, sources and settings.</p></div>
+    <div class="row mt3"><button class="btn primary" disabled=${!name.trim()}>Create</button><button type="button" class="btn quiet" onClick=${onClose}>Cancel</button></div></form><//>`
+}
+
 // What somebody sees who has signed in and cannot open the workspace: those they can, their invites, and how to become
 // the person that a colleague added by hand.
 export function Welcome() {
@@ -109,11 +125,13 @@ export function Welcome() {
     const me = await call("Me"), mine = await call("ListMyInvites").catch(() => ({}))
     return { me, invites: mine.invites || [] }
   }, [])
-  const [token, setOld] = useState("")
+  const [token, setOld] = useState(""), [making, setMaking] = useState(false)
   return html`<${Loading} state=${state}>${({ me, invites }) => {
     const spaces = me.workspaces || [], who = me.user || {}
-    return html`<div data-testid="welcome"><${PageHead} title=${`Welcome${who.name ? `, ${who.name}` : ""}`} lede=${spaces.length ? "Choose a workspace." : invites.length ? "Somebody invited you." : `You are signed in${who.email ? ` as ${who.email}` : ""}, and in no workspace yet. Ask a colleague who manages people to invite you.`}>
-      <button class="btn" onClick=${signOut}>Sign out</button><//>
+    return html`<div data-testid="welcome"><${PageHead} title=${`Welcome${who.name ? `, ${who.name}` : ""}`} lede=${spaces.length ? "Choose a workspace." : invites.length ? "Somebody invited you." : `You are signed in${who.email ? ` as ${who.email}` : ""}, and in no workspace yet. ${me.can_create_workspace ? "Make one, or ask" : "Ask"} a colleague who manages people to invite you.`}>
+      <button class="btn" onClick=${signOut}>Sign out</button>
+      ${me.can_create_workspace && html`<button class="btn ${spaces.length + invites.length ? "" : "primary"}" onClick=${() => setMaking(true)}>New workspace</button>`}<//>
+      ${making && html`<${NewWorkspace} onClose=${() => setMaking(false)} onMade=${w => enter(w.id)}/>`}
       ${spaces.length + invites.length > 0 && html`<div class="panel"><table class="list"><tbody>
         ${spaces.map(w => html`<tr key=${w.id}><td><b>${w.name}</b></td><td class="r"><button class="btn sm primary" onClick=${() => enter(w.id)}>Open</button></td></tr>`)}
         ${invites.map(i => html`<tr key=${i.id}><td><b>${i.workspace_name}</b><div class="faint small">You would be ${i.role_name || i.role}${i.message ? `. “${i.message}”` : ""}</div></td>

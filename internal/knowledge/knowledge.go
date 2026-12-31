@@ -286,9 +286,63 @@ type NewEntity struct {
 	ValidFrom string
 	ValidTo   string
 	ID        string
+	// Back is set when the entity with this id had lost all of its sources and comes back.
+	Back bool
+	// Taken, when set, tells whether an entity that would come back belongs to something else.
+	Taken func(ctx context.Context, id string) (bool, error)
 }
 
-// AddEntity adds an entity and logs it. One that an agent would add to a fixed list waits for a person instead.
+// Orphaned is the status of an entity whose last source is gone. No list shows it, and it comes back when something
+// of its name and class is added again.
+const Orphaned = "orphaned"
+
+// gone is the entity of the class and the name that lost all of its sources, the latest when there are several.
+func (k *Knowledge) gone(ctx context.Context, e NewEntity) (string, error) {
+	rows, err := k.rows(ctx, Entities, expr.And(expr.Eq("norm", textutil.NormName(e.Name)),
+		expr.Eq("class_id", e.ClassID), expr.Eq("status", Orphaned)))
+	if err != nil {
+		return "", err
+	}
+	for _, r := range slices.Backward(named(rows, e.Name)) {
+		id, taken := store.Str(r, "id"), false
+		if e.Taken != nil {
+			if taken, err = e.Taken(ctx, id); err != nil {
+				return "", err
+			}
+		}
+		if !taken {
+			return id, nil
+		}
+	}
+	return "", nil
+}
+
+// returned lets an entity that had lost all of its sources count again, or wait, as a new one would.
+func (k *Knowledge) returned(ctx context.Context, e NewEntity, status string) error {
+	was, err := k.get(ctx, Entities, e.ID)
+	if err != nil || was == nil {
+		return err
+	}
+	others := store.Strings(was, "aliases")
+	for _, a := range e.Aliases {
+		if !slices.Contains(others, a) {
+			others = append(others, a)
+		}
+	}
+	vals := store.Row{"status": status, "aliases": basic.Anys(others)}
+	if e.Origin == "human" {
+		vals["locked"] = true
+	}
+	if e.ValidFrom != "" || e.ValidTo != "" {
+		vals["valid_from"], vals["valid_to"] = basic.NilIfBlank(e.ValidFrom), basic.NilIfBlank(e.ValidTo)
+	}
+	ctx = k.acting(ctx, e.Origin, e.Author, "the entity is back", false)
+	_, err = k.update(ctx, Entities, expr.Eq("id", e.ID), vals)
+	return err
+}
+
+// AddEntity adds an entity and logs it. One that an agent would add to a fixed list waits for a person instead. An
+// entity of the same name and class that had lost all of its sources comes back in place of a second one.
 func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) {
 	if e.Origin == "" {
 		e.Origin = "agent"
@@ -308,6 +362,19 @@ func (k *Knowledge) AddEntity(ctx context.Context, e NewEntity) (string, error) 
 	status := "active"
 	if list := Joins(o, "", e.ClassID); list != "" && access.HandOf(ctx, e.Origin) == access.Agent {
 		op["op"], op["list"], status = "hold_entity", list, Waiting
+	}
+	if e.ID == "" {
+		if e.ID, err = k.gone(ctx, e); err != nil {
+			return "", err
+		}
+		e.Back = e.ID != ""
+	}
+	if e.Back {
+		op["id"] = e.ID
+		if err := k.returned(ctx, e, status); err != nil {
+			return "", err
+		}
+		return e.ID, k.logABox(ctx, op, e.Origin, e.Author)
 	}
 	r := store.Row{"class_id": e.ClassID, "name": e.Name, "norm": textutil.NormName(e.Name), "aliases": aliases,
 		"status": status, "origin": e.Origin, "locked": e.Origin == "human", "ontology_version": o.Version(),
@@ -1341,6 +1408,7 @@ type FactView struct {
 	Sentence  string `json:"sentence,omitempty"`
 	TimeSaid  string `json:"-"` // the words that give the start, such as "last week"
 	SourceDay bool   `json:"-"` // whether ValidFrom is only the day of the source
+	Aside     bool   `json:"-"` // whether an end of it waits for a fixed list or was rejected
 }
 
 // EvidenceView is one passage that says a fact.
@@ -1381,6 +1449,11 @@ type GraphView struct {
 // Resolve follows merges to the entity that stands for an id now, nil when there is none.
 func (g *GraphView) Resolve(id string) store.Row {
 	return Survivor(g.Entities, id)
+}
+
+// Aside tells whether an end of a fact is set aside, so that no answer may rest on the fact.
+func (g *GraphView) Aside(a store.Row) bool {
+	return IsAside(g.Resolve(store.Str(a, "subject_id"))) || IsAside(g.Resolve(store.Str(a, "object_id")))
 }
 
 // ReviewTag is the review tag of a fact or an entity.
@@ -1424,7 +1497,7 @@ func (g *GraphView) Fact(a store.Row) FactView {
 		Flagged: basic.Present(features["flagged"]), Violations: store.List(features, "violations"),
 		Support: features["support"], Locked: store.Bool(a, "locked"), Origin: text(a, "origin"),
 		Speaker: text(a, "speaker"), SuggestedBy: text(features, "suggested_by"), ValidFrom: text(a, "valid_from"),
-		ValidTo: text(a, "valid_to"), CreatedAt: text(a, "created_at")}
+		ValidTo: text(a, "valid_to"), CreatedAt: text(a, "created_at"), Aside: g.Aside(a)}
 	f.Sentence = store.Str(features, "sentence")
 	f.TimeSaid = store.Str(store.Map(features, "temporal"), "phrase")
 	f.SourceDay = f.ValidFrom != "" && !f.Locked && !basic.Present(features["temporal"])

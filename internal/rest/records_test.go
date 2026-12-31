@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"iter"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -21,11 +22,13 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/records"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/extraction"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
@@ -92,6 +95,19 @@ func (l client) drop(name string, objects ...map[string]any) {
 	l.want(err == nil, "%s: %v", name, err)
 	l.want(view.Status == "done", "%s: %+v", name, view)
 	l.follow()
+}
+
+// table drops a table and reads its facts.
+func (l client) table(name, text string) {
+	l.t.Helper()
+	view, err := l.d.Ingest.Read(scope.With(l.t.Context(), scope.Default), ingest.Drop{Name: name, Data: []byte(text),
+		By: "tester"})
+	l.want(err == nil && view.Status == "done", "%s: %+v %v", name, view, err)
+	job := extraction.LearnJob(basic.Deref(view.DocID), name)
+	job.Scope = scope.Default
+	if _, err := l.d.Run(l.t.Context(), job); err != nil {
+		l.t.Fatal(err)
+	}
 }
 
 // alert is a security alert. Every third one has a field that the others lack.
@@ -424,6 +440,77 @@ func TestLoadedEntriesWithData(t *testing.T) {
 	l.has("S-1 | device | dev-1", "S-1 | status | down")
 	todo, err := d.Extraction.Follow(ctx)
 	l.want(err == nil, "%v %v", todo, err)
+}
+
+// listed are the ids in the list of entities by class and name. None may stand there twice.
+func (l client) listed() map[string]any {
+	l.t.Helper()
+	out := map[string]any{}
+	for _, e := range l.items("KnowledgeService/ListEntities", map[string]any{"limit": 500}) {
+		name := fmt.Sprint(e["class"], "/", e["name"])
+		l.want(out[name] == nil, "listed twice: %s", name)
+		out[name] = e["id"]
+	}
+	return out
+}
+
+// TestWhatComesBackIsTheSameEntity takes a kind out of the graph and puts it back, and removes a table and reads it
+// again. What left is not in the list, and what comes back has the id it had.
+func TestWhatComesBackIsTheSameEntity(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.drop("alerts.jsonl", someAlerts(12)...)
+	was := l.listed()
+	l.want(len(was) > 12, "listed: %v", was)
+	k := l.kindCalled("Alert")
+	k.Active = false
+	l.setKind(k)
+	l.follow()
+	l.want(len(l.listed()) == 0, "out of the graph and listed: %v", l.listed())
+	k = l.kindCalled("Alert")
+	k.Active = true
+	l.setKind(k)
+	l.follow()
+	l.want(reflect.DeepEqual(l.listed(), was), "back: %v, before %v", l.listed(), was)
+
+	d, srv = serve(t)
+	l = client{t: t, d: d, srv: srv}
+	people := "Name,Employer,City,Role\nHelga Brandt,Nordlicht Raumfahrt GmbH,Bremen,Engineer\n" +
+		"Ole Jansen,Nordlicht Raumfahrt GmbH,Kiel,Pilot\nMaria Papadopoulou,ELDO,Athens,Engineer\n"
+	l.table("people.csv", people)
+	was = l.listed()
+	l.want(len(was) >= 2, "people: %v", was)
+	for _, d := range l.items("SourcesService/ListSources", nil) {
+		if strings.Contains(fmt.Sprint(d), "people.csv") {
+			l.do(200, "SourcesService/DeleteSource", map[string]any{"id": d["id"]})
+		}
+	}
+	l.want(len(l.listed()) == 0, "removed and listed: %v", l.listed())
+	l.table("people.csv", people)
+	l.want(reflect.DeepEqual(l.listed(), was), "read again: %v, before %v", l.listed(), was)
+}
+
+// TestASecondTableWithTheSameColumns reads two tables of people, in either order.
+func TestASecondTableWithTheSameColumns(t *testing.T) {
+	people := "Name,Employer,City,Role\nHelga Brandt,Nordlicht Raumfahrt GmbH,Bremen,Engineer\n" +
+		"Ole Jansen,Nordlicht Raumfahrt GmbH,Kiel,Pilot\nMaria Papadopoulou,ELDO,Athens,Engineer\n"
+	staff := "Name,Employer,City,Role\nZeta Quux,Quuxwerk AG,Linz,Engineer\nYpsilon Quux,Quuxwerk AG,Graz,Pilot\n" +
+		"Xi Quux,Brenner AG,Wien,Cook\n"
+	for _, order := range [][2]string{{"people.csv", "staff.csv"}, {"staff.csv", "people.csv"}} {
+		d, srv := serve(t)
+		l := client{t: t, d: d, srv: srv}
+		text := map[string]string{"people.csv": people, "staff.csv": staff}
+		for _, name := range order {
+			l.table(name, text[name])
+		}
+		said := l.stated()
+		l.want(len(said) == 18, "%v: %d facts: %q", order, len(said), said)
+		classes := map[string]bool{}
+		for _, e := range l.items("KnowledgeService/ListEntities", nil) {
+			classes[fmt.Sprint(e["class"])] = true
+		}
+		l.want(len(classes) == 1, "%v: classes %v", order, classes)
+	}
 }
 
 // kindCalled is the kind with a name.

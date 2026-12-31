@@ -2720,7 +2720,7 @@ func readPDF(l *limits, data []byte, ref, title string) (RawDoc, error) {
 		return RawDoc{}, unreadable("This PDF is protected with a password. Remove the password and drop it again.")
 	}
 	if err != nil {
-		return RawDoc{}, unreadable("This file could not be read as a PDF (PdfReadError). It may be damaged.")
+		return RawDoc{}, unreadable("This file could not be read as a PDF. It may be damaged.")
 	}
 	docTitle := doc.title
 	if noTitleRe.MatchString(docTitle) {

@@ -40,6 +40,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 	kitdocs "github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -137,6 +138,93 @@ func TestADeletedWorkspaceIsErased(t *testing.T) {
 	if stats, err := d.Jobs.Stats(ctx); err != nil || stats[jobs.Ready].Depth != 3 {
 		t.Errorf("%+v jobs are left, %v", stats, err)
 	}
+}
+
+// TestNothingOfADeletedWorkspaceStays deletes a workspace that has the sample, and looks through every table of the
+// database that says whose its rows are. The queue keeps the job that erased it.
+func TestNothingOfADeletedWorkspaceStays(t *testing.T) {
+	dbtest.Server(t)
+	ctx, url := context.Background(), dbtest.Database(t)
+	d, err := Open(ctx, Options{URL: url, Blobs: blob.NewMemory()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	d.Access.Operator = func(http.Header) bool { return true }
+	if _, err := d.Access.CreateWorkspace(ctx, connect.NewRequest(&accessv1.CreateWorkspaceRequest{Id: "acme",
+		Name: "Acme"})); err != nil {
+		t.Fatal(err)
+	}
+	w := &jobs.Worker{Store: d.Jobs, Handler: d.Run}
+	for kind := range d.JobHandlers() {
+		w.Kinds = append(w.Kinds, kind)
+	}
+	work := func() {
+		for did := 1; did > 0; {
+			if did, err = w.RunOnce(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	work()
+	before := holding(t, url, "acme")
+	for _, table := range []string{"registry.ontology_snapshots", "knowledge.rule_sets", "answertests.versions",
+		"search.kv"} {
+		if !slices.Contains(before, table) {
+			t.Errorf("the workspace has nothing in %s, so this test does not see it erased", table)
+		}
+	}
+	if _, err := d.Access.DeleteWorkspace(ctx, connect.NewRequest(&accessv1.DeleteWorkspaceRequest{Tenant: "acme",
+		Confirm: "acme"})); err != nil {
+		t.Fatal(err)
+	}
+	work()
+	if left := holding(t, url, "acme"); !slices.Equal(left, []string{"argus_ops.jobs"}) {
+		t.Errorf("rows are left in %v", left)
+	}
+}
+
+// column is a column of a table that says whose a row is.
+type column struct{ Table, Name string }
+
+// holding lists the tables of a database that hold rows of a workspace.
+func holding(t *testing.T, url, tenant string) []string {
+	t.Helper()
+	d, err := pg.Open(t.Context(), url, "public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	rows, err := d.Pool.Query(t.Context(), `SELECT table_schema || '.' || table_name, column_name
+		FROM information_schema.columns JOIN information_schema.tables USING (table_schema, table_name)
+		WHERE column_name IN ('tenant', 'tenant_id', 'workspace') AND table_type = 'BASE TABLE'
+		AND table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var columns []column
+	for rows.Next() {
+		var c column
+		if err := rows.Scan(&c.Table, &c.Name); err != nil {
+			t.Fatal(err)
+		}
+		columns = append(columns, c)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, c := range columns {
+		var has bool
+		look := fmt.Sprintf("SELECT EXISTS (SELECT FROM %s WHERE %s = $1)", c.Table, c.Name)
+		if err := d.Pool.QueryRow(t.Context(), look, tenant).Scan(&has); err != nil {
+			t.Fatal(err)
+		}
+		if has {
+			out = append(out, c.Table)
+		}
+	}
+	return out
 }
 
 // Tests that the guides name every stage, algorithm and parameter with its default, and every step that may ask a

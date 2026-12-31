@@ -6,6 +6,7 @@ package opensearch
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
 )
@@ -192,6 +194,27 @@ func TestURL(t *testing.T) {
 	for _, raw := range []string{"postgres://host", "opensearch+ftp://host", "opensearch+http://host?aws=x", "%"} {
 		if _, err := Open(raw, Options{}); err == nil {
 			t.Errorf("%s is accepted", raw)
+		}
+	}
+}
+
+// TestAwayIsNoFaultOfArgus: while the cluster is away or busy, a caller reads that search does not answer and may try
+// again. The log gets the reason with the address.
+func TestAwayIsNoFaultOfArgus(t *testing.T) {
+	busy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer busy.Close()
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	for _, url := range []string{busy.URL, gone.URL} {
+		x, err := Open("opensearch+"+url, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = x.Counts(t.Context(), search.Scope{Tenant: "a", Namespace: "b"})
+		if !errors.Is(err, fault.ErrUnavailable) || fault.Says(err) != isAway || err.Error() == isAway {
+			t.Errorf("%s: %v", url, err)
 		}
 	}
 }

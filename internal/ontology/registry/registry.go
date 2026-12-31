@@ -87,6 +87,30 @@ type PropertyDef struct {
 	ValidTo     *string  `json:"valid_to"`
 }
 
+// Allows tells whether a value is on the list of allowed values of a property. A property that has none allows every
+// value. Both sides are compared as any two values are, so capitals, accents and signs do not count in any alphabet.
+func Allows(datatype string, list []string, value string) bool {
+	return datatype != "enum" || len(list) == 0 || slices.ContainsFunc(list, func(v string) bool {
+		return textutil.ValueKey(v) == textutil.ValueKey(value)
+	})
+}
+
+// allowed are the values that an op allows, each once and none empty. The op keeps them as well, for the History.
+func allowed(op Op) []string {
+	out, seen := []string{}, map[string]bool{}
+	for _, v := range strList(op, "enum_values") {
+		v = strings.Join(strings.Fields(v), " ")
+		if key := textutil.ValueKey(v); v != "" && !seen[key] {
+			seen[key] = true
+			out = append(out, v)
+		}
+	}
+	if _, ok := op["enum_values"]; ok {
+		op["enum_values"] = basic.Anys(out)
+	}
+	return out
+}
+
 // Element is a class or a property: the fields both kinds have, by pointer, so ops can change either.
 type Element interface {
 	common() common
@@ -1963,10 +1987,22 @@ func (o *Ontology) needEl(id any, kind string, active bool) (Element, error) {
 	if el == nil {
 		return nil, o.unknown(kind, id)
 	}
-	if st := *el.common().Status; active && st != "accepted" {
-		return nil, opErr("inactive", "%s is %s", s, st)
+	if active && *el.common().Status != "accepted" {
+		return nil, o.inactive(el)
 	}
 	return el, nil
+}
+
+// inactive says what became of an element that is not in use.
+func (o *Ontology) inactive(el Element) error {
+	f := el.common()
+	if into := o.Get(basic.Deref(*f.MergedInto)); into != nil {
+		return opErr("inactive", "“%s” was merged into “%s”", *f.Label, *into.common().Label)
+	}
+	if *f.Status == "deprecated" {
+		return opErr("inactive", "“%s” is retired", *f.Label)
+	}
+	return opErr("inactive", "“%s” is %s", *f.Label, *f.Status)
 }
 
 // needClass finds an active class.
@@ -1990,7 +2026,7 @@ func (o *Ontology) needProperty(id any) (*PropertyDef, error) {
 // dupLabel refuses a class label an active class already has.
 func (o *Ontology) dupLabel(label, skip string) error {
 	if c := o.classLabelled(label, skip); c != nil {
-		return opErr("duplicate", "label %s already used by %s", basic.Quote(label), c.ID)
+		return opErr("duplicate", "there is already a class “%s”", c.Label)
 	}
 	return nil
 }
@@ -2059,7 +2095,7 @@ func (o *Ontology) yields(op Op) error {
 		return nil
 	}
 	c := el.common()
-	return opErr("locked", "%s (%s) is locked by a human", *c.ID, *c.Label)
+	return opErr("locked", "“%s” was decided by a person, and an agent cannot change it", *c.Label)
 }
 
 // restoring is the op that puts copies of elements back and takes away those that were added.
@@ -2287,12 +2323,12 @@ func opAddProperty(o *Ontology, c *opCtx) error {
 	}
 	domain := str(c.op, "domain")
 	if o.hasProperty(label, pk, domain) {
-		return opErr("duplicate", "property %s already on %s", basic.Quote(label), domain)
+		return opErr("duplicate", "“%s” already has a property “%s”", o.Classes[domain].Label, label)
 	}
 	o.setProperty(&PropertyDef{ID: id, Kind: pk, Label: label, Domain: domain, Range: str(c.op, "range"),
 		Definition: strOr(c.op, "definition", ""), Aliases: strList(c.op, "aliases"),
 		Cardinality: strOr(c.op, "cardinality", "many"), Inverse: optStr(c.op, "inverse"),
-		EnumValues: strList(c.op, "enum_values"), Unit: optStr(c.op, "unit"), Status: "accepted", Origin: c.author,
+		EnumValues: allowed(c.op), Unit: optStr(c.op, "unit"), Status: "accepted", Origin: c.author,
 		Locked: c.human, ValidFrom: optStr(c.op, "valid_from"), ValidTo: optStr(c.op, "valid_to")})
 	c.added = append(c.added, id)
 	return nil
@@ -2410,7 +2446,7 @@ func opSetParent(o *Ontology, c *opCtx) error {
 			return err
 		}
 		if par == el.ID || slices.Contains(o.Ancestors(par), el.ID) {
-			return opErr("cycle", "%s is %s or one of its descendants", par, el.ID)
+			return opErr("cycle", "“%s” is “%s” or below it", o.Classes[par].Label, el.Label)
 		}
 	}
 	el.Parent = optStr(c.op, "parent")
@@ -2684,7 +2720,7 @@ func opSetDomainRange(o *Ontology, c *opCtx) error {
 		p.Range = str(c.op, "range")
 	}
 	if _, ok := c.op["enum_values"]; ok {
-		p.EnumValues = strList(c.op, "enum_values")
+		p.EnumValues = allowed(c.op)
 	}
 	return nil
 }
@@ -4168,6 +4204,11 @@ func Tables() []*store.Table {
 	return []*store.Table{OpLog, ChangeSets, ChangeOps}
 }
 
+// Derived lists the tables that are worked out from the log. They are never cloned, and erased with a namespace.
+func Derived() []*store.Table {
+	return []*store.Table{snapshots}
+}
+
 // tboxLog reads the TBox op log in order.
 func (s *Store) tboxLog(ctx context.Context, where expr.Expr) ([]store.Row, error) {
 	return s.St.Rows(ctx, OpLog, store.Query{Where: where,
@@ -4271,18 +4312,20 @@ func (s *Store) MaxSeq(ctx context.Context) (int64, error) {
 	return store.Int(store.Row{"v": got[0]}, "v"), nil
 }
 
-// VersionInfo is one version of the ontology: its change set, when it was made and how many ops it has.
+// VersionInfo is one version of the ontology: its change set, when it was made, how many ops it has, and whether a
+// person or an agent made it.
 type VersionInfo struct {
 	Version     string `json:"version"`
 	ChangesetID string `json:"changeset_id"`
 	CreatedAt   string `json:"created_at"`
 	Ops         int    `json:"ops"`
+	AuthorKind  string `json:"author_kind"`
 }
 
 // Versions lists every version in order.
 func (s *Store) Versions(ctx context.Context) ([]VersionInfo, error) {
 	log, err := s.St.Rows(ctx, OpLog, store.Query{Order: []expr.Order{expr.Asc("seq")},
-		Cols: []string{"seq", "version", "changeset_id", "created_at"}})
+		Cols: []string{"seq", "version", "changeset_id", "created_at", "author_kind"}})
 	if err != nil {
 		return nil, err
 	}
@@ -4295,7 +4338,7 @@ func (s *Store) Versions(ctx context.Context) ([]VersionInfo, error) {
 			i = len(out)
 			idx[v] = i
 			out = append(out, VersionInfo{Version: v, ChangesetID: store.Str(r, "changeset_id"),
-				CreatedAt: store.Str(r, "created_at")})
+				CreatedAt: store.Str(r, "created_at"), AuthorKind: store.Str(r, "author_kind")})
 		}
 		out[i].Ops++
 	}

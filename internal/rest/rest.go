@@ -6,6 +6,7 @@
 package rest
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -14,17 +15,21 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
@@ -45,6 +50,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
@@ -92,8 +98,122 @@ func (g *API) routes() {
 // ServeHTTP routes a request. What is around a route is in handle.
 func (g *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("x-argus-now", store.Now())
+	switch code, allow := g.unserved(r); code {
+	case http.StatusNotFound:
+		writeJSON(w, code, map[string]any{"code": connect.CodeNotFound.String(), "message": lost(r.URL.Path)})
+		return
+	case http.StatusMethodNotAllowed:
+		w.Header().Set("Allow", allow)
+		writeJSON(w, code, map[string]any{"code": connect.CodeUnimplemented.String(),
+			"message": fmt.Sprintf("%s takes %s here, not %s. %s", r.URL.Path, allow, r.Method, callsGuide)})
+		return
+	}
 	g.mux.ServeHTTP(w, r)
 	rpc.SetRoute(r.Context(), r.Pattern)
+}
+
+// onlyStatus is an answer of which only the status counts.
+type onlyStatus struct {
+	header http.Header
+	code   int
+}
+
+// Header is a header that nobody reads.
+func (s *onlyStatus) Header() http.Header { return s.header }
+
+// Write forgets the body.
+func (s *onlyStatus) Write(b []byte) (int, error) { return len(b), nil }
+
+// WriteHeader keeps the status.
+func (s *onlyStatus) WriteHeader(code int) { s.code = code }
+
+// unserved is the status for a request that no route takes: 404 when nothing is at its address, and 405 when only its
+// method is wrong, with those that are right. It is 0 for a request that a route takes.
+func (g *API) unserved(r *http.Request) (int, string) {
+	h, pattern := g.mux.Handler(r)
+	if pattern != "" {
+		return 0, ""
+	}
+	is := &onlyStatus{header: http.Header{}}
+	h.ServeHTTP(is, r)
+	return is.code, is.header.Get("Allow")
+}
+
+// callsGuide says where to read on.
+const callsGuide = "The guide at /docs/usage.html lists the calls."
+
+// gone are the addresses of the REST API of v0.3.0 and the services that took their place, as in CHANGELOG.md.
+var gone = map[string]string{
+	"/ui/entities": knowledgev1connect.KnowledgeServiceName, "/entities": knowledgev1connect.KnowledgeServiceName,
+	"/ui/facts": knowledgev1connect.KnowledgeServiceName, "/resolution": knowledgev1connect.KnowledgeServiceName,
+	"/contradictions":      knowledgev1connect.KnowledgeServiceName,
+	"/ui/instances":        knowledgev1connect.KnowledgeServiceName,
+	"/knowledge/run":       knowledgev1connect.KnowledgeServiceName,
+	"/temporal/duplicates": knowledgev1connect.KnowledgeServiceName,
+	"/ui/documents":        knowledgev1connect.SourcesServiceName,
+	"/sources/sync":        knowledgev1connect.SourcesServiceName,
+	"/documents":           "argus.ingest.v1.IngestService",
+	"/temporal":            knowledgev1connect.HistoryServiceName,
+	"/ontology":            registryv1connect.OntologyServiceName, "/ui/graph": registryv1connect.OntologyServiceName,
+	"/ui/elements": registryv1connect.OntologyServiceName, "/ui/versions": registryv1connect.OntologyServiceName,
+	"/ui/changesets": registryv1connect.OntologyServiceName, "/changesets": registryv1connect.OntologyServiceName,
+	"/curator": registryv1connect.OntologyServiceName, "/validate": registryv1connect.OntologyServiceName,
+	"/ui/ontology": registryv1connect.OntologyServiceName,
+	"/review":      reviewv1connect.ReviewServiceName, "/rules": reviewv1connect.ReviewServiceName,
+	"/ui/rules": reviewv1connect.ReviewServiceName, "/ui/learn": reviewv1connect.ReviewServiceName,
+	"/agent-changes": reviewv1connect.ReviewServiceName, "/ui/team": reviewv1connect.TeamServiceName,
+	"/ui/team/alerts": "argus.alerts.v1.AlertsService", "/runs": "argus.extraction.v1.ExtractionService",
+	"/ui/summary": workbenchv1connect.WorkbenchServiceName, "/ui/search": workbenchv1connect.WorkbenchServiceName,
+	"/ui/history": workbenchv1connect.WorkbenchServiceName, "/log": workbenchv1connect.WorkbenchServiceName,
+	"/metrics":       workbenchv1connect.WorkbenchServiceName,
+	"/ui/samples":    namespacesv1connect.NamespacesServiceName,
+	"/ui/namespaces": namespacesv1connect.NamespacesServiceName,
+	"/ui/settings":   "argus.settings.v1.SettingsService", "/ui/guidance": "argus.settings.v1.SettingsService",
+	"/ui/automations": "argus.rules.v1.RulesService", "/search": "argus.search.v1.SearchService",
+	"/ask": "argus.ask.v1.AskService",
+}
+
+// methods are the calls of every service of Argus by the name of the service with its package.
+var methods = sync.OnceValue(func() map[string][]string {
+	out := map[string][]string{}
+	protoregistry.GlobalFiles.RangeFiles(func(f protoreflect.FileDescriptor) bool {
+		if !strings.HasPrefix(string(f.Package()), "argus.") {
+			return true
+		}
+		for i := range f.Services().Len() {
+			s := f.Services().Get(i)
+			for j := range s.Methods().Len() {
+				name := string(s.FullName())
+				out[name] = append(out[name], string(s.Methods().Get(j).Name()))
+			}
+		}
+		return true
+	})
+	return out
+})
+
+// lost says what to do about an address where nothing is: the call that was meant when one is spelled nearly like it,
+// or the service that took the place of a route of v0.3.0.
+func lost(path string) string {
+	service, method, _ := strings.Cut(strings.Trim(path, "/"), "/")
+	if method != "" && strings.Contains(service, ".") {
+		near, ok := textutil.Closest(service, basic.SortedKeys(methods()), 0.8)
+		if !ok {
+			return fmt.Sprintf("there is no service %s. %s", basic.Quote(service), callsGuide)
+		}
+		if m, ok := textutil.Closest(method, methods()[near], 0.6); ok {
+			return fmt.Sprintf("there is no call %s. Did you mean /%s/%s?", basic.Quote(path), near, m)
+		}
+		return fmt.Sprintf("%s has no call %s, it has %s", near, basic.Quote(method),
+			strings.Join(methods()[near], ", "))
+	}
+	for p := path; p != "" && p != "/"; p = p[:strings.LastIndex(p, "/")] {
+		if now := gone[p]; now != "" {
+			return fmt.Sprintf("%s was part of the REST API, which is gone. Call %s in its place, with a POST to /%s/ "+
+				"and one of %s. %s", p, now, now, strings.Join(methods()[now], ", "), callsGuide)
+		}
+	}
+	return "there is nothing at " + basic.Quote(path) + ". " + callsGuide
 }
 
 // namespaceOf is the namespace a request names: the Argus-Namespace or X-Argus-Namespace header, the argus_ns cookie
@@ -241,6 +361,14 @@ func callerName(who people.Found, h http.Header) string {
 		return who.Name
 	}
 	return cmp.Or(who.Name, actorOf(h))
+}
+
+// namedBy is the person that a request says it acts for. Whoever signed in acts for themselves, whatever a header says.
+func namedBy(who people.Found, h http.Header) string {
+	if who.Signed && who.Kind != access.Agent {
+		return ""
+	}
+	return actorOf(h)
 }
 
 // route is a route's function.
@@ -426,8 +554,9 @@ func (g *API) around(next connect.UnaryFunc) connect.UnaryFunc {
 		if err != nil {
 			return nil, err
 		}
+		named := namedBy(who, req.Header())
 		if who.Signed && slices.Contains(own, procedure) {
-			if err := alerts.OwnOnly(who.Name, actorOf(req.Header())); err != nil {
+			if err := alerts.OwnOnly(who.Name, named); err != nil {
 				return nil, err
 			}
 		}
@@ -438,7 +567,7 @@ func (g *API) around(next connect.UnaryFunc) connect.UnaryFunc {
 			}
 		}
 		if msg, ok := req.Any().(proto.Message); ok {
-			rpc.ActAs(msg, actorOf(req.Header()))
+			rpc.ActAs(msg, named)
 		}
 		name := callerName(who, req.Header())
 		ctx = rpc.Named(ctx, cmp.Or(name, nobody))
@@ -503,8 +632,15 @@ func (g *API) changes(ctx context.Context, next connect.UnaryFunc, req connect.A
 
 // refuseClash refuses a change of something that another person changed since the caller last loaded it.
 func (g *API) refuseClash(ctx context.Context, h http.Header, targets map[string]bool, name string) error {
-	seen := h.Get(seenHeader)
-	if seen == "" || name == "" || len(targets) == 0 || h.Get(forceHeader) == "1" {
+	if h.Get(seenHeader) == "" {
+		return nil
+	}
+	seen, err := bitemporal.Canon(h.Get(seenHeader))
+	if err != nil {
+		return fault.Invalid("%s: %s. Send the time of your last read, as %s of its answer says it", seenHeader,
+			err.Error(), nowHeader)
+	}
+	if name == "" || len(targets) == 0 || h.Get(forceHeader) == "1" {
 		return nil
 	}
 	rv, err := g.d.ReviewIn(ctx)
@@ -1017,7 +1153,7 @@ func classify(err error) (int, string) {
 		return connectAnswer(ce)
 	}
 	if code, ok := statuses[fault.KindOf(err)]; ok {
-		return code, err.Error()
+		return code, fault.Says(err)
 	}
 	return http.StatusInternalServerError, serverFault
 }
@@ -1179,18 +1315,59 @@ func backendName(ctx context.Context) string {
 
 // Files that people drop: taking one in, and what became of it.
 
-// upload answers POST /ui/uploads: the body is the file. Reading goes on in the background.
+// dropOf is the file of an upload. It is the body as it is, or the one file in a form, whose fields may name it and its
+// day as the address can.
+func dropOf(c *call) (ingest.Drop, error) {
+	d := ingest.Drop{Name: c.q("name", ""), Data: c.body, By: callerName(c.who, c.r.Header),
+		Modified: c.q("modified", "")}
+	kind, params, _ := mime.ParseMediaType(c.r.Header.Get("Content-Type"))
+	if kind != "multipart/form-data" {
+		return d, nil
+	}
+	files, form := 0, multipart.NewReader(bytes.NewReader(c.body), params["boundary"])
+	for {
+		p, err := form.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return d, status(http.StatusBadRequest, "the form could not be read: %v", err)
+		}
+		b, err := io.ReadAll(p)
+		if err != nil {
+			return d, status(http.StatusBadRequest, "the form could not be read: %v", err)
+		}
+		switch name := p.FormName(); {
+		case p.FileName() != "":
+			files, d.Data, d.Name = files+1, b, cmp.Or(d.Name, p.FileName())
+		case name == "name":
+			d.Name = cmp.Or(c.q("name", ""), string(b), d.Name)
+		case name == "modified":
+			d.Modified = cmp.Or(d.Modified, string(b))
+		}
+	}
+	if files != 1 {
+		return d, status(http.StatusBadRequest, "the form holds %d files, and an upload takes one", files)
+	}
+	return d, nil
+}
+
+// upload answers POST /ui/uploads: the body is the file, or a form with the file in it. Reading goes on in the
+// background.
 func (g *API) upload(c *call) (any, error) {
 	in, err := g.d.IngestIn(c.ctx)
 	if err != nil {
 		return nil, err
 	}
-	mod := c.q("modified", "")
+	d, err := dropOf(c)
+	if err != nil {
+		return nil, err
+	}
+	mod := d.Modified
 	if _, err := time.Parse(time.DateOnly, mod); mod != "" && err != nil {
 		return nil, status(400, "modified must be a day of the calendar, written as YYYY-MM-DD")
 	}
-	v, err := in.Accept(c.ctx, ingest.Drop{Name: c.q("name", ""), Data: c.body,
-		By: callerName(c.who, c.r.Header), Modified: mod})
+	v, err := in.Accept(c.ctx, d)
 	if errors.Is(err, ingest.ErrUnreadKind) {
 		return nil, status(http.StatusUnsupportedMediaType, "%s", err.Error())
 	}

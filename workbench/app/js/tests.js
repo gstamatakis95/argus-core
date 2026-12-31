@@ -1,7 +1,7 @@
 // Answer tests: datasets of questions with what a right answer looks like. Run one against a namespace, see which
 // answers are right, and compare two runs before and after a change. Datasets belong to the workspace, not to one
 // namespace, but for that of a sample.
-import { html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service, ModelPick } from "./ui.js"
+import { inWords, cost, html, useState, useEffect, act, reviewer, useData, af, Loading, Modal, toast, href, go, plural, when, Empty, can, askCall, spaceCall, service, ModelPick, ModelName } from "./ui.js"
 import { PageHead, askFirst, askText } from "./parts.js"
 import { currentNamespace } from "./namespace.js"
 
@@ -12,7 +12,6 @@ const VERDICT = { VERDICT_RIGHT: ["right", "Right"], VERDICT_PARTLY: ["partly", 
 const COUNTS = [["VERDICT_RIGHT", "right"], ["VERDICT_PARTLY", "partly"], ["VERDICT_WRONG", "wrong"], ["VERDICT_NOT_GRADED", "not_graded"]]
 const CHECK = { answer: "Expected answer", statement: "Must hold", fact: "Must cite", unknown: "Should not know", sparql: "Rows of the query" }
 const lines = v => v.split("\n").map(x => x.trim()).filter(Boolean)
-const money = v => `$${(v || 0).toFixed(v && v < 0.01 ? 4 : 2)}`
 const running = r => r && r.state === "RUN_STATE_RUNNING"
 
 const Verdict = ({ v }) => html`<span class="vd ${(VERDICT[v] || VERDICT.VERDICT_NOT_GRADED)[0]}">${(VERDICT[v] || VERDICT.VERDICT_NOT_GRADED)[1]}</span>`
@@ -152,9 +151,16 @@ function Row({ r, before }) {
   return html`<li class="res" data-id=${r.question.id}><button class="res-head" aria-expanded=${open} onClick=${() => setOpen(!open)}>
       ${before && html`<${Verdict} v=${before.verdict}/><span class="arrow" aria-label="then">→</span>`}${r.done ? html`<${Verdict} v=${r.verdict}/>` : html`<span class="vd wait">Waiting</span>`}
       <span class="grow">${r.question.text}</span>${r.correction && html`<span class="tag">corrected</span>`}${r.tries > 1 && html`<span class="tag why">asked ${r.tries} times</span>`}</button>
-    ${open && html`<div class="res-body">${r.error && html`<p class="err">${r.error}</p>`}<${Checks} r=${r}/>
+    ${open && html`<div class="res-body">${r.error && html`<p class="err">${inWords(r.error)}</p>`}<${Checks} r=${r}/>
       ${before ? html`<div class="pair"><div><h4>Before</h4><${Answered} a=${before.answer}/></div><div><h4>After</h4><${Answered} a=${r.answer}/></div></div>` : html`<${Answered} a=${r.answer}/>`}
       ${r.done && html`<${Correct} r=${r}/>`}</div>`}</li>`
+}
+
+// Why questions of a run have no answer yet, or got none: each reason once. A run that is under way tries again.
+function Trouble({ results, live }) {
+  const said = new Map()
+  results.filter(r => r.error && (r.done || live)).forEach(r => said.set(r.error, (said.get(r.error) || 0) + 1))
+  return [...said].map(([why, n]) => html`<p class="notice err" role="status" key=${why}>${plural(n, "question")}: ${inWords(why)}.${results.some(r => r.error === why && !r.done) ? " It is tried again soon." : ""}</p>`)
 }
 
 const Hidden = ({ n }) => n ? html`<p class="small dim">${plural(n, "question")} not shown: ${n === 1 ? "it is" : "they are"} about a namespace you may not ask in.</p>` : null
@@ -177,8 +183,8 @@ function RunView({ dataset, runs, id, only }) {
     return html`<div class="stack"><a class="link small" href=${href("tests", dataset.id, { tab: "runs" })}>All runs of ${dataset.name}</a>
       <section class="panel"><div class="body stack"><div class="row"><h2 class="grow">Run on ${run.namespace}</h2>
           ${live ? mayWrite() && html`<button class="btn" onClick=${cancel}>Stop</button>` : others.length > 0 && html`<select class="field" aria-label="Compare with" value="" onChange=${e => go("tests", dataset.id, { before: e.target.value, after: id })}><option value="">Compare with</option>${others.map(r => html`<option value=${r.id}>${r.namespace}, ${when(r.started_at)}</option>`)}</select>`}</div>
-        <${Score} run=${run}/>
-        <p class="small dim">Started ${when(run.started_at)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${run.grader_model ? `Graded by ${run.grader_model}.` : "No model graded it."} It cost ${money(run.spend_usd)} of ${money(run.budget_usd)}.${t.by_model ? ` People changed ${t.corrected || 0} of the ${plural(t.by_model, "verdict")} a model gave.` : ""}</p>
+        <${Score} run=${run}/><${Trouble} results=${results} live=${live}/>
+        <p class="small dim">Started ${when(run.started_at)} by ${run.by?.id || "someone"}. ${run.state === "RUN_STATE_CANCELLED" ? "Stopped early. " : ""}${t.by_model ? html`Graded by <${ModelName} model=${run.grader_model}/>.` : live ? "" : "No model graded it."} It cost ${cost(run.spend_usd)} of ${cost(run.budget_usd)}.${t.by_model ? ` People changed ${t.corrected || 0} of the ${plural(t.by_model, "verdict")} a model gave.` : ""}</p>
         ${run.baseline_run_id && !live && html`<p><a class="link" href=${href("tests", dataset.id, { before: run.baseline_run_id, after: id })}>See what changed since the run it is compared with</a></p>`}</div></section>
       <div class="toolbar"><div class="seg" role="group" aria-label="Which results"><button aria-pressed=${!only} onClick=${() => go("tests", dataset.id, { run: id })}>All<span class="n">${results.length}</span></button>
         ${COUNTS.map(([v]) => html`<button aria-pressed=${only === v} onClick=${() => go("tests", dataset.id, { run: id, only: v })}>${VERDICT[v][1]}<span class="n">${results.filter(r => r.done && r.verdict === v).length}</span></button>`)}</div></div>
@@ -244,7 +250,7 @@ function Questions({ dataset, data, onEdit, onImport }) {
 }
 
 const RunList = ({ dataset, runs }) => runs.length ? html`<div class="panel tscroll"><table class="list"><thead><tr><th>Namespace</th><th>When</th><th>Result</th><th class="r">Cost</th></tr></thead><tbody>${runs.map(r => html`<tr>
-    <td><a class="link" href=${href("tests", dataset.id, { run: r.id })}>${r.namespace}</a></td><td>${when(r.started_at)}${r.by?.id ? ` by ${r.by.id}` : ""}</td><td><${Score} run=${r}/></td><td class="r num">${money(r.spend_usd)}</td></tr>`)}</tbody></table></div>`
+    <td><a class="link" href=${href("tests", dataset.id, { run: r.id })}>${r.namespace}</a></td><td>${when(r.started_at)}${r.by?.id ? ` by ${r.by.id}` : ""}</td><td><${Score} run=${r}/></td><td class="r num">${cost(r.spend_usd)}</td></tr>`)}</tbody></table></div>`
   : html`<${Empty} title="Not run yet">A run asks every question and says which answers are right. Runs on namespaces you may not ask in are not listed.<//>`
 
 function DatasetView({ id, query }) {

@@ -555,6 +555,7 @@ func (d *Discovery) Gather(ctx context.Context, be Backend, docIDs []string, o *
 		}
 		lexicon = next
 	}
+	sameTables(dxs, o)
 	names := classNames(o)
 	tidyRefs(dxs, func(word string) bool { return names[textutil.NormLabel(word)] != "" })
 	return dxs, nil
@@ -2380,17 +2381,9 @@ func (d *Discovery) clusterPreds(ctx context.Context, obs map[string]*predObs, i
 		}
 	}
 	var scored []scoredPair
-	for i, a := range keys {
-		if len(obs[a].pairs) == 0 {
-			continue
-		}
-		for _, b := range keys[i+1:] {
-			if len(obs[b].pairs) == 0 {
-				continue
-			}
-			if best, ok := d.pairScore(obs[a], obs[b], a, b, inverse); ok {
-				scored = append(scored, best)
-			}
+	for _, x := range alike(obs, keys, inverse) {
+		if best, ok := d.pairScore(obs[x[0]], obs[x[1]], x[0], x[1], inverse); ok {
+			scored = append(scored, best)
 		}
 	}
 	d.unionCanon(g, keys, inverse)
@@ -2404,6 +2397,55 @@ func (d *Discovery) clusterPreds(ctx context.Context, obs map[string]*predObs, i
 	}
 	d.join(ctx, g, qs, func(v string, sure float64) bool { return v != "different" || sure < 0.8 })
 	return g
+}
+
+// minAgree is how many subjects have to lead to the same object under two wordings before these may mean the same.
+const minAgree = 2
+
+// alike are the pairs of wordings that connect at least minAgree pairs of things both, in the order of keys. It goes
+// from the things to their wordings, since a large file has tens of thousands of wordings and nearly all of them were
+// said of one thing only.
+func alike(obs map[string]*predObs, keys []string, inverse bool) [][2]string {
+	says := map[pair][]int{}
+	for i, k := range keys {
+		if len(obs[k].pairs) < minAgree {
+			continue
+		}
+		for p := range obs[k].pairs {
+			says[p] = append(says[p], i)
+		}
+	}
+	var out [][2]string
+	for i, k := range keys {
+		if len(obs[k].pairs) < minAgree {
+			continue
+		}
+		same, turned := map[int]int{}, map[int]int{}
+		for p := range obs[k].pairs {
+			countAfter(same, says[p], i)
+			if inverse {
+				countAfter(turned, says[pair{p[1], p[0]}], i)
+			}
+		}
+		for j, n := range turned {
+			same[j] = max(same[j], n)
+		}
+		for _, j := range slices.Sorted(maps.Keys(same)) {
+			if same[j] >= minAgree {
+				out = append(out, [2]string{k, keys[j]})
+			}
+		}
+	}
+	return out
+}
+
+// countAfter adds one for each of some places that comes after another.
+func countAfter(into map[int]int, places []int, after int) {
+	for _, j := range places {
+		if j > after {
+			into[j]++
+		}
+	}
 }
 
 // pairScore scores two wordings by how often the subjects they share lead to the same objects.
@@ -2434,7 +2476,7 @@ func (d *Discovery) pairScore(oa, ob *predObs, a, b string, inverse bool) (score
 			sb[p[0]] = true
 		}
 		shared := sa.inter(sb)
-		if len(agree) >= 2 && float64(len(agree))/float64(shared) >= d.p.PairOverlap {
+		if len(agree) >= minAgree && float64(len(agree))/float64(shared) >= d.p.PairOverlap {
 			c := scoredPair{-float64(len(agree)) / float64(shared), -len(agree), a, b, flip}
 			if !found || c.less(best) {
 				best, found = c, true

@@ -187,6 +187,8 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   const saffron = await find("Saffron Labs")
   await check("the old address leads to the kept one", () => here().includes(saffron.id))
 
+  await check("what a person decided is not said to be done by the agents", async () => /Done by people[^]*(merge|same)/i.test(await page.locator(".page").innerText()) && !/Done by the agents[^]*Maria Keller/.test((await page.locator(".page").innerText()).split("Done by people")[0]), await page.locator(".page").innerText())
+
   // ---- a merge that leaves two values where one is allowed ----
   const one = graph.properties.find(p => p.kind === "data" && p.cardinality === "one" && p.domain === cls("account").id && ["integer", "number", "string"].includes(p.range))
   for (const [name, value] of [["Quartz Bikes", "11"], ["Quartz Cycles", "12"]]) {

@@ -1,7 +1,8 @@
 // Samples: a ready made namespace to look around in. SampleCard offers one on the empty Overview, SamplesDialog on
 // every other screen, and Tour is the bar at the top of a sample: what it is, the next stop of its guided tour, and
-// deleting it. Loading runs in the background on the service, so this only waits for it and opens the result.
-import { html, useState, useEffect, useRef, bus, go, plural, when, Modal, service, spaceCall, knowledgeCall, sourceCall } from "./ui.js"
+// deleting it. A sample of an older version gets the way to the new one instead of the tour. Loading runs in the
+// background on the service, so this only waits for it and opens the result.
+import { can, html, useState, useEffect, useRef, bus, go, plural, when, Modal, service, spaceCall, knowledgeCall, sourceCall } from "./ui.js"
 import { choose, currentNamespace } from "./namespace.js"
 import { titleOf } from "./screens.js"
 
@@ -46,6 +47,7 @@ function SampleList() {
   return html`${data.samples.map(s => html`<div class="sample" data-testid="sample-card" data-state=${s.state || "new"} key=${s.id}>
       <div class="grow"><h3>${s.title}</h3><p>${s.summary}</p><p class="dim small">${s.about}</p></div>
       ${s.namespace && s.namespace === currentNamespace() ? html`<span class="dim small">You are in it</span>`
+        : s.state !== "ready" && !can("steward") ? html`<span class="dim small">Somebody who may edit the ontology can load it</span>`
         : html`<button class="btn primary" data-testid="sample-load" disabled=${opening === s.id || s.state === "loading"} onClick=${() => load(s)}>
           ${opening === s.id || s.state === "loading" ? `Reading ${plural(s.sources, "source")}` : s.state === "ready" ? "Open the sample" : "Explore this sample"}</button>`}
     </div>`)}
@@ -187,21 +189,25 @@ export function Tour() {
     localStorage.setItem(progressKey(), JSON.stringify(v))
     setP(v)
   }
-  const short = cur.tour.filter(s => s.highlight), all = p.all || !short.length, tour = all ? cur.tour : short
-  const at = Math.max(0, tour.findIndex(s => s.title === p.at)), move = i => save({ at: tour[i].title })
+  // a sample of an older version comes without a tour
+  const stops = cur.tour || [], short = stops.filter(s => s.highlight), all = p.all || !short.length, tour = all ? stops : short
+  const at = Math.max(0, tour.findIndex(s => s.title === p.at)), move = i => save({ at: tour[i].title }), touring = !cur.old && !p.hidden
   // from the highlights the long tour goes on at the first stop that is still new
-  const everything = () => save({ all: true, at: cur.tour.find(s => !p.done.includes(s.title))?.title || "" })
+  const everything = () => save({ all: true, at: stops.find(s => !p.done.includes(s.title))?.title || "" })
   return html`<section class="tour" ref=${bar} data-testid="tour" aria-label="Sample and guided tour">
     <div class="tour-head">
       <span class="tour-name">Sample</span><b>${cur.title}</b><span class="dim small tour-when">Real documents, loaded ${when(cur.loaded_at)}</span>
       <span class="grow"></span>
-      ${!p.hidden && short.length > 0 && html`<div class="seg" role="group" aria-label="How long the tour is" data-testid="tour-length">
+      ${touring && short.length > 0 && html`<div class="seg" role="group" aria-label="How long the tour is" data-testid="tour-length">
         <button aria-pressed=${!all} onClick=${() => save({ all: false })}>Highlights</button>
         <button aria-pressed=${all} onClick=${everything}>Every feature</button></div>`}
-      <button class="btn sm quiet" data-testid="tour-toggle" aria-expanded=${!p.hidden} onClick=${() => save({ hidden: !p.hidden })}>${p.hidden ? "Show the tour" : "Hide the tour"}</button>
-      <button class="btn sm quiet danger" data-testid="sample-delete" onClick=${() => bus.emit("sample-delete", cur.title)}>Delete the sample</button>
+      ${!cur.old && html`<button class="btn sm quiet" data-testid="tour-toggle" aria-expanded=${!p.hidden} onClick=${() => save({ hidden: !p.hidden })}>${p.hidden ? "Show the tour" : "Hide the tour"}</button>`}
+      ${can("steward") && html`<button class="btn sm quiet danger" data-testid="sample-delete" onClick=${() => bus.emit("sample-delete", cur.title)}>Delete the sample</button>`}
     </div>
-    ${!p.hidden && html`<${Way} tour=${tour} at=${at} done=${p.done} move=${move} all=${all}/>
+    ${cur.old && html`<div class="tour-stop"><div class="grow"><b class="tour-title">This is the sample of an older version</b>
+        <span class="dim">Argus has a newer one now, with more in it and a tour. It gets a namespace of its own, and this one stays until somebody deletes it.</span></div>
+      <button class="btn primary" onClick=${() => bus.emit("samples")}>See the new sample</button></div>`}
+    ${touring && html`<${Way} tour=${tour} at=${at} done=${p.done} move=${move} all=${all}/>
       <${Stop} tour=${tour} at=${at} done=${p.done} move=${move} more=${!all && everything} finish=${title => save({ done: [...new Set([...p.done, title])] })}/>`}
   </section>`
 }

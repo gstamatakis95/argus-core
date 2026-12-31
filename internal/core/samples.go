@@ -150,6 +150,7 @@ type SampleStep struct {
 // that it cannot show, each with the reason.
 type Sample struct {
 	ID       string              `yaml:"id"`
+	Edition  int                 `yaml:"edition"`
 	Title    string              `yaml:"title"`
 	Summary  string              `yaml:"summary"`
 	About    string              `yaml:"about"`
