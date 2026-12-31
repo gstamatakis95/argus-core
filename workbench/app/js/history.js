@@ -34,6 +34,7 @@ function Diff({ v, graph }) {
 
 // Who made a version. A person whose account a program used too goes by their name here, for the version is theirs.
 const maker = v => {
+  if (v.author_kind === "human") return named(v.author)
   const who = doer(v.author, v.kind === "agent" ? "agent" : undefined)
   return v.kind === "agent" || !v.author || who.startsWith(v.author) ? who : named(v.author)
 }
