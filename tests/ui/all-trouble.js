@@ -236,8 +236,18 @@ async function refused({ page, open, here, press, field, dialog, says, check, rp
   await check("and is no step for every letter", await page.evaluate(() => history.length) - before <= 1)
 }
 
+// ---- an Argus that was given no key to keep secrets with ----
+async function keyless({ open, press, field, dialog, check, snap }) {
+  await open("models")
+  await press("Add a provider")
+  await check("the form says that no key can be kept, and what is missing", () => dialog.getByText("ARGUS_SECRETS_KEY is not set").isVisible())
+  await check("and takes none", () => field("Key", dialog).isDisabled())
+  await snap("keyless")
+  await press("Cancel", dialog)
+}
+
 person(async all => {
-  for (const part of [together, keys, late, asking, refused]) {
+  for (const part of [together, keys, late, asking, refused, keyless]) {
     console.log(`     ${part.name}`)
     await part(all)
   }

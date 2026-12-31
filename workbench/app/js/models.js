@@ -74,7 +74,7 @@ function ModelForm({ m, onChange, onRemove }) {
     <button type="button" class="btn sm quiet start" onClick=${onRemove}>Remove this model</button></fieldset>`
 }
 
-function ProviderDialog({ p, onClose }) {
+function ProviderDialog({ p, noKeys, onClose }) {
   const isNew = !p.name, [f, set] = useState(() => toForm(p)), [key, setKey] = useState(""), [busy, setBusy] = useState(false)
   const put = k => e => set({ ...f, [k]: e.target.value })
   const [, address] = KINDS[f.kind], optional = f.kind === "anthropic" || f.kind === "plugin", moved = p.has_key && !key && (f.url !== p.url || f.kind !== p.kind)
@@ -88,8 +88,8 @@ function ProviderDialog({ p, onClose }) {
     <div class="cols"><label>Name<input class="field" ref=${isNew ? af : null} required disabled=${!isNew} maxlength="40" pattern="[a-z0-9][a-z0-9._\\-]*" title="Small letters, digits, dots and dashes" placeholder="team-key" value=${f.name} onInput=${put("name")}/></label>
       <label>Kind<select class="field" value=${f.kind} onChange=${put("kind")}>${Object.entries(KINDS).map(([k, [name]]) => html`<option value=${k}>${name}</option>`)}</select></label></div>
     <label>Address<input class="field" type="url" required=${address === "https://"} placeholder=${address} value=${f.url || ""} onInput=${put("url")}/></label>
-    <label>Key<input class="field" type="password" autocomplete="off" placeholder=${p.has_key && !moved ? "The one you gave stays" : ""} value=${key} onInput=${e => setKey(e.target.value)}/>
-      <span class="help">${moved ? "The key you gave does not go to another address. Type it again." : "Stored encrypted. Nobody can read it back."}</span></label>
+    <label>Key<input class="field" type="password" autocomplete="off" disabled=${!!noKeys} placeholder=${p.has_key && !moved ? "The one you gave stays" : ""} value=${key} onInput=${e => setKey(e.target.value)}/>
+      <span class="help">${noKeys ? "Argus cannot keep a key here, because ARGUS_SECRETS_KEY is not set. Until the operator sets it, add only a provider that needs no key. One with a key can be registered in argus.yaml." : moved ? "The key you gave does not go to another address. Type it again." : "Stored encrypted. Nobody can read it back."}</span></label>
     <div class="cols"><label>Requests a minute<input class="field" type="number" min="0" placeholder="No limit" value=${f.requests_per_minute} onInput=${put("requests_per_minute")}/></label>
       <label>Tokens a minute<input class="field" type="number" min="0" placeholder="No limit" value=${f.tokens_per_minute} onInput=${put("tokens_per_minute")}/></label>
       ${f.kind === "openai" && html`<label>Field for the longest answer<input class="field" placeholder="max_tokens" value=${f.max_tokens_field || ""} onInput=${put("max_tokens_field")}/></label>`}</div>
@@ -178,5 +178,5 @@ export function ModelsView() {
       ${real(d).map(p => html`<${Provider} key=${p.name} p=${p} may=${may} onChange=${() => setOpen(p)}/>`)}
       ${!real(d).length && html`<${Empty} title="No model can be asked yet">Argus works by its rules without one. ${may ? "Add a provider with your key to let models read, answer and sort." : "Somebody who may manage the settings can add a provider."}<//>`}
       ${real(d).length > 0 && html`<${Steps} may=${may}/>`}</div>`}<//>
-    ${open === "limits" ? html`<${LimitsDialog} onClose=${close}/>` : open && html`<${ProviderDialog} p=${open} onClose=${close}/>`}</div>`
+    ${open === "limits" ? html`<${LimitsDialog} onClose=${close}/>` : open && html`<${ProviderDialog} p=${open} noKeys=${state.data?.no_keys} onClose=${close}/>`}</div>`
 }

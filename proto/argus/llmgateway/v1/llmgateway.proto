@@ -223,6 +223,7 @@ message ProvidersRequest { argus.common.v1.Scope scope = 1; }
 message ProvidersResponse {
   repeated ProviderInfo providers = 1;
   map<string, string> routes = 2;  // capability or step -> provider, as the operator set them
+  string no_keys = 3;              // why no key can be kept here, empty when one can
 }
 
 message PutProviderRequest {

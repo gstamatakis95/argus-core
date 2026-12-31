@@ -193,6 +193,7 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await check("the operator's provider is there with its models", async () => /For all workspaces[^]*Small jobs[^]*200,000[^]*\$0.25 \/ \$1.25/.test(await card("stand-in").innerText()), await card("stand-in").innerText())
   await check("and cannot be changed here", async () => await card("stand-in").getByRole("button").count() === 0)
   await press("Add a provider")
+  await check("a key can be given, since this Argus can keep it", () => field("Key", dialog).isEnabled())
   await press("Cancel", dialog)
   await press("Add a provider")
   await escape()

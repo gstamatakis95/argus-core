@@ -2095,6 +2095,14 @@ func NewVault(st *store.Store, key string) (*Vault, error) {
 	return &Vault{st: st, aead: aead}, err
 }
 
+// Usable says that the vault needs its key.
+func (v *Vault) Usable() error {
+	if v.aead == nil {
+		return errNoKey
+	}
+	return nil
+}
+
 // bound is what a secret is sealed together with.
 func bound(s scope.Scope, name string) []byte {
 	return []byte(strings.Join([]string{s.Tenant, s.Namespace, name}, "\x1f"))
@@ -2102,8 +2110,8 @@ func bound(s scope.Scope, name string) []byte {
 
 // Put seals and keeps a secret.
 func (v *Vault) Put(ctx context.Context, s scope.Scope, name, value string) error {
-	if v.aead == nil {
-		return fault.Invalid("%s", errNoKey.Error())
+	if err := v.Usable(); err != nil {
+		return fault.Invalid("%s", err.Error())
 	}
 	st, err := v.st.For(ctx, s)
 	if err != nil {
