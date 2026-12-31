@@ -2908,7 +2908,7 @@
    "kw": {},
    "out": {
     "question": "who is the ceo of acme",
-    "answer": "No fact on record answers this.",
+    "answer": "Nothing on record is called “acme”, and no fact mentions it.",
     "writer": "rules",
     "status": "none",
     "interpretation": {
@@ -13186,7 +13186,7 @@
    },
    "out": {
     "question": "who is the ceo of acme",
-    "answer": "No fact on record answers this.",
+    "answer": "Nothing on record is called “acme”, and no fact mentions it.",
     "writer": "rules",
     "status": "none",
     "interpretation": {

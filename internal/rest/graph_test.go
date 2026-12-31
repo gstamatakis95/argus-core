@@ -1007,6 +1007,8 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 	}
 	for q, want := range map[string]string{
 		"When will Apollo 11 launch?":              "none Nothing on record is called “Apollo 11”",
+		"when will apollo 11 launch?":              "none Nothing on record is called “apollo 11”",
+		"who commands artemis ii":                  "answered **Artemis II** commander",
 		"Which astronauts flew on Expedition 59?":  "none Nothing on record is called “Expedition 59”",
 		"When will Artemis 2 launch?":              "answered **2** facts on record match:\n- **Artemis II**",
 		"What does Christina Hammock Koch do?":     "answered This is what is on record about **Christina Hammock",
