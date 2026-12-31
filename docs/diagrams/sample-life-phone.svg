@@ -39,7 +39,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 105) rotate(90)"/>
 <rect class="box people" x="12" y="357" width="312" height="65" rx="8"/>
 <text class="strong" x="26" y="383">The tour</text>
-<text class="body" x="26" y="405">34 stops in five parts</text>
+<text class="body" x="26" y="405">highlights, or every feature</text>
 <path class="flow" d="M52 329L52 350"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 357) rotate(90)"/>
 <rect class="box quiet" x="12" y="458" width="312" height="65" rx="8"/>

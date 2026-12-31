@@ -482,9 +482,11 @@ tests:
 
 # The stops go by the headings of the guide to every feature, and "shows" names its features. Each feature of the guide
 # has a stop here or a line in "elsewhere" that says why a sample cannot show it. A test holds this list to the guide.
+# The stops with highlight are the short tour, which a new user starts with. Things are names, looked up when opened.
 tour:
   - part: Find answers
     title: Ask what is true now
+    highlight: true
     text: The answer names the commander and links to the sentence it was read from.
     ask: Who is the commander of Artemis III?
     shows: [Ask]
@@ -495,6 +497,7 @@ tour:
     shows: [Ask, Time travel]
   - part: Find answers
     title: Ask what was known back then
+    highlight: true
     text: The same question as somebody in 2021 would have heard it answered, before the dates slipped.
     ask: What did we believe the launch date of Artemis III was in 2021?
     shows: [Ask, Time travel]
@@ -505,18 +508,46 @@ tour:
     shows: [Ask, Time travel]
   - part: Find answers
     title: Find everything of a kind
-    text: One question over all documents, answered from several of them together.
+    text: One question over all documents. One astronaut is there twice, under two names. A later stop joins them.
     ask: Which astronauts work for NASA?
     shows: [Ask]
   - part: Find answers
-    title: Go back in time
-    text: Play the years on the Timeline, or move the clock in the top bar and every screen follows.
-    open: {view: timeline}
+    title: Ask by date
+    text: Dates in a question are understood, and the quotes beside the answer say which releases it rests on.
+    ask: Which missions launch in 2028?
+    shows: [Ask, Time travel]
+  - part: Find answers
+    title: Ask what is not in there
+    highlight: true
+    text: No document is about it, so Argus says that nothing is on record, and makes nothing up.
+    ask: When will Apollo 11 launch?
+    shows: [Ask]
+  - part: Find answers
+    title: See a mission as a timeline
+    highlight: true
+    text: Each bar is a fact and shows when it was true. This is the plan of Artemis III on a day in 2024. Move the day, or press play.
+    open: {view: timeline, things: [Artemis III], query: {on: "2024-06-01"}}
+    shows: [Time travel]
+  - part: Find answers
+    title: See who led NASA, and when
+    text: Three administrators, one after the other, and below them the astronauts, each from the first release that names them.
+    open: {view: timeline, things: [NASA]}
     shows: [Time travel]
   - part: Find answers
     title: Walk through the graph
     text: Missions, crews, rockets and companies, and how they connect. Click one to see its neighbours.
-    open: {view: graph}
+    open: {view: graph, look_at: Graph and details}
+    shows: ["Entities, facts and the graph"]
+  - part: Find answers
+    title: See how two flights connect
+    highlight: true
+    text: Artemis II and III with all around them. Andre Douglas is between them, a backup on one and in the crew of the other. Click a line to read why.
+    open: {view: graph, things: [Artemis II, Artemis III], look_at: Graph and details}
+    shows: ["Entities, facts and the graph"]
+  - part: Find answers
+    title: See who builds what
+    text: The same graph with only missions, companies and landers. Click a class above the picture to add it or take it away.
+    open: {view: graph, query: {class_id: "Mission,Company,Lander"}, look_at: Graph and details}
     shows: ["Entities, facts and the graph"]
   - part: Find answers
     title: Read a page that writes itself
@@ -525,6 +556,7 @@ tour:
     shows: [Live documents]
   - part: Find answers
     title: Get what nobody wrote down
+    highlight: true
     text: Nothing here says that Launch Pad 39B is part of NASA. The reasoner says yes, and shows what it follows from.
     open: {view: reasoner, query: {s: Launch Pad 39B, r: part_of, o: NASA}}
     shows: [The reasoner]
@@ -539,6 +571,11 @@ tour:
     text: 28 press releases, a spreadsheet and the records of 121 photos. Drop a file of your own on any screen to add it here.
     open: {view: sources}
     shows: [Drop files]
+  - part: Bring it in
+    title: Read a release with its facts
+    text: The text as NASA published it, with the things and facts that were found marked in it.
+    open: {view: sources, things: ["NASA Names Astronauts to Next Moon Mission, First Crew Under Artemis"]}
+    shows: [Drop files, Facts with receipts]
   - part: Bring it in
     title: See a spreadsheet as facts
     text: Each row of NASA's list of facilities became a thing, and each cell a fact about it.
@@ -563,7 +600,7 @@ tour:
   - part: Let Argus build
     title: Open the page of a thing
     text: Everything known about Artemis III, with what was replaced along the way and a summary that cites its facts.
-    open: {view: entities, query: {q: Artemis III}}
+    open: {view: entities, things: [Artemis III]}
     shows: [Upkeep, "Entities, facts and the graph"]
   - part: Let Argus build
     title: Keep codes out of the way
@@ -572,13 +609,24 @@ tour:
     shows: ["Numbers, codes and ids"]
   - part: Let Argus build
     title: Find what belongs together
+    highlight: true
     text: The captions of the photos fall into groups. Somebody kept the recovery tests at sea as one group in the graph.
-    open: {view: clusters}
+    open: {view: clusters, look_at: Pictures}
+    shows: [Clusters]
+  - part: Let Argus build
+    title: See what was written about when
+    text: The same groups by month. Click one below the picture to look at it closely.
+    open: {view: clusters, query: {show: time}, look_at: Pictures}
     shows: [Clusters]
   - part: Let Argus build
     title: Look under a subject
-    text: Releases and photos are filed under a tree of twelve subjects. Open one to see why a document is there.
-    open: {view: taxonomies}
+    text: Releases and photos are filed under a tree of twelve subjects, drawn by how much is in each. Click one to see its documents, and why they are there.
+    open: {view: taxonomies, things: [Artemis by subject]}
+    shows: [Taxonomies]
+  - part: Let Argus build
+    title: See the subjects grow
+    text: One row for each subject and one bar for each year. The photos of flights come with the flights.
+    open: {view: taxonomies, things: [Artemis by subject], query: {picture: growth}}
     shows: [Taxonomies]
 
   - part: Keep it right
@@ -593,11 +641,13 @@ tour:
     shows: [Fixed lists]
   - part: Keep it right
     title: Answer an agent
+    highlight: true
     text: An agent read two releases and suggests a new fact and the end of an old one, each with its quote.
     open: {view: review, query: {tab: suggestions}}
     shows: [Suggestions]
   - part: Keep it right
     title: Settle a disagreement
+    highlight: true
     text: Two releases by NASA name two days for the second try to launch Artemis I. Read both quotes and keep the right one.
     open: {view: review, query: {tab: conflicts}}
     shows: [Conflicts]
@@ -638,8 +688,13 @@ tour:
     shows: [Automations]
   - part: Keep it right
     title: See how much is checked
-    text: How far the review is. The next tab says how far to trust the rest.
+    text: How far the review is, for facts, entities and words.
     open: {view: quality}
+    shows: ["Progress, trust and history"]
+  - part: Keep it right
+    title: See how far to trust the rest
+    text: Each verdict of a person changes how sure Argus is of facts like it. The page shows which ones moved, and how often it was right before.
+    open: {view: trust}
     shows: ["Progress, trust and history"]
   - part: Keep it right
     title: Test the answers
@@ -658,7 +713,13 @@ tour:
     open: {view: history}
     shows: [Try and undo, "Progress, trust and history"]
   - part: Work with agents and people
+    title: Compare two versions
+    text: The ontology as it was at first and as it is now, with every word that was added since.
+    open: {view: history, query: {tab: compare, from: 0.1.0}}
+    shows: [Fast versions, "Progress, trust and history"]
+  - part: Work with agents and people
     title: Connect your agent
+    highlight: true
     text: Two lines give an agent the same tools that you have, on this sample or on your own data.
     open: {view: connect}
     shows: [Your agents]
@@ -681,4 +742,3 @@ elsewhere:
   Parts you can replace: Code of yours.
   Your own document store: Code of yours.
   Telemetry: A setting of the whole program.
-  Fast versions: Every change of the ontology here has a version, under History.

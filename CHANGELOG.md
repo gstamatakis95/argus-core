@@ -77,7 +77,8 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - **A new Argus is never empty.** The first start, and each new workspace, comes with the sample in a namespace of its own. Your own namespace starts empty, a sample that you deleted stays away, and an Argus that was in use gets none by itself. `no_sample: true` turns it off.
 - **Every feature has something to show.** Beside the 28 press releases the sample has the records of 121 NASA photos, a spreadsheet of facilities, clusters, a taxonomy, live documents, automations, answer tests, suggestions of an agent, and a made-up team at work. It still loads in seconds and without a model.
-- **The tour goes through all features**, in five parts and 35 stops.
+- **The tour goes through all features**, in five parts and 45 stops, with timelines, graphs and charts of the sample.
+- **A short tour comes first.** Ten highlights take a few minutes. **Every feature** beside them opens the whole tour, which goes on with what you have not seen.
 - A dataset of answer tests can belong to one namespace (`only_in`). It shows there only, and goes with it.
 - The Reasoner no longer shows an id in place of a name for things that only an added statement speaks of.
 - In Go, `Server.Welcome` loads the sample on a first start, for programs that hold Argus in themselves.

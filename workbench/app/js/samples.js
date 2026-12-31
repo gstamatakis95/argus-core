@@ -1,11 +1,12 @@
 // Samples: a ready made namespace to look around in. SampleCard offers one on the empty Overview, SamplesDialog on
 // every other screen, and Tour is the bar at the top of a sample: what it is, the next stop of its guided tour, and
 // deleting it. Loading runs in the background on the service, so this only waits for it and opens the result.
-import { html, useState, useEffect, useRef, bus, go, plural, when, Modal, spaceCall } from "./ui.js"
+import { html, useState, useEffect, useRef, bus, go, plural, when, Modal, service, spaceCall, knowledgeCall, sourceCall } from "./ui.js"
 import { choose, currentNamespace } from "./namespace.js"
 import { titleOf } from "./screens.js"
 
 const POLL = 1000
+const taxonomyCall = service("argus.taxonomies.v1.TaxonomiesService")
 
 // What there is to load, asked again while something is loading. opening is the sample to open once it is ready.
 function useSamples() {
@@ -94,30 +95,56 @@ function DeleteDialog({ title, onClose }) {
 }
 
 const progressKey = () => `argus.tour.${currentNamespace()}`
+// Where somebody is in the tour, by the titles of the stops. all is the tour of every feature, else it is the highlights.
 function stored() {
-  try { return { at: 0, done: [], hidden: false, ...JSON.parse(localStorage.getItem(progressKey()) || "{}") } }
-  catch { return { at: 0, done: [], hidden: false } }
+  const none = { at: "", done: [], hidden: false, all: false }
+  try { return { ...none, ...JSON.parse(localStorage.getItem(progressKey()) || "{}") } }
+  catch { return none }
+}
+
+// The ids of things by their names, for the screens that are opened on something.
+const LISTS = {
+  entities: name => knowledgeCall("ListEntities", { q: name }).then(d => d.items),
+  sources: name => sourceCall("ListSources", { q: name }).then(d => d.items),
+  taxonomies: () => taxonomyCall("ListTaxonomies").then(d => d.taxonomies),
+}
+const idOf = async (view, name) => ((await (LISTS[view] || LISTS.entities)(name)) || []).find(x => (x.name || x.title) === name)?.id
+
+// Scrolls to a part of a screen as soon as it is there.
+function lookAt(label, tries = 40) {
+  const part = document.querySelector(`main [aria-label="${label}"]`)
+  if (part) part.scrollIntoView()
+  else if (tries) setTimeout(() => lookAt(label, tries - 1), 150)
+}
+
+// Opens the screen of a stop. A thing that was renamed or deleted since is left out, so the screen opens without it.
+async function visit({ view, things = [], query, look_at }) {
+  const ids = (await Promise.all(things.map(name => idOf(view, name).catch(() => "")))).filter(Boolean)
+  if (view === "graph") go(view, null, { ...query, focus: ids.join(",") })
+  else go(view, ids[0], query)
+  if (look_at) lookAt(look_at)
 }
 
 // What the button of a stop does, and what it says.
 function action(step) {
   if (step.ask) return ["Ask it", () => go("ask", null, { q: step.ask })]
-  if (step.open) return [`Open ${titleOf(step.open.view) || step.open.view}`, () => go(step.open.view, null, step.open.query)]
+  if (step.open) return [`Open ${titleOf(step.open.view) || step.open.view}`, () => visit(step.open)]
   return null
 }
 
-function Stop({ tour, at, done, move, finish }) {
-  const step = tour[at], act = action(step), last = at === tour.length - 1
+function Stop({ tour, at, done, move, finish, more }) {
+  const step = tour[at], act = action(step), last = at === tour.length - 1, seen = done.includes(step.title)
   return html`<div class="tour-stop" data-testid="tour-stop">
     <div class="grow"><b class="tour-title">${step.title}</b><span class="dim">${step.text}</span>
       ${step.ask && html`<span class="tour-ask">${step.ask}</span>`}</div>
     <div class="row tour-go">
       ${at > 0 && html`<button class="btn quiet" onClick=${() => move(at - 1)}>Back</button>`}
-      ${act && html`<button class="btn ${done.includes(at) ? "" : "primary"}" data-testid="tour-do" onClick=${() => {
+      ${act && html`<button class="btn ${seen ? "" : "primary"}" data-testid="tour-do" onClick=${() => {
         act[1]()
-        finish(at)
+        finish(step.title)
       }}>${act[0]}</button>`}
-      ${!last && html`<button class="btn ${done.includes(at) ? "primary" : ""}" data-testid="tour-next" onClick=${() => move(at + 1)}>Next</button>`}
+      ${!last && html`<button class="btn ${seen ? "primary" : ""}" data-testid="tour-next" onClick=${() => move(at + 1)}>Next</button>`}
+      ${last && more && html`<button class="btn ${seen ? "primary" : ""}" data-testid="tour-more" onClick=${more}>See every feature</button>`}
     </div></div>`
 }
 
@@ -128,17 +155,15 @@ function partsOf(tour) {
   return [...out]
 }
 
-// Which part to look at, and the stops of that one.
-function Way({ tour, at, done, move }) {
-  const parts = partsOf(tour), here = tour[at].part
+// Which part to look at, and the stops of that one. The highlights are one part.
+function Way({ tour, at, done, move, all }) {
+  const parts = all ? partsOf(tour) : [["Highlights", tour.map((_, i) => i)]], [here, now] = parts.find(([, stops]) => stops.includes(at))
+  const seen = i => done.includes(tour[i].title)
   return html`<nav class="tour-way" aria-label="Parts of the tour">
-    ${parts.map(([name, stops]) => {
-      const seen = stops.filter(i => done.includes(i)).length
-      return html`<button key=${name} class="tour-part" data-testid="tour-part" aria-current=${name === here ? "true" : null}
-        onClick=${() => move(stops.find(i => !done.includes(i)) ?? stops[0])}>${name} <span class="dim">${seen} of ${stops.length}</span></button>`
-    })}
-    <ol class="tour-stops" aria-label=${`Stops of ${here}`}>${parts.find(([name]) => name === here)[1].map((i, n) => html`<li key=${i}><button aria-label=${`Stop ${n + 1}: ${tour[i].title}`} title=${tour[i].title}
-      aria-current=${i === at ? "step" : null} class=${done.includes(i) ? "done" : ""} onClick=${() => move(i)}>${n + 1}</button></li>`)}</ol></nav>`
+    ${all && parts.map(([name, stops]) => html`<button key=${name} class="tour-part" data-testid="tour-part" aria-current=${name === here ? "true" : null}
+        onClick=${() => move(stops.find(i => !seen(i)) ?? stops[0])}>${name} <span class="dim">${stops.filter(seen).length} of ${stops.length}</span></button>`)}
+    <ol class="tour-stops" aria-label=${`Stops of ${here}`}>${now.map((i, n) => html`<li key=${i}><button aria-label=${`Stop ${n + 1}: ${tour[i].title}`} title=${tour[i].title}
+      aria-current=${i === at ? "step" : null} class=${seen(i) ? "done" : ""} onClick=${() => move(i)}>${n + 1}</button></li>`)}</ol></nav>`
 }
 
 // The bar at the top of a sample.
@@ -162,15 +187,21 @@ export function Tour() {
     localStorage.setItem(progressKey(), JSON.stringify(v))
     setP(v)
   }
-  const at = Math.min(p.at, cur.tour.length - 1)
+  const short = cur.tour.filter(s => s.highlight), all = p.all || !short.length, tour = all ? cur.tour : short
+  const at = Math.max(0, tour.findIndex(s => s.title === p.at)), move = i => save({ at: tour[i].title })
+  // from the highlights the long tour goes on at the first stop that is still new
+  const everything = () => save({ all: true, at: cur.tour.find(s => !p.done.includes(s.title))?.title || "" })
   return html`<section class="tour" ref=${bar} data-testid="tour" aria-label="Sample and guided tour">
     <div class="tour-head">
       <span class="tour-name">Sample</span><b>${cur.title}</b><span class="dim small tour-when">Real documents, loaded ${when(cur.loaded_at)}</span>
       <span class="grow"></span>
+      ${!p.hidden && short.length > 0 && html`<div class="seg" role="group" aria-label="How long the tour is" data-testid="tour-length">
+        <button aria-pressed=${!all} onClick=${() => save({ all: false })}>Highlights</button>
+        <button aria-pressed=${all} onClick=${everything}>Every feature</button></div>`}
       <button class="btn sm quiet" data-testid="tour-toggle" aria-expanded=${!p.hidden} onClick=${() => save({ hidden: !p.hidden })}>${p.hidden ? "Show the tour" : "Hide the tour"}</button>
       <button class="btn sm quiet danger" data-testid="sample-delete" onClick=${() => bus.emit("sample-delete", cur.title)}>Delete the sample</button>
     </div>
-    ${!p.hidden && html`<${Way} tour=${cur.tour} at=${at} done=${p.done} move=${i => save({ at: i })}/>
-      <${Stop} tour=${cur.tour} at=${at} done=${p.done} move=${i => save({ at: i })} finish=${i => save({ done: [...new Set([...p.done, i])] })}/>`}
+    ${!p.hidden && html`<${Way} tour=${tour} at=${at} done=${p.done} move=${move} all=${all}/>
+      <${Stop} tour=${tour} at=${at} done=${p.done} move=${move} more=${!all && everything} finish=${title => save({ done: [...new Set([...p.done, title])] })}/>`}
   </section>`
 }

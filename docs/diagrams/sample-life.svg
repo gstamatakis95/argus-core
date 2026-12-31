@@ -36,7 +36,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="474" y="143.5">has something to show</text>
 <rect class="box people" x="720" y="80" width="210" height="96" rx="8"/>
 <text class="strong" x="734" y="121.5">The tour</text>
-<text class="body" x="734" y="143.5">34 stops in five parts</text>
+<text class="body" x="734" y="143.5">highlights, or every feature</text>
 <path class="flow" d="M180 128L233 128"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(240 128) rotate(0)"/>
 <path class="flow" d="M420 128L453 128"/>

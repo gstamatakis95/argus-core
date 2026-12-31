@@ -622,7 +622,7 @@ export function GraphView({ query, graph }) {
         <${ShapeIcon} slot=${slotOf(c.id)}/>${c.label}<span class="n">${c.n}</span></button>`)}
       ${filtered && html`<button class="btn sm quiet" onClick=${() => set({ class_id: "", property_id: "", review: "", conf: "", flagged: "", hide: "" })}>Clear filters</button>`}
     </div>
-    <div class="gsplit">
+    <div class="gsplit" role="group" aria-label="Graph and details">
       <div class="gstage panel" ref=${stage}>
         <canvas ref=${canvas} tabindex="0" role="img" aria-label=${d ? `Graph of ${d.nodes.length} entities and ${d.edges.length} links. The same content is listed beside it.` : "Graph"}></canvas>
         <div class="gtip" ref=${tip} hidden></div>

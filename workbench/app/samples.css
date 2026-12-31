@@ -21,6 +21,8 @@
 .tour-title { font-size: var(--t-md); } .tour-ask { color: var(--ink); font: var(--t-md)/1.4 var(--ui); }
 .tour-ask::before { content: "“"; } .tour-ask::after { content: "”"; }
 .tour-go { flex: none; flex-wrap: nowrap; }
+.tour .seg button { min-height: 1.625rem; font-size: var(--t-sm); }
+.cl-pictures, .gsplit { scroll-margin-top: calc(var(--bar) + var(--tour, 0px) + 1rem); }
 @media (max-width: 760px) {
   .bars:has(.tour) { position: static; }
   .tour-stop, .sample { flex-direction: column; align-items: stretch; gap: .625rem; }

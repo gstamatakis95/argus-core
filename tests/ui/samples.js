@@ -63,27 +63,51 @@ async function main() {
   const shows = {
     "Ask what is true now": /Randy Bresnik/, "Ask about an earlier day": /lunar South Pole/,
     "Ask what was known back then": /no earlier than 2025/, "Follow a change over time": /April 1, 2026/,
-    "Find everything of a kind": /Bob Hines/, "Go back in time": /Read \d+ sources/,
+    "Find everything of a kind": /Christina Hammock Koch[^]*Christina Koch|Christina Koch[^]*Christina Hammock Koch/,
+    "Ask by date": /Artemis IV's launch date is 2028/, "Ask what is not in there": /Nothing on record is called “Apollo 11”/,
+    "See a mission as a timeline": /Jun 1, 2024[^]*September 2026/, "See who led NASA, and when": /Jim Bridenstine[^]*Bill Nelson[^]*Jared Isaacman/,
+    "See how two flights connect": /Neighbourhood of\s*Artemis II\b[^]*Artemis III[^]*Andre Douglas/, "See who builds what": /9 entities[^]*Blue Moon/,
     "Walk through the graph": /Most connected[^]*Artemis II/, "Read a page that writes itself": /Artemis III, as planned today[^]*Up to date/,
     "Get what nobody wrote down": /Launch Pad 39B is part of NASA[^]*Kennedy Space Center/,
     "Take it with you": /Export/, "Look at the files": /nasa-photos\.jsonl[^]*nasa-facilities\.csv/,
+    "Read a release with its facts": /NASA Names Astronauts[^]*Commander Reid Wiseman/,
     "See a spreadsheet as facts": /Test Stand A-1/, "Filter records by any field": /121 records/,
     "See the words that the texts use": /space agency/, "Check where a fact comes from": /Reid Wiseman, commander/,
-    "Open the page of a thing": /Artemis III/, "Keep codes out of the way": /with a number or a code for a name/,
-    "Find what belongs together": /\d+ patterns/, "Look under a subject": /Artemis by subject/,
+    "Open the page of a thing": /Artemis III[^]*Found by the agents[^]*Randy Bresnik/, "Keep codes out of the way": /with a number or a code for a name/,
+    "Find what belongs together": /\d+ patterns[^]*Close together means alike/, "See what was written about when": /Documents of all topics, by month/,
+    "Look under a subject": /The whole tree[^]*Coming home/, "See the subjects grow": /one bar for each year/,
     "Check the facts that matter most": /likely wrong/, "Keep a list closed": /Another name for Launch Pad 39B/, "Answer an agent": /release-reader/,
     "Settle a disagreement": /sept\. 3[^]*sept\. 4/i, "Join two names of one person": /Christina Hammock Koch/,
     "Undo the merge of two words": /Nasa photo into Photo/, "Vote on a change": /Lena Fischer/,
     "Join a discussion": /Tomás Ortiz/, "Agree on the words": /The person at the head of a space agency/,
     "See what changed": /low Earth orbit/, "Let something happen by itself": /Note each new launch date[^]*[1-9]\d* runs?/,
-    "See how much is checked": /facts checked by a person/, "Test the answers": /6 right/,
-    "Say what matters to you": /What this is about[^]*yours added/, "Take something back": /Maria Keller/,
+    "See how much is checked": /facts checked by a person/, "See how far to trust the rest": /verdicts taken in/, "Test the answers": /6 right/,
+    "Say what matters to you": /What this is about[^]*yours added/, "Take something back": /Maria Keller/, "Compare two versions": /follows pattern new property/,
     "Connect your agent": /Where does it run/,
   }
   const pictures = ["Ask what is true now", "Ask what was known back then", "Find everything of a kind", "Settle a disagreement",
-    "Join two names of one person", "Go back in time", "See what changed", "Test the answers"]
+    "Join two names of one person", "See what changed", "Test the answers", "See a mission as a timeline", "See who led NASA, and when", "See how two flights connect",
+    "See who builds what", "Read a release with its facts", "Find what belongs together", "See what was written about when", "Look under a subject", "See the subjects grow",
+    "See how far to trust the rest", "Compare two versions"]
   const tour = (await rpc("NamespacesService/ListSamples", {}, ns)).current.tour
   check("every stop is expected to show something", tour.length > 0 && tour.every(s => shows[s.title]) && Object.keys(shows).length === tour.length)
+  // a new user starts with the highlights, and the last of them leads on to what they have not seen
+  const short = tour.filter(s => s.highlight), stops = page.locator(".tour-stops button")
+  check("the tour starts with the highlights", short.length > 0 && await stops.count() === short.length && await id("tour-part").count() === 0)
+  await snap("04-highlights")
+  for (const [i, stop] of short.entries()) {
+    check(`highlight ${i + 1} is ${stop.title}`, (await title(stop.title)) === stop.title)
+    await id("tour-do").click()
+    if (i < short.length - 1) await id("tour-next").click()
+  }
+  check("every highlight is done", await page.locator(".tour-stops .done").count() === short.length)
+  await id("tour-more").click()
+  const fresh = tour.find(s => !s.highlight).title
+  check("the long tour goes on with what is new", (await title(fresh)) === fresh)
+  await id("tour-length").getByText("Highlights", { exact: true }).click()
+  check("the highlights are still there", await stops.count() === short.length)
+  await id("tour-length").getByText("Every feature", { exact: true }).click()
+  await stops.first().click()
   for (const [i, stop] of tour.entries()) {
     check(`stop ${i + 1} is ${stop.title}`, (await title(stop.title)) === stop.title)
     await id("tour-do").click()
@@ -97,6 +121,10 @@ async function main() {
       hits = said.test(seen) ? hits + 1 : 0
     }
     check(`${stop.title}: it has something to show`, said.test(seen), seen.replace(/\s+/g, " ").slice(0, 700))
+    if (stop.open?.look_at) {
+      const box = await page.locator(`main [aria-label="${stop.open.look_at}"]`).boundingBox()
+      check(`${stop.title}: the picture is in view`, box && box.y > 0 && box.y + Math.min(box.height, 440) <= 900, JSON.stringify(box))
+    }
     if (pictures.includes(stop.title)) await snap(`04-${String(i + 1).padStart(2, "0")}`)
     if (stop.title === "Keep a list closed") {
       await page.getByRole("button", { name: "Another name for Launch Pad 39B" }).click()
@@ -117,7 +145,7 @@ async function main() {
   check("the tour is remembered", (await id("tour-part").allInnerTexts()).join() === parts.join())
   await id("tour-part").nth(1).click()
   check("a part starts at its first stop", (await title("Look at the files")) === "Look at the files")
-  await page.locator(".tour-stops button").nth(2).click()
+  await page.locator(".tour-stops button").nth(3).click()
   check("a stop can be picked", (await title("Filter records by any field")) === "Filter records by any field")
   await page.locator(".tour-go").getByText("Back", { exact: true }).click()
   check("the way goes back too", (await title("See a spreadsheet as facts")) === "See a spreadsheet as facts")

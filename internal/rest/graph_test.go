@@ -990,7 +990,8 @@ func sampleTour(t *testing.T, l *cloneLab, ns string) {
 		t.Fatal("no tour in", v)
 	}
 	want := []string{"**Randy Bresnik**", "**lunar South Pole**", "**no earlier than 2025**", "**April 1, 2026**",
-		"**Bob Hines** works for"}
+		"**Bob Hines** works for", "**Artemis IV**'s launch date is **2028**",
+		"Nothing on record is called “Apollo 11”"}
 	for _, x := range cur["tour"].([]any) {
 		st := x.(map[string]any)
 		if q, ok := st["ask"].(string); ok {
