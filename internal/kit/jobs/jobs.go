@@ -161,6 +161,9 @@ type Store interface {
 	// Drop deletes the jobs of a tenant in every namespace, except one job and those that are running, and says how
 	// many others run. A tenant that is erased has nothing left to do.
 	Drop(ctx context.Context, tenant string, except int64) (running int, err error)
+	// Clear deletes every job of one namespace and says how many of them ran. Whoever runs one of those learns of it
+	// when it renews its lease, and stops.
+	Clear(ctx context.Context, s scope.Scope) (running int, err error)
 	// Requeue gives dead jobs fresh attempts: those ids, that kind, or all of them when neither is given.
 	Requeue(ctx context.Context, ids []int64, kind string) (int64, error)
 	// Stats counts the jobs per state. A state without jobs may be missing.
