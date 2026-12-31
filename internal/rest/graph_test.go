@@ -971,6 +971,7 @@ func TestASampleIsLoadedAndDeleted(t *testing.T) {
 		t.Errorf("%v facts in the sample, %v beside it", l.facts(ns), l.facts("default"))
 	}
 	t.Run("the tour", func(t *testing.T) { sampleTour(t, l, ns) })
+	t.Run("the design", func(t *testing.T) { sampleDesign(t, l, ns) })
 	t.Run("the news", func(t *testing.T) { sampleNews(t, l, ns) })
 	_, w := l.call(asking+"Suggest", ns, map[string]any{})
 	if why := fmt.Sprint(w.(map[string]any)["writer"]); !strings.Contains(why, "Models are turned off") {
@@ -980,6 +981,45 @@ func TestASampleIsLoadedAndDeleted(t *testing.T) {
 		t.Errorf("a model was called %d times", n)
 	}
 	t.Run("deleting", func(t *testing.T) { sampleGone(t, l, ns) })
+}
+
+// sampleDesign checks what the sample has to show about its ontology: a problem that the checkup finds, a property that
+// is phased out, what uses one, what is usually known of a mission, and an office that nothing has confirmed for years.
+func sampleDesign(t *testing.T, l *cloneLab, ns string) {
+	read := func(call string, body map[string]any) map[string]any {
+		code, v := l.call(call, ns, body)
+		if code != http.StatusOK {
+			t.Fatal(call, code, v)
+		}
+		return v.(map[string]any)
+	}
+	found := read("OntologyService/Checkup", nil)["items"].([]any)
+	if !strings.Contains(fmt.Sprint(found), "narrower:worksFor") {
+		t.Errorf("the checkup found %v", found)
+	}
+	uses := fmt.Sprint(read("OntologyService/GetUses", map[string]any{"id": "launchDate"})["uses"])
+	for _, want := range []string{"second launch attempt", "Note each new launch date"} {
+		if !strings.Contains(uses, want) {
+			t.Errorf("%q does not use the launch date: %s", want, uses)
+		}
+	}
+	uses = fmt.Sprint(read("OntologyService/GetUses", map[string]any{"id": "commander"})["uses"])
+	for _, want := range []string{"statement", "test"} {
+		if !strings.Contains(uses, "kind:"+want) {
+			t.Errorf("no %s uses the commander: %s", want, uses)
+		}
+	}
+	list := read("KnowledgeService/ListEntities", map[string]any{"q": "Artemis IV"})["items"].([]any)
+	id := list[0].(map[string]any)["id"]
+	if m := fmt.Sprint(read("KnowledgeService/GetEntity", map[string]any{"id": id})["missing"]); !strings.Contains(m,
+		"label:rocket") {
+		t.Errorf("Artemis IV misses %s", m)
+	}
+	work := read("TeamService/ListWork", map[string]any{"kind": "aged"})
+	if old := fmt.Sprint(work["items"]); work["aged"] == 0.0 || !strings.Contains(old, "Jim Free") ||
+		!strings.Contains(old, "not confirmed for") {
+		t.Errorf("past their time: %v", work)
+	}
 }
 
 // TestASampleOfAnOlderVersion checks that a namespace with an older edition gets no tour of things it never had, and

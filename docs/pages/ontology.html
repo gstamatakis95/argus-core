@@ -33,6 +33,8 @@
 <tr><td>Say how many values it has</td><td>With one at a time, a new value ends the one before it</td></tr>
 <tr><td>Say which values it may have</td><td>For a property whose value is one of a list. A fact with another value waits until a person looks at it. Once you allow that value, the facts that waited for it count</td></tr>
 <tr><td>Make a class a fixed list</td><td>Agents link to what is in it and add nothing, see <a href="#fixed-lists">fixed lists</a></td></tr>
+<tr><td>Say how long a value stays good</td><td>A fact that nothing confirms for longer comes back to Review, see <a href="review.html#values-that-need-a-fresh-look">values that need a fresh look</a></td></tr>
+<tr><td>Phase out</td><td>It keeps its facts and takes no new ones, see <a href="#phasing-something-out">phasing something out</a></td></tr>
 <tr><td>Merge into another</td><td>Entities and facts move over, see <a href="review.html#merging-classes-and-properties">merging</a></td></tr>
 <tr><td>Split</td><td>Its entities or facts are shared out between the parts, see <a href="review.html#splitting-a-class-or-property">splitting</a></td></tr>
 <tr><td>Retire</td><td>It stays in the history, and agents do not propose it again</td></tr>
@@ -41,6 +43,46 @@
 </table>
 <p><strong>In plain words.</strong> Under <strong>Prompts and guidance</strong>, or in a proposal, write "merge client into account, then rename region to territory". You see what it would do before you apply it.</p>
 <p><strong>As a proposal.</strong> For a change that deserves a second opinion, press <strong>Propose a change</strong>. The page shows how many entities and facts it touches, people vote and discuss, and somebody who may edit the ontology applies or declines it.</p>
+
+<h2 id="the-checkup">The checkup</h2>
+<p>An ontology is a guess about your texts until facts are filed under it. Then the facts show where it does not fit. <strong>Checkup</strong> compares the two and offers the change.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/checkup-phone.svg">
+<img src="../diagrams/checkup.svg" alt="The checkup compares the ontology with the facts. A person applies the change it offers, or sets it aside."></picture>
+<table>
+<thead><tr><th>It finds</th><th>When</th><th>It offers</th></tr></thead>
+<tbody>
+<tr><td>A class that holds two kinds of things</td><td>Its entities fall into two groups of at least 10 with other properties, and at most one in 20 has some of both</td><td>To <a href="review.html#splitting-a-class-or-property">split</a> it, with the two groups filled in</td></tr>
+<tr><td>A property that only ever has one value at a time</td><td>10 things have it, none has two, and more than one source spoke of 5 of them</td><td>One value at a time, so that a new one ends the old one</td></tr>
+<tr><td>A text that is really a list</td><td>20 facts say no more than 10 values, each about 5 times or more</td><td>To allow these values only</td></tr>
+<tr><td>A property that is meant for one kind only</td><td>At least 10 facts, and 95% of them, start from or point to one kind of the class</td><td>To narrow it to that kind</td></tr>
+<tr><td>A property that reaches too few classes</td><td>5 facts wait in Review because of it</td><td>To widen it, and the facts count</td></tr>
+<tr><td>A value that is missing on a list</td><td>3 facts say it and wait</td><td>To add it</td></tr>
+<tr><td>Something phased out that can go</td><td>Nothing is left under it, or its day has come</td><td>To merge it into what replaces it, or to retire it</td></tr>
+</tbody>
+</table>
+<img src="../img/workbench/checkup.png" alt="The checkup of the sample: works for starts from astronaut only, with the facts that show it and the buttons Apply and Set aside">
+<ul>
+<li>Each problem says how many facts speak for it and shows some of them. It has to hold among the older and among the newer facts, so one odd week does not raise it.</li>
+<li>The numbers say how the ontology is used, and not what is right. When all astronauts work for an agency and nobody wrote that the officials do, the checkup offers to narrow "works for". <strong>Set aside</strong> says no for everybody, and it can be brought back.</li>
+<li>It reads the facts when you open it. No model is asked and nothing runs in the background.</li>
+</ul>
+<p>Agents read the same list with <code>check_ontology_design</code>. Setting a problem aside is left to people.</p>
+
+<h2 id="phasing-something-out">Phasing something out</h2>
+<p>Retiring a property at once takes its facts out of every answer. When people, automations or agents still use it, phase it out. You give the reason and, if you like, a day and what to use instead.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/phase-out-phone.svg">
+<img src="../diagrams/phase-out.svg" alt="A property that is phased out takes nothing new. Agents write what replaces it, old facts stay, and the checkup says when it can go."></picture>
+<img src="../img/workbench/phase-out.png" alt="The property second launch attempt on its way out, with the reason, the day and the property to use instead">
+<ul>
+<li>Documents that use the old word are read into the new class or property. Without a replacement, nothing new is filed there.</li>
+<li>An agent that writes or suggests a fact by the old name is refused, with the reason and the name to use instead. Agents add no classes and properties to a class that is on its way out.</li>
+<li>People can go on using it, and existing facts are found and answered as before.</li>
+<li>While a class is phased out, its things stay in it until you merge it. A fact that needs the new class for one of them waits until then.</li>
+<li>Exports as OWL name the reason and the replacement.</li>
+</ul>
+<h3 id="what-uses-it">What uses it</h3>
+<p>Before you change, phase out or retire something, look at what names it: automations, answer tests, statements of the reasoner, kinds of records, and how many people watch it. The class or property lists them, beside how many entities have a value for each property.</p>
+<p>Over the API this is <code>OntologyService/GetUses</code>, for agents <code>find_ontology_uses</code>.</p>
 
 <h2 id="merge-and-split-whole-ontologies">Merge and split whole ontologies</h2>
 <p>One namespace has one ontology. Two teams that worked apart can join theirs, and one that grew too wide can hand a part over.</p>
@@ -150,6 +192,8 @@
 <tr><td><code>split</code></td><td>Divides a class into several</td></tr>
 <tr><td><code>set_disjoint</code></td><td>Says that nothing can be both, such as a person and a company</td></tr>
 <tr><td><code>set_fixed</code></td><td>Makes a class a <a href="#fixed-lists">fixed list</a>, or with <code>"value": false</code> opens it again</td></tr>
+<tr><td><code>set_good_for</code></td><td>Says for how many <code>days</code> a value of a property stays good. 0 is for ever</td></tr>
+<tr><td><code>phase_out</code></td><td><a href="#phasing-something-out">Phases</a> a class or property out, with a <code>reason</code> and, if you like, <code>until</code> and <code>use</code>. With <code>"value": false</code> it stays after all</td></tr>
 <tr><td><code>set_key</code></td><td>Names the property that identifies a thing, such as an email address. It helps Argus to see that two entities are one, and the consistency check lists those that share a value</td></tr>
 <tr><td><code>effective</code>, a field of most ops</td><td>The day on which the change happens in the world</td></tr>
 </tbody>

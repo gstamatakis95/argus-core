@@ -1088,7 +1088,7 @@ func (s *Service) Preview(ctx context.Context, m *extractionv1.PreviewRequest) (
 	if err != nil {
 		return nil, err
 	}
-	view, err := SchemaViewOf(ctx, o, b.k.Review(), len(o.ActiveClasses()) > 0, nil)
+	view, err := SchemaViewOf(ctx, o.ForReading(), b.k.Review(), len(o.ActiveClasses()) > 0, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -1420,3 +1420,51 @@ func TestPlanSplitSaysWhereThingsGo(t *testing.T) {
 	op["into"].([]any)[1].(map[string]any)["label"] = "account"
 	l.want(l.obj("OntologyService/PlanSplit", map[string]any{"op": op})["problem"] != "", "a taken name")
 }
+
+// TestAPhasedOutPropertyTakesNothingNew phases a property out in favor of another. What a person and an agent write by
+// the old name goes to the right place or is refused, a document is read into the new one, and the pages say why.
+func TestAPhasedOutPropertyTakesNothingNew(t *testing.T) {
+	l := loaded(t)
+	seats := ""
+	for _, p := range l.wb().o.ActiveProperties("data") {
+		if strings.Contains(p.Label, "seat") {
+			seats = p.ID
+		}
+	}
+	l.want(seats != "", "no property for the seats")
+	was := l.wb().o.Properties[seats]
+	l.ops(map[string]any{"op": "add_property", "id": "prp_licenses", "label": "licenses", "domain": was.Domain,
+		"range": was.Range, "kind": "data", "cardinality": "one"},
+		map[string]any{"op": "phase_out", "target": seats, "reason": "Sales counts licenses.", "use": "prp_licenses"})
+	l.do(200, "IngestService/PutDocument", map[string]any{"format": "transcript_text", "ref": "call-5",
+		"content": "Agent: Hi.\nMia: The account Elm AG subscribes to the Summit plan.\nMia: Elm AG has 55 seats.",
+		"meta":    map[string]any{"date": "2026-06-01"}})
+	l.do(200, "ExtractionService/StartPopulation", nil)
+	facts := fmt.Sprint(l.items("KnowledgeService/ListFacts", map[string]any{"q": "Elm AG", "limit": 50}))
+	l.want(strings.Contains(facts, "licenses") && !strings.Contains(facts, "id:"+seats), "read into %s", facts)
+	page := l.obj("OntologyService/GetPage", map[string]any{"id": seats})
+	l.want(strings.Contains(fmt.Sprint(page), "Sales counts licenses."), "the page: %v", page)
+	uses := fmt.Sprint(l.obj("OntologyService/GetUses", map[string]any{"id": "prp_licenses"})["uses"])
+	l.want(strings.Contains(uses, "leaving"), "uses: %s", uses)
+	l.do(404, "OntologyService/GetUses", map[string]any{"id": "prp_none"})
+}
+
+// TestWhatIsUsuallyKnown counts what the entities of a class have, and names what one of them lacks.
+func TestWhatIsUsuallyKnown(t *testing.T) {
+	l, acme := seats(t)
+	last := ""
+	for i := range 4 {
+		last = l.entity(fmt.Sprintf("Account %d", i))
+		l.says(last, "prp_seats", fmt.Sprint(10*i))
+	}
+	lacks := func(id string) []any {
+		return l.obj("KnowledgeService/GetEntity", map[string]any{"id": id})["missing"].([]any)
+	}
+	got := lacks(acme)
+	l.want(len(got) == 1 && got[0].(map[string]any)["have"] == 4.0 && got[0].(map[string]any)["of"] == 5.0, "%v", got)
+	l.want(len(lacks(last)) == 0, "it has them: %v", lacks(last))
+	page := l.obj("OntologyService/GetPage", map[string]any{"id": "cls_account"})
+	l.want(page["properties"].([]any)[0].(map[string]any)["known"] == 4.0, "the class: %v", page["properties"])
+	l.ops(map[string]any{"op": "phase_out", "target": "prp_seats", "reason": "Nobody asks."})
+	l.want(len(lacks(acme)) == 0, "what leaves is missed: %v", lacks(acme))
+}

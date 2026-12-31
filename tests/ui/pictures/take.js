@@ -146,6 +146,12 @@ const SCENES = {
     await page.getByPlaceholder("for example: Product usage").fill("Spacecraft")
     await calm()
   },
+  "workbench/checkup": async ({ open }) => open("checkup"),
+  "workbench/phase-out": async ({ page, open, call }) => {
+    await open("ontology/" + (await call("OntologyService/GetGraph")).properties.find(p => p.phase_out).id)
+    await page.getByRole("note", { name: "Phasing out" }).waitFor()
+  },
+  "workbench/fresh-look": async ({ open }) => open("review?kind=aged"),
   "workbench/glossary": async ({ open }) => open("glossary"),
   "workbench/source-drawer": async ({ page, open, call, calm }) => {
     await open("entities/" + await thing(call, "Artemis III"))

@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
@@ -1331,4 +1333,148 @@ func must2[A, B any](a A, b B, err error) (A, B) {
 		panic(err)
 	}
 	return a, b
+}
+
+// Tests of the checkup and of facts that need a fresh look.
+
+// problems are the problems of the checkup by kind and element.
+func (e *env) problems() map[string]*Problem {
+	e.t.Helper()
+	out := map[string]*Problem{}
+	for _, p := range must(e.r.Checkup(e.ctx)).Items {
+		out[p.Kind+" "+p.ID] = p
+	}
+	return out
+}
+
+// applied applies the change of a problem and fails the test when a part of it is refused.
+func (e *env) applied(p *Problem) {
+	e.t.Helper()
+	res := must(e.r.HumanOps(e.ctx, p.Ops, "Ada", p.Title))
+	failIf(e.t, len(res.Failed) > 0 || res.Applied == 0, "%s: %v", p.Kind, res.Failed)
+}
+
+// TestTheCheckupFindsWhatTheFactsShow seeds one problem of each kind. Each names what is behind it, the change it
+// offers settles it, and a small or mixed sample raises none.
+func TestTheCheckupFindsWhatTheFactsShow(t *testing.T) {
+	e := newEnv(t)
+	failIf(t, len(e.problems()) != 0, "an empty graph has problems")
+	e.change(registry.Op{"op": "add_class", "id": "c_org", "label": "organization"},
+		registry.Op{"op": "set_parent", "target": "c_acc", "parent": "c_org"},
+		registry.Op{"op": "add_class", "id": "c_partner", "label": "partner", "parent": "c_org"},
+		registry.Op{"op": "add_property", "id": "p_tier", "kind": "data", "label": "tier", "domain": "c_org",
+			"range": "string", "cardinality": "one"},
+		registry.Op{"op": "add_property", "id": "p_state", "kind": "data", "label": "state", "domain": "c_org",
+			"range": "enum", "enum_values": []any{"new"}, "cardinality": "one"},
+		registry.Op{"op": "add_property", "id": "p_boss", "kind": "object", "label": "reports to",
+			"domain": "c_contact", "range": "c_contact"},
+		registry.Op{"op": "add_property", "id": "p_owner", "kind": "object", "label": "owned by", "domain": "c_acc",
+			"range": "c_acc"})
+	e.entity("SSO", "c_feat")
+	for i := range 24 {
+		acc := fmt.Sprintf("Account %02d", i)
+		e.entity(acc, "c_acc")
+		e.entity(fmt.Sprintf("Partner %02d", i), "c_partner")
+		e.fact(acc, "p_tier", []string{"gold", "Silver"}[i%2], 0.9)
+		if i < 12 {
+			e.fact(acc, "p_seats", strconv.Itoa(i), 0.9)
+		} else {
+			e.fact(acc, "p_uses", "SSO", 0.9)
+		}
+	}
+	for i := range 12 {
+		who := fmt.Sprintf("Person %02d", i)
+		e.entity(who, "c_contact")
+		first := e.fact(who, "p_works", fmt.Sprintf("Account %02d", i), 0.9)
+		must(e.k.AddEvidence(e.ctx, "assertion", first, knowledge.Span{DocID: "doc_2", End: 2, Quote: "so"}))
+	}
+	for i := range 5 {
+		id := e.fact(fmt.Sprintf("Account %02d", i), "p_owner", fmt.Sprintf("Partner %02d", i), 0.9)
+		must(e.k.Store().Update(e.ctx, knowledge.Assertions, expr.Eq("id", id), "", store.Row{"status": "pending"}))
+	}
+	for i := range 3 {
+		id := e.fact(fmt.Sprintf("Account %02d", i), "p_state", "Paused", 0.9)
+		must(e.k.Store().Update(e.ctx, knowledge.Assertions, expr.Eq("id", id), "", store.Row{"status": "pending"}))
+	}
+
+	got := e.problems()
+	for _, want := range []string{twoKinds + " c_acc", oneValue + " p_works", shortList + " p_tier",
+		narrower + " p_tier", wider + " p_owner", missingValue + " p_state"} {
+		failIf(t, got[want] == nil, "%s is not found in %v", want, basic.SortedKeys(got))
+	}
+	failIf(t, len(got) != 6, "found %v", basic.SortedKeys(got))
+	kinds := got[twoKinds+" c_acc"]
+	failIf(t, len(kinds.Parts[0].Members) != 12 || len(kinds.Parts[1].Members) != 12 || len(kinds.Ops) != 0,
+		"the parts %+v", kinds.Parts)
+	failIf(t, !strings.Contains(got[shortList+" p_tier"].Why, "“gold”") || len(got[wider+" p_owner"].Examples) != 4,
+		"%+v", got[shortList+" p_tier"])
+
+	key := kinds.Key
+	rule := must(e.r.SetAside(e.ctx, key, "Ada"))
+	failIf(t, e.problems()[twoKinds+" c_acc"] != nil, "it is shown again")
+	failIf(t, must(e.r.SetAside(e.ctx, key, "Ada")) != rule, "it is set aside twice")
+	e.ok(e.r.DeactivateRule(e.ctx, rule))
+	_, err := e.r.SetAside(e.ctx, "no such key", "Ada")
+	failIf(t, !errors.Is(err, fault.ErrNotFound), "an unknown problem: %v", err)
+	_, err = e.r.SetAside(access.WithPrincipal(e.ctx, access.Principal{Kind: "agent"}), key, "Bot")
+	failIf(t, err == nil, "an agent set a problem aside")
+
+	for _, p := range got {
+		if len(p.Ops) > 0 {
+			e.applied(p)
+		}
+	}
+	left := e.problems()
+	failIf(t, len(left) != 1 || left[twoKinds+" c_acc"] == nil, "left %v", basic.SortedKeys(left))
+}
+
+// TestWhatIsPhasedOutAsksToGo waits until nothing is left or the day has come, and then offers the merge.
+func TestWhatIsPhasedOutAsksToGo(t *testing.T) {
+	e := suggestEnv(t)
+	e.fact("Acme", "p_sub", "Basic", 0.9)
+	e.change(registry.Op{"op": "add_property", "id": "p_plan", "kind": "object", "label": "is on plan",
+		"domain": "c_acc", "range": "c_plan", "cardinality": "one"},
+		registry.Op{"op": "phase_out", "target": "p_sub", "reason": "It says the same.", "use": "p_plan",
+			"until": "2999-01-01"})
+	failIf(t, len(e.problems()) != 0, "too early: %v", e.problems())
+	out := e.call("suggest_fact", `{"subject":"Acme","property":"subscribes to","object":"Pro","why":"The call says so",
+		"quote":"Acme moved to Pro in March"}`)
+	failIf(t, !strings.Contains(fmt.Sprint(out), "is on plan"), "an agent filed under it: %v", out)
+	e.change(registry.Op{"op": "phase_out", "target": "p_sub", "reason": "It says the same.", "use": "p_plan",
+		"until": "2020-01-01"})
+	p := e.problems()[leaving+" p_sub"]
+	failIf(t, p == nil || p.Count != 1, "its day has come: %+v", p)
+	e.applied(p)
+	failIf(t, len(e.problems()) != 0, "merged and still there")
+}
+
+// TestAnOldValueComesBackToTheQueue lets a value stay good for 30 days. A confirmed one comes back after that, and
+// confirming it again takes it off for as long.
+func TestAnOldValueComesBackToTheQueue(t *testing.T) {
+	e := suggestEnv(t)
+	past := store.Backdated(e.ctx, "population", "2026-01-05T10:00:00.000000+00:00")
+	now := e.ctx
+	e.ctx = past
+	id := e.fact("Acme", "p_sub", "Basic", 0.9)
+	other := e.fact("Acme", "p_uses", "Alerts", 0.9)
+	e.ok(e.r.tagFact(e.ctx, id, "ACCEPTED", "Ada"))
+	e.ok(e.r.tagFact(e.ctx, other, "ACCEPTED", "Ada"))
+	e.ctx = now
+	queued := func() *QueueItem {
+		for _, it := range must(e.r.WorkQueue(e.ctx, QueueQuery{Limit: 100})).Items {
+			failIf(t, it.ID == other, "a value that is good for ever is asked about")
+			if it.ID == id {
+				return it
+			}
+		}
+		return nil
+	}
+	failIf(t, queued() != nil, "a confirmed fact is in the queue")
+	e.change(registry.Op{"op": "set_good_for", "target": "p_sub", "days": 30.0})
+	it := queued()
+	failIf(t, it == nil || !strings.HasPrefix(it.Reasons[0], "not confirmed for "), "queued %+v", it)
+	only := must(e.r.WorkQueue(e.ctx, QueueQuery{Kind: Aged}))
+	failIf(t, only.Aged != 1 || only.Total != 1 || only.Items[0].ID != id, "asked for what is past its time: %+v", only)
+	e.ok(e.r.tagFact(e.ctx, id, "ACCEPTED", "Ada"))
+	failIf(t, queued() != nil, "confirmed today and asked about")
 }

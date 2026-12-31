@@ -200,7 +200,7 @@
     {
      "name": "edit_ontology",
      "at": "argus.registry.v1.OntologyService/EditOntology",
-     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. set_fixed {target, value}: with value true the entities of the class and of those below it are a fixed list, which agents link to and only a person adds to. lock and unlock {target}. Any op but merge, split and deprecate may have \"effective\", the day the change happens in the world. In the answer, revalidation counts the facts that no longer fit (held for a person, or confirmed and left as they are) and the groups that cannot all be true now (disagree).",
+     "does": "Change the ontology at once. What it touches is locked against extraction. An op is an object with \"op\" and its fields, and elements are named by id. add_class {id, label, parent, definition, aliases}. add_property {id, kind: object or data, label, domain, range, cardinality: one or many, definition, enum_values, unit}. rename {target, label}. set_definition {target, definition}. add_alias and remove_alias {target, alias}. set_parent {target, parent}. merge {source, target}. split {source, into: [{id, label}], keep_source}. deprecate {target}. set_validity {target, valid_from, valid_to}. set_domain_range {target, domain, range, enum_values}. set_cardinality {target, cardinality}. set_disjoint {a, b, value}. set_key {target, property}. set_fixed {target, value}: with value true the entities of the class and of those below it are a fixed list, which agents link to and only a person adds to. phase_out {target, reason, until, use}: the class or property is on its way out. What is filed under it stays, agents file nothing new there, and use names what to take instead. With value false it stays after all. set_good_for {target, days}: a value of the property that nothing confirms for longer comes back to the review queue, 0 is for ever. lock and unlock {target}. Any op but merge, split and deprecate may have \"effective\", the day the change happens in the world. In the answer, revalidation counts the facts that no longer fit (held for a person, or confirmed and left as they are) and the groups that cannot all be true now (disagree).",
      "tries": true,
      "input": {
       "required": [
@@ -770,7 +770,7 @@
     {
      "name": "list_review_work",
      "at": "argus.review.v1.TeamService/ListWork",
-     "does": "What to look at next, the most useful first, with the reason. scope is all, mine or unassigned.",
+     "does": "What to look at next, the most useful first, with the reason. whose is all, mine or unassigned. The kind aged gives the facts that nothing has confirmed for longer than their property says a value stays good.",
      "reads": true
     },
     {
@@ -892,6 +892,34 @@
       "required": [
        "a",
        "b"
+      ]
+     }
+    },
+    {
+     "name": "check_ontology_design",
+     "at": "argus.registry.v1.OntologyService/Checkup",
+     "does": "Problems in the design of the ontology that the facts show: a class that holds two kinds of things, a property that only ever has one value at a time, a text that is really a short list, a property set too wide or too narrow, a value that is not allowed and keeps coming, and what is being phased out and can go. Each has the facts behind it and ops for edit_ontology, which are empty when a person has to choose. Changes nothing. For broken references and facts that break the rules use validate_ontology.",
+     "reads": true
+    },
+    {
+     "name": "set_ontology_problem_aside",
+     "at": "argus.registry.v1.OntologyService/SetAside",
+     "does": "Say that a problem of check_ontology_design is none, by its key, so that it is not shown again. This saves a rule. Only a person can, an agent is refused.",
+     "tries": true,
+     "input": {
+      "required": [
+       "key"
+      ]
+     }
+    },
+    {
+     "name": "find_ontology_uses",
+     "at": "argus.registry.v1.OntologyService/GetUses",
+     "does": "What outside the graph names a class or property, by its id: automations, kinds of records, statements of the reasoner, answer tests, how many people watch it, and what is phased out in favor of it. Look before you merge, split or retire one.",
+     "reads": true,
+     "input": {
+      "required": [
+       "id"
       ]
      }
     },

@@ -50,6 +50,9 @@ service OntologyService {
   rpc ListDuplicates(ListDuplicatesRequest) returns (google.protobuf.Struct);
   rpc CompareElements(CompareElementsRequest) returns (google.protobuf.Struct);
   rpc KeepApart(KeepApartRequest) returns (google.protobuf.Struct);
+  rpc Checkup(CheckupRequest) returns (google.protobuf.Struct);
+  rpc SetAside(SetAsideRequest) returns (google.protobuf.Struct);
+  rpc GetUses(GetUsesRequest) returns (google.protobuf.Struct);
   rpc PlanSplit(PlanSplitRequest) returns (google.protobuf.Struct);
   rpc CompareOntologies(CompareOntologiesRequest) returns (google.protobuf.Struct);
   rpc MergeOntology(MergeOntologyRequest) returns (google.protobuf.Struct);
@@ -99,6 +102,7 @@ message ClassDef {
   argus.common.v1.Validity validity = 13;
   argus.common.v1.ReviewStatus review = 14;
   bool fixed = 15;  // a fixed list: agents link to the entities it has, and only a person adds one
+  PhaseOut phase_out = 16;  // unset for a class that stays
 }
 
 message PropertyDef {
@@ -119,6 +123,8 @@ message PropertyDef {
   string merged_into = 15;
   argus.common.v1.Validity validity = 16;
   argus.common.v1.ReviewStatus review = 17;
+  int32 good_for = 18;  // for how many days a value counts as fresh, 0 for ever
+  PhaseOut phase_out = 19;  // unset for a property that stays
 }
 
 message Version {
@@ -247,6 +253,23 @@ message SetFixed {
   bool value = 2;
 }
 
+// PhaseOut says that a class or property is on its way out. What is filed under it stays and is found as before, and
+// agents file nothing new there. With value false it takes that back.
+message PhaseOut {
+  string target = 1;
+  bool value = 2;
+  string reason = 3;
+  string until = 4;  // the day to be done by, such as 2027-03-31
+  string use = 5;  // the class or property to take instead
+}
+
+// SetGoodFor says for how many days a value of a property counts as fresh, 0 for ever. An older one that nothing has
+// confirmed since is on the list of facts that need a fresh look.
+message SetGoodFor {
+  string target = 1;
+  int32 days = 2;
+}
+
 message Lock {
   string target = 1;
   bool locked = 2;
@@ -282,6 +305,8 @@ message Op {
     Restore restore = 17;
     Noop noop = 18;
     SetFixed set_fixed = 20;
+    PhaseOut phase_out = 21;
+    SetGoodFor set_good_for = 22;
   }
   // effective is the day the change happens in the world (any op). Without it the change is a correction.
   string effective = 19;
@@ -486,6 +511,15 @@ message CompareElementsRequest {
   string source = 2;  // the class or property that goes away
   string target = 3;  // the one that stays
 }
+// CheckupRequest asks what the facts say about the design of the ontology.
+message CheckupRequest { argus.common.v1.Scope scope = 1; }
+
+// SetAsideRequest keeps the checkup from showing a problem again. DeleteRule with the rule that comes back undoes it.
+message SetAsideRequest { argus.common.v1.Scope scope = 1; string key = 2; string reviewer = 3; }
+
+// GetUsesRequest asks what outside the graph names a class or property.
+message GetUsesRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+
 message KeepApartRequest { argus.common.v1.Scope scope = 1; string a = 2; string b = 3; string reviewer = 4; }
 message OpDecision {
   string action = 1;

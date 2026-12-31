@@ -1539,7 +1539,7 @@ func (s *Service) Prompt(ctx context.Context, step string) (guidance.Prompt, err
 	if err != nil {
 		return guidance.Prompt{}, err
 	}
-	view, err := SchemaViewOf(ctx, o, b.k.Review(), len(o.ActiveClasses()) > 0, nil)
+	view, err := SchemaViewOf(ctx, o.ForReading(), b.k.Review(), len(o.ActiveClasses()) > 0, nil)
 	if err != nil {
 		return guidance.Prompt{}, err
 	}

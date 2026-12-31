@@ -246,9 +246,14 @@ func (w *wb) entityPage(e store.Row) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	lacks, err := w.missingOn(e, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]any{"id": id, "name": e["name"], "aliases": aliases(e), "class_id": e["class_id"],
-		"class": w.className(store.Str(e, "class_id")), "class_path": w.classPath(store.Str(e, "class_id")),
-		"status": e["status"], "review": w.tagOf(e), "reviewed_by": nil, "reviewed_at": nil,
+		"missing": lacks, "class": w.className(store.Str(e, "class_id")),
+		"class_path": w.classPath(store.Str(e, "class_id")),
+		"status":     e["status"], "review": w.tagOf(e), "reviewed_by": nil, "reviewed_at": nil,
 		"locked": store.Bool(e, "locked"), "origin": e["origin"], "created_at": e["created_at"], "facts": facts,
 		"documents": docs, "possible_duplicates": page(dup, 0, 6), "history": page(hist, 0, 40),
 		"merged_from": w.mergedFrom(id)}

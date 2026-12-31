@@ -13,6 +13,7 @@ import (
 //go:embed img/drop/02-progress.png img/drop/spreadsheet.png
 //go:embed img/timeline/timeline-world.png img/timeline/changelog.png
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
+//go:embed img/workbench/checkup.png img/workbench/phase-out.png img/workbench/fresh-look.png
 //go:embed img/workbench/split.png img/workbench/split-part.png img/workbench/bring-in.png
 //go:embed img/workbench/sign-in.png img/workbench/graph-folded.png
 //go:embed img/workbench/entity.png img/workbench/graph-whole.png img/workbench/glossary.png

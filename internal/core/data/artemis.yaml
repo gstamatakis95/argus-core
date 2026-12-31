@@ -6,7 +6,7 @@
 # every quote to its text.
 id: artemis
 # Raise the edition when the tour needs content that a namespace loaded before does not have.
-edition: 2
+edition: 3
 title: NASA's Artemis program
 summary: 28 NASA press releases about flying people to the Moon again, 121 photos and a spreadsheet, with a team at work on them.
 about: >-
@@ -50,6 +50,12 @@ ontology:
   disjoint:
     - [Organization, Person]
     - [Agency, Company]
+  # What a person changed after the documents were read.
+  later:
+    - why: People change offices, and no release says so. An office that nothing has confirmed for a year needs a fresh look.
+      op: {op: set_good_for, target: position, days: 365}
+    - why: One property for every launch date is easier to ask about.
+      op: {op: phase_out, target: secondAttempt, use: launchDate, until: "2027-03-31", reason: "The second try is a launch date like any other. The date of a launch changes, and its history shows each day it was planned for."}
 
 # The things the texts are about, by class, written as the texts write them.
 things:
@@ -605,6 +611,11 @@ tour:
     open: {view: entities, things: [Artemis III]}
     shows: [Upkeep, "Entities, facts and the graph"]
   - part: Let Argus build
+    title: See what is missing
+    text: Most missions have a rocket on record. Artemis IV has none yet, and its page says so.
+    open: {view: entities, things: [Artemis IV]}
+    shows: ["Entities, facts and the graph"]
+  - part: Let Argus build
     title: Keep codes out of the way
     text: The numbers of the photos are one line that opens, so they do not hide the names.
     open: {view: entities}
@@ -636,6 +647,22 @@ tour:
     text: Say yes or no to a few. The order learns from every verdict.
     open: {view: review}
     shows: [The review queue]
+  - part: Keep it right
+    title: Ask again after a year
+    text: A position is good for 365 days here. No release has named that of Jim Free for years, so it is back in the queue. Accept it, or write the new one.
+    open: {view: review, query: {kind: aged}}
+    shows: [A fresh look]
+  - part: Keep it right
+    title: Let the facts check the words
+    highlight: true
+    text: Everybody with a "works for" is an astronaut here, so the checkup offers to narrow it. Officials work for NASA too, so this is one to set aside.
+    open: {view: checkup}
+    shows: [The checkup]
+  - part: Keep it right
+    title: Phase a word out
+    text: The second launch attempt is on its way out, and new documents write a launch date instead. Its two facts stay until you merge it.
+    open: {view: ontology, things: [second launch attempt]}
+    shows: [Phasing out]
   - part: Keep it right
     title: Keep a list closed
     text: The launch sites are a fixed list. A caption writes Launch Complex 39B, which is not on it. Pick it, and say that it is another name for Launch Pad 39B.

@@ -86,6 +86,13 @@ type SampleOntology struct {
 	Relations  []SampleProperty `yaml:"relations"`
 	Attributes []SampleProperty `yaml:"attributes"`
 	Disjoint   [][2]string      `yaml:"disjoint"`
+	Later      []SampleChange   `yaml:"later"`
+}
+
+// SampleChange is a change that a person makes to the ontology once the documents are read.
+type SampleChange struct {
+	Why string         `yaml:"why"`
+	Op  map[string]any `yaml:"op"`
 }
 
 // SampleFact is one thing that a document says. Says is the id of a property, What the thing or value it leads to,
@@ -347,6 +354,16 @@ func (r *replay) run(ctx context.Context) error {
 			return err
 		}
 	}
+	for _, c := range r.s.Ontology.Later {
+		at := r.known(ctx, events[len(events)-1].day)
+		o, err := r.reg.Ontology(at, "")
+		if err != nil {
+			return err
+		}
+		if err := r.change(at, []registry.Op{basic.Object(c.Op)}, o.VersionString(), c.Why); err != nil {
+			return err
+		}
+	}
 	return r.news(ctx)
 }
 
@@ -383,8 +400,13 @@ func (r *replay) ontology(ctx context.Context) error {
 	for _, d := range r.s.Ontology.Disjoint {
 		ops = append(ops, registry.Op{"op": "set_disjoint", "a": d[0], "b": d[1], "value": true})
 	}
+	return cmp.Or(r.change(ctx, ops, "0.0.0", "The ontology of the sample"), r.lists(ctx))
+}
+
+// change applies ops to a version of the ontology as one change set.
+func (r *replay) change(ctx context.Context, ops []registry.Op, base, why string) error {
 	cs, err := r.reg.St.Insert(ctx, registry.ChangeSets, store.Row{"status": "accepted", "kind": "seed",
-		"author": SampleAuthor, "base_version": "0.0.0", "rationale": "The ontology of the sample"})
+		"author": SampleAuthor, "base_version": base, "rationale": why})
 	if err != nil {
 		return err
 	}
@@ -392,7 +414,7 @@ func (r *replay) ontology(ctx context.Context) error {
 	if err == nil && len(failed) > 0 {
 		err = fmt.Errorf("the ontology did not apply: %v", failed)
 	}
-	return cmp.Or(err, r.lists(ctx))
+	return err
 }
 
 // lists fills the fixed lists, before any document is read.

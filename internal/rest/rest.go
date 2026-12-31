@@ -786,6 +786,9 @@ func (g *API) ontologyCalls() []rpc.Mount {
 		object(registryv1connect.OntologyServiceListDuplicatesProcedure, read, on(g.load, g.listDuplicates)),
 		object(registryv1connect.OntologyServiceCompareElementsProcedure, read, on(g.load, g.compareElements)),
 		object(registryv1connect.OntologyServiceKeepApartProcedure, edit, g.keepApart),
+		object(registryv1connect.OntologyServiceCheckupProcedure, read, on(g.d.ReviewIn, g.checkup)),
+		object(registryv1connect.OntologyServiceSetAsideProcedure, edit, on(g.d.ReviewIn, g.setAside)),
+		object(registryv1connect.OntologyServiceGetUsesProcedure, read, on(g.d.RegistryIn, g.getUses)),
 		object(registryv1connect.OntologyServicePlanSplitProcedure, read, on(g.d.ReviewIn, g.planSplit)),
 		object(registryv1connect.OntologyServiceCompareOntologiesProcedure, edit, g.compareOntologies),
 		object(registryv1connect.OntologyServiceMergeOntologyProcedure, edit, g.mergeOntology),
@@ -1432,6 +1435,7 @@ var templates = map[string]string{
 	"set_disjoint":     "Declared “{@a}” and “{@b}” mutually exclusive",
 	"set_key":          "Set the identifying property of “{t}”",
 	"set_fixed":        "Changed whether agents may add to “{t}”",
+	"set_good_for":     "Changed for how long “{t}” counts as fresh",
 	"lock":             "Locked “{t}”",
 	"unlock":           "Unlocked “{t}”",
 	"_restore":         "Undid an earlier change",
@@ -1454,6 +1458,7 @@ var describers = map[string]func(op map[string]any, t string, lab labeler) strin
 	"split":           describeSplit,
 	"deprecate":       describeDeprecate,
 	"set_cardinality": describeCardinality,
+	"phase_out":       describePhaseOut,
 	"assert":          describeAssert,
 	"retract":         describeRetract,
 }
@@ -1549,6 +1554,18 @@ func describeSplit(op map[string]any, _ string, lab labeler) string {
 		parts = append(parts, "“"+basic.Show(m["label"])+"”")
 	}
 	return "Split “" + lab(op["source"]) + "” into " + strings.Join(parts, ", ")
+}
+
+// describePhaseOut words phase_out.
+func describePhaseOut(op map[string]any, t string, lab labeler) string {
+	if !registry.ValueOf(op) {
+		return "Kept “" + t + "” after all"
+	}
+	say := "Started to phase out “" + t + "”"
+	if basic.Present(op["use"]) {
+		say += " in favor of “" + lab(op["use"]) + "”"
+	}
+	return say
 }
 
 // describeCardinality words set_cardinality.

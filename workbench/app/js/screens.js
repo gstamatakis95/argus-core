@@ -5,7 +5,7 @@
 export const MENU = [
   ["Read", [["overview", "Overview"], ["ask", "Ask"], ["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["live", "Live documents"]]],
   ["Work", [["inbox", "Inbox"], ["review", "Review"], ["automations", "Automations"]]],
-  ["Ontology", [["ontology", "Ontology"], ["glossary", "Glossary"], ["merge", "Merge"], ["split", "Split"], ["reasoner", "Reasoner"]]],
+  ["Ontology", [["ontology", "Ontology"], ["glossary", "Glossary"], ["merge", "Merge"], ["split", "Split"], ["checkup", "Checkup"], ["reasoner", "Reasoner"]]],
   ["Sources", [["sources", "Sources"], ["records", "Records"], ["clusters", "Clusters"], ["taxonomies", "Taxonomies"]]],
   ["Checks", [["quality", "Quality"], ["history", "History"]]],
   ["Setup", [["people", "People"], ["connect", "Connect an agent"], ["models", "Models"]]],

@@ -375,7 +375,7 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 		return nil, ErrNoOntology
 	}
 	pp.runID = runID
-	pp.index(o)
+	pp.index(o.ForReading())
 	ctx = knowledge.FixOntology(ctx, o)
 	if err := pp.loadEntities(ctx); err != nil {
 		return nil, err
@@ -591,7 +591,20 @@ func (pp *population) mapClass(label string) string {
 
 // compatible tells whether a class satisfies a domain or range: it sits on the same branch.
 func (pp *population) compatible(cid, required string) bool {
-	return cid == "" || pp.o.IsA(cid, required) || pp.o.IsA(required, cid)
+	return cid == "" || pp.kin(cid, required)
+}
+
+// kin tells whether two classes are on one branch. A class that is being phased out also stands where the class that
+// replaces it does, so what a text now calls by the new class is still the entity that is there under the old one.
+func (pp *population) kin(a, b string) bool {
+	for _, x := range []string{a, pp.o.Successor(a)} {
+		for _, y := range []string{b, pp.o.Successor(b)} {
+			if pp.o.IsA(x, y) || pp.o.IsA(y, x) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // mapObjectProp maps a predicate between two classes to an object property: by label (fitting the signature
@@ -1281,7 +1294,7 @@ func (pp *population) bareCode(words []string, cls string) []string {
 // typeWord tells whether a text is the label or another name of a class on the branch of cls.
 func (pp *population) typeWord(text, cls string) bool {
 	c, ok := pp.clsIx[textutil.NormLabel(text)]
-	return ok && (cls == "" || pp.o.IsA(cls, c) || pp.o.IsA(c, cls))
+	return ok && (cls == "" || pp.kin(cls, c))
 }
 
 // nameless tells whether a text a reader gave as a name is none: a pronoun, or the word for the kind of thing itself,
@@ -1324,7 +1337,7 @@ func (pp *population) resolve(ctx context.Context, name, cls string, said bool) 
 		return slices.ContainsFunc(keys, func(k string) bool { return pp.cannotLink[[2]string{k, e.id}] })
 	})
 	for _, e := range cands {
-		if cls == "" || pp.o.IsA(cls, e.class) || pp.o.IsA(e.class, cls) {
+		if cls == "" || pp.kin(cls, e.class) {
 			pp.join(e, shown, keys[0], cls)
 			e.heard(cls, said)
 			return e.id, false, nil
@@ -2445,7 +2458,7 @@ func (pp *population) sameRef(name, cls string) *pent {
 	}
 	var found *pent
 	for _, e := range pp.refIx[refKey(name)] {
-		if !pp.o.IsA(cls, e.class) && !pp.o.IsA(e.class, cls) {
+		if !pp.kin(cls, e.class) {
 			continue
 		}
 		w, _ := textutil.ParseRef(e.name)

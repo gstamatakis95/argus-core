@@ -49,42 +49,53 @@ var datatypes = []string{"string", "number", "integer", "date", "money", "enum",
 
 // ClassDef is one class. Stored versions and exports keep this order of the fields.
 type ClassDef struct {
-	ID           string   `json:"id"`
-	Label        string   `json:"label"`
-	Definition   string   `json:"definition"`
-	Aliases      []string `json:"aliases"`
-	Parent       *string  `json:"parent"`
-	Status       string   `json:"status"`
-	Origin       string   `json:"origin"`
-	Locked       bool     `json:"locked"`
-	DisjointWith []string `json:"disjoint_with"`
-	Key          *string  `json:"key"`
-	Examples     []string `json:"examples"`
-	MergedInto   *string  `json:"merged_into"`
-	ValidFrom    *string  `json:"valid_from"`
-	ValidTo      *string  `json:"valid_to"`
-	Fixed        bool     `json:"fixed,omitempty"` // a fixed list: only a person adds an entity
+	ID           string    `json:"id"`
+	Label        string    `json:"label"`
+	Definition   string    `json:"definition"`
+	Aliases      []string  `json:"aliases"`
+	Parent       *string   `json:"parent"`
+	Status       string    `json:"status"`
+	Origin       string    `json:"origin"`
+	Locked       bool      `json:"locked"`
+	DisjointWith []string  `json:"disjoint_with"`
+	Key          *string   `json:"key"`
+	Examples     []string  `json:"examples"`
+	MergedInto   *string   `json:"merged_into"`
+	ValidFrom    *string   `json:"valid_from"`
+	ValidTo      *string   `json:"valid_to"`
+	Fixed        bool      `json:"fixed,omitempty"` // a fixed list: only a person adds an entity
+	PhaseOut     *PhaseOut `json:"phase_out,omitempty"`
+}
+
+// PhaseOut says that a class or property is on its way out: what is filed under it stays and is found as before, and
+// nothing new is filed there. Use is the element of the same kind to take instead, and Until the day to be done by.
+type PhaseOut struct {
+	Reason string `json:"reason"`
+	Until  string `json:"until,omitempty"`
+	Use    string `json:"use,omitempty"`
 }
 
 // PropertyDef is one object or data property. Range is a class id for object properties, a datatype otherwise.
 type PropertyDef struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Label       string   `json:"label"`
-	Domain      string   `json:"domain"`
-	Range       string   `json:"range"`
-	Definition  string   `json:"definition"`
-	Aliases     []string `json:"aliases"`
-	Cardinality string   `json:"cardinality"`
-	Inverse     *string  `json:"inverse"`
-	EnumValues  []string `json:"enum_values"`
-	Unit        *string  `json:"unit"`
-	Status      string   `json:"status"`
-	Origin      string   `json:"origin"`
-	Locked      bool     `json:"locked"`
-	MergedInto  *string  `json:"merged_into"`
-	ValidFrom   *string  `json:"valid_from"`
-	ValidTo     *string  `json:"valid_to"`
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	Label       string    `json:"label"`
+	Domain      string    `json:"domain"`
+	Range       string    `json:"range"`
+	Definition  string    `json:"definition"`
+	Aliases     []string  `json:"aliases"`
+	Cardinality string    `json:"cardinality"`
+	Inverse     *string   `json:"inverse"`
+	EnumValues  []string  `json:"enum_values"`
+	Unit        *string   `json:"unit"`
+	Status      string    `json:"status"`
+	Origin      string    `json:"origin"`
+	Locked      bool      `json:"locked"`
+	MergedInto  *string   `json:"merged_into"`
+	ValidFrom   *string   `json:"valid_from"`
+	ValidTo     *string   `json:"valid_to"`
+	GoodFor     int       `json:"good_for,omitempty"` // for how many days a value counts as fresh, 0 for ever
+	PhaseOut    *PhaseOut `json:"phase_out,omitempty"`
 }
 
 // Allows tells whether a value is on the list of allowed values of a property. A property that has none allows every
@@ -134,12 +145,13 @@ type common struct {
 	MergedInto **string
 	ValidFrom  **string
 	ValidTo    **string
+	PhaseOut   **PhaseOut
 }
 
 // common returns the shared fields of a class.
 func (c *ClassDef) common() common {
 	return common{&c.ID, &c.Label, &c.Definition, &c.Aliases, &c.Status, &c.Origin, &c.Locked, &c.MergedInto,
-		&c.ValidFrom, &c.ValidTo}
+		&c.ValidFrom, &c.ValidTo, &c.PhaseOut}
 }
 
 // isClass is true for a class.
@@ -148,7 +160,7 @@ func (c *ClassDef) isClass() bool { return true }
 // common returns the shared fields of a property.
 func (p *PropertyDef) common() common {
 	return common{&p.ID, &p.Label, &p.Definition, &p.Aliases, &p.Status, &p.Origin, &p.Locked, &p.MergedInto,
-		&p.ValidFrom, &p.ValidTo}
+		&p.ValidFrom, &p.ValidTo, &p.PhaseOut}
 }
 
 // isClass is false for a property.
@@ -162,6 +174,7 @@ func (c *ClassDef) clone() *ClassDef {
 	out.Examples = cloneStrings(c.Examples)
 	out.Parent, out.Key, out.MergedInto = clonePtr(c.Parent), clonePtr(c.Key), clonePtr(c.MergedInto)
 	out.ValidFrom, out.ValidTo = clonePtr(c.ValidFrom), clonePtr(c.ValidTo)
+	out.PhaseOut = c.PhaseOut.clone()
 	return &out
 }
 
@@ -172,6 +185,16 @@ func (p *PropertyDef) clone() *PropertyDef {
 	out.EnumValues = cloneStrings(p.EnumValues)
 	out.Inverse, out.Unit, out.MergedInto = clonePtr(p.Inverse), clonePtr(p.Unit), clonePtr(p.MergedInto)
 	out.ValidFrom, out.ValidTo = clonePtr(p.ValidFrom), clonePtr(p.ValidTo)
+	out.PhaseOut = p.PhaseOut.clone()
+	return &out
+}
+
+// clone copies a mark, nil for an element that stays.
+func (l *PhaseOut) clone() *PhaseOut {
+	if l == nil {
+		return nil
+	}
+	out := *l
 	return &out
 }
 
@@ -396,6 +419,58 @@ func (o *Ontology) Resolve(id string) string {
 	return id
 }
 
+// leavingStatus is the status that what is being phased out has in ForReading, and nowhere else.
+const leavingStatus = "leaving"
+
+// Leaving is the mark of a class or property that is being phased out, nil for any other.
+func (o *Ontology) Leaving(id string) *PhaseOut {
+	el := o.Get(id)
+	if el == nil || *el.common().Status != "accepted" && *el.common().Status != leavingStatus {
+		return nil
+	}
+	return *el.common().PhaseOut
+}
+
+// Successor is what to take instead of an element that is being phased out, empty when nothing in use is named. It
+// follows a replacement that was merged or is itself on its way out.
+func (o *Ontology) Successor(id string) string {
+	seen := map[string]bool{}
+	for l := o.Leaving(id); l != nil && l.Use != "" && !seen[id]; l = o.Leaving(id) {
+		seen[id] = true
+		id = o.Resolve(l.Use)
+	}
+	if el := o.Get(id); len(seen) == 0 || el == nil || *el.common().Status != "accepted" || o.Leaving(id) != nil {
+		return ""
+	}
+	return id
+}
+
+// ForReading is the ontology as documents are read with it. What is being phased out is not offered any more, and its
+// names lead to what replaces it. It is the ontology itself when nothing is on its way out.
+func (o *Ontology) ForReading() *Ontology {
+	if !slices.ContainsFunc(o.ClassList(), func(c *ClassDef) bool { return o.Leaving(c.ID) != nil }) &&
+		!slices.ContainsFunc(o.PropertyList(), func(p *PropertyDef) bool { return o.Leaving(p.ID) != nil }) {
+		return o
+	}
+	out := o.Copy()
+	for _, id := range append(slices.Clone(o.classOrder), o.propOrder...) {
+		if o.Leaving(id) == nil {
+			continue
+		}
+		f := out.Get(id).common()
+		*f.Status = leavingStatus
+		if to := out.Get(o.Successor(id)); to != nil {
+			names := to.common().Aliases
+			for _, a := range append([]string{*f.Label}, *f.Aliases...) {
+				if !anyNorm(append(cloneStrings(*names), *to.common().Label), textutil.NormLabel(a)) {
+					*names = append(*names, a)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // Ancestors returns the parent chain of a class, nearest first.
 func (o *Ontology) Ancestors(id string) []string {
 	out := []string{}
@@ -573,9 +648,10 @@ func FromDict(b []byte) (*Ontology, error) {
 // classFields and propertyFields are the orders of the fields.
 var (
 	classFields = []string{"id", "label", "definition", "aliases", "parent", "status", "origin", "locked",
-		"disjoint_with", "key", "examples", "merged_into", "valid_from", "valid_to", "fixed"}
+		"disjoint_with", "key", "examples", "merged_into", "valid_from", "valid_to", "fixed", "phase_out"}
 	propertyFields = []string{"id", "kind", "label", "domain", "range", "definition", "aliases", "cardinality",
-		"inverse", "enum_values", "unit", "status", "origin", "locked", "merged_into", "valid_from", "valid_to"}
+		"inverse", "enum_values", "unit", "status", "origin", "locked", "merged_into", "valid_from", "valid_to",
+		"good_for", "phase_out"}
 )
 
 // Conversions between the registry's protobuf messages and the op and element shapes the log stores.
@@ -789,14 +865,7 @@ func detailOp(m *registryv1.Op) Op {
 	case *registryv1.Op_SetValidity:
 		return setValidityOp(x.SetValidity)
 	case *registryv1.Op_SetDomainRange:
-		d := x.SetDomainRange
-		op := Op{"op": "set_domain_range", "target": d.GetTarget()}
-		setStr(op, "domain", d.GetDomain())
-		setStr(op, "range", d.GetRange())
-		if d.GetSetEnumValues() {
-			op["enum_values"] = basic.Anys(d.GetEnumValues())
-		}
-		return op
+		return domainRangeOp(x.SetDomainRange)
 	case *registryv1.Op_SetCardinality:
 		return Op{"op": "set_cardinality", "target": x.SetCardinality.GetTarget(),
 			"cardinality": cardName(x.SetCardinality.GetCardinality())}
@@ -809,13 +878,42 @@ func detailOp(m *registryv1.Op) Op {
 		return op
 	case *registryv1.Op_SetFixed:
 		return Op{"op": "set_fixed", "target": x.SetFixed.GetTarget(), "value": x.SetFixed.GetValue()}
+	case *registryv1.Op_SetGoodFor:
+		return Op{"op": "set_good_for", "target": x.SetGoodFor.GetTarget(), "days": float64(x.SetGoodFor.GetDays())}
+	case *registryv1.Op_PhaseOut:
+		return phaseOutOp(x.PhaseOut)
 	case *registryv1.Op_Lock:
-		if x.Lock.GetLocked() {
-			return Op{"op": "lock", "target": x.Lock.GetTarget()}
-		}
-		return Op{"op": "unlock", "target": x.Lock.GetTarget()}
+		return lockOp(x.Lock)
 	}
 	return nil
+}
+
+// domainRangeOp converts a SetDomainRange. What it does not change is left out.
+func domainRangeOp(d *registryv1.SetDomainRange) Op {
+	op := Op{"op": "set_domain_range", "target": d.GetTarget()}
+	setStr(op, "domain", d.GetDomain())
+	setStr(op, "range", d.GetRange())
+	if d.GetSetEnumValues() {
+		op["enum_values"] = basic.Anys(d.GetEnumValues())
+	}
+	return op
+}
+
+// lockOp converts a Lock, which also takes a lock off.
+func lockOp(l *registryv1.Lock) Op {
+	if l.GetLocked() {
+		return Op{"op": "lock", "target": l.GetTarget()}
+	}
+	return Op{"op": "unlock", "target": l.GetTarget()}
+}
+
+// phaseOutOp converts a PhaseOut. Its reason, day and replacement are left out when they are empty.
+func phaseOutOp(p *registryv1.PhaseOut) Op {
+	op := Op{"op": "phase_out", "target": p.GetTarget(), "value": p.GetValue()}
+	setStr(op, "reason", p.GetReason())
+	setStr(op, "until", p.GetUntil())
+	setStr(op, "use", p.GetUse())
+	return op
 }
 
 // setValidityOp converts a SetValidity: a bound given is set, a bound cleared is set to null.
@@ -901,6 +999,14 @@ func init() {
 		"set_fixed": func(op Op, m *registryv1.Op) {
 			m.Op = &registryv1.Op_SetFixed{SetFixed: &registryv1.SetFixed{Target: str(op, "target"),
 				Value: ValueOf(op)}}
+		},
+		"set_good_for": func(op Op, m *registryv1.Op) {
+			m.Op = &registryv1.Op_SetGoodFor{SetGoodFor: &registryv1.SetGoodFor{Target: str(op, "target"),
+				Days: basic.Int32(int(basic.Number(op, "days", 0)))}}
+		},
+		"phase_out": func(op Op, m *registryv1.Op) {
+			m.Op = &registryv1.Op_PhaseOut{PhaseOut: &registryv1.PhaseOut{Target: str(op, "target"),
+				Value: ValueOf(op), Reason: str(op, "reason"), Until: str(op, "until"), Use: str(op, "use")}}
 		},
 		"lock":     lockMsg(true),
 		"unlock":   lockMsg(false),
@@ -1031,7 +1137,7 @@ func classMsg(c *ClassDef, tags map[string]ReviewTag) *registryv1.ClassDef {
 	return &registryv1.ClassDef{Id: c.ID, Label: c.Label, Definition: c.Definition, Aliases: c.Aliases,
 		Parent: basic.Deref(c.Parent), Status: statusMsg(c.Status), Origin: originMsg(c.Origin), Locked: c.Locked,
 		DisjointWith: c.DisjointWith, Key: basic.Deref(c.Key), Examples: c.Examples,
-		MergedInto: basic.Deref(c.MergedInto), Fixed: c.Fixed,
+		MergedInto: basic.Deref(c.MergedInto), Fixed: c.Fixed, PhaseOut: c.PhaseOut.message(c.ID),
 		Validity: validityMsg(c.ValidFrom, c.ValidTo), Review: ontologyReview(c.ID, c.Origin, tags)}
 }
 
@@ -1046,7 +1152,16 @@ func propertyMsg(p *PropertyDef, tags map[string]ReviewTag) *registryv1.Property
 		Inverse:    basic.Deref(p.Inverse),
 		EnumValues: p.EnumValues, Unit: basic.Deref(p.Unit), Status: statusMsg(p.Status), Origin: originMsg(p.Origin),
 		Locked: p.Locked, MergedInto: basic.Deref(p.MergedInto), Validity: validityMsg(p.ValidFrom, p.ValidTo),
-		Review: ontologyReview(p.ID, p.Origin, tags)}
+		Review: ontologyReview(p.ID, p.Origin, tags), GoodFor: basic.Int32(p.GoodFor),
+		PhaseOut: p.PhaseOut.message(p.ID)}
+}
+
+// message writes the mark of an element that is being phased out, nil for one that stays.
+func (l *PhaseOut) message(id string) *registryv1.PhaseOut {
+	if l == nil {
+		return nil
+	}
+	return &registryv1.PhaseOut{Target: id, Value: true, Reason: l.Reason, Until: l.Until, Use: l.Use}
 }
 
 // Export formats. The internal model is typed records. OWL 2, SHACL, JSON Schema, LinkML and JSON are views of it.
@@ -1112,7 +1227,7 @@ func xsd(name string) rdf.Term {
 // Bind binds the prefixes every export uses.
 func Bind(g *rdf.Graph) *rdf.Graph {
 	for _, p := range [][2]string{{"ont", rdf.ONT}, {"id", rdf.RES}, {"sh", rdf.SH}, {"skos", rdf.SKOS},
-		{"owl", rdf.OWL}, {"bt", rdf.BT}, {"prov", rdf.PROV}, {"rev", rdf.REV}} {
+		{"owl", rdf.OWL}, {"bt", rdf.BT}, {"prov", rdf.PROV}, {"rev", rdf.REV}, {"dcterms", rdf.TERMS}} {
 		g.Bind(p[0], p[1])
 	}
 	return g
@@ -1183,6 +1298,18 @@ func owlClass(g *rdf.Graph, c *ClassDef) {
 		g.Add(u, rdf.I(rdf.OWL+"hasKey"), g.List([]rdf.Term{IRI(*c.Key)}))
 	}
 	validity(g, u, c.ValidFrom, c.ValidTo)
+	leaving(g, u, c.PhaseOut)
+}
+
+// leaving writes that an element is being phased out. It does not say owl:deprecated, because the element is in use.
+func leaving(g *rdf.Graph, u rdf.Term, l *PhaseOut) {
+	if l == nil {
+		return
+	}
+	g.Add(u, rdf.I(rdf.SKOS+"changeNote"), rdf.L("Being phased out: "+l.Reason))
+	if l.Use != "" {
+		g.Add(u, rdf.I(rdf.TERMS+"isReplacedBy"), IRI(l.Use))
+	}
 }
 
 // owlProperty writes one property.
@@ -1210,6 +1337,7 @@ func owlProperty(g *rdf.Graph, p *PropertyDef) {
 		g.Add(u, rdf.I(rdf.OWL+"inverseOf"), IRI(*p.Inverse))
 	}
 	validity(g, u, p.ValidFrom, p.ValidTo)
+	leaving(g, u, p.PhaseOut)
 }
 
 // owlDatatype is the datatype of a data property. One that XSD does not have gets a declaration, so that an import
@@ -1782,14 +1910,14 @@ type Op = map[string]any
 var (
 	majorOps = map[string]bool{"merge": true, "split": true, "deprecate": true, "set_domain_range": true}
 	minorOps = map[string]bool{"add_class": true, "add_property": true, "set_parent": true, "set_cardinality": true,
-		"set_disjoint": true, "set_key": true, "set_fixed": true}
+		"set_disjoint": true, "set_key": true, "set_fixed": true, "phase_out": true}
 )
 
 // guarded names, per op an agent may not apply to a locked element, the field that names that element.
 var guarded = map[string]string{"rename": "target", "set_definition": "target", "set_parent": "target",
 	"merge": "source", "split": "source", "deprecate": "target", "set_domain_range": "target",
 	"set_cardinality": "target", "remove_alias": "target", "unlock": "target", "set_validity": "target",
-	"set_fixed": "target"}
+	"set_fixed": "target", "phase_out": "target", "set_good_for": "target"}
 
 // OpError is a refused op: a code and a message, printed as "code: message".
 type OpError struct {
@@ -2068,8 +2196,8 @@ func init() {
 		"set_definition": opSetDefinition, "add_alias": opAddAlias, "remove_alias": opRemoveAlias,
 		"set_parent": opSetParent, "merge": opMerge, "split": opSplit, "deprecate": opDeprecate,
 		"set_validity": opSetValidity, "set_domain_range": opSetDomainRange, "set_cardinality": opSetCardinality,
-		"set_disjoint": opSetDisjoint, "set_key": opSetKey, "set_fixed": opSetFixed, "lock": opLock,
-		"unlock": opUnlock}
+		"set_disjoint": opSetDisjoint, "set_key": opSetKey, "set_fixed": opSetFixed, "phase_out": opPhaseOut,
+		"set_good_for": opSetGoodFor, "lock": opLock, "unlock": opUnlock}
 }
 
 // Apply applies one op in place and returns its inverse (a _restore op). author is agent, human or seed. Agents
@@ -2109,12 +2237,40 @@ func (o *Ontology) Apply(op Op, author string) (Op, error) {
 
 // yields refuses an agent's op on an element that a person locked.
 func (o *Ontology) yields(op Op) error {
+	if err := o.staysAway(op); err != nil {
+		return err
+	}
 	el := o.Get(str(op, guarded[Kind(op)]))
 	if el == nil || !*el.common().Locked {
 		return nil
 	}
 	c := el.common()
 	return opErr("locked", "“%s” was decided by a person, and an agent cannot change it", *c.Label)
+}
+
+// staysAway refuses an agent's op that builds on a class that is being phased out.
+func (o *Ontology) staysAway(op Op) error {
+	ends := map[string][]string{"add_class": {"parent"}, "set_parent": {"parent"}, "add_property": {"domain", "range"},
+		"set_domain_range": {"domain", "range"}}
+	for _, k := range ends[Kind(op)] {
+		if c := o.Classes[str(op, k)]; c != nil && o.Leaving(c.ID) != nil {
+			return opErr("leaving", "%s", o.Instead(c.ID))
+		}
+	}
+	return nil
+}
+
+// Instead says that an element is being phased out, why, and what to take instead.
+func (o *Ontology) Instead(id string) string {
+	l := o.Leaving(id)
+	if l == nil {
+		return ""
+	}
+	say := fmt.Sprintf("“%s” is being phased out: %s", o.LabelOf(id), strings.TrimRight(l.Reason, ". "))
+	if to := o.Successor(id); to != "" {
+		say += fmt.Sprintf(". Use “%s” instead", o.LabelOf(to))
+	}
+	return say
 }
 
 // restoring is the op that puts copies of elements back and takes away those that were added.
@@ -2719,6 +2875,9 @@ func (o *Ontology) splitProperty(c *opCtx, src *PropertyDef, parts []map[string]
 		if err := opAddProperty(o, run); err != nil {
 			return err
 		}
+		for _, id := range run.added {
+			o.Properties[id].GoodFor = src.GoodFor
+		}
 		c.added = append(c.added, run.added...)
 	}
 	return nil
@@ -2955,6 +3114,78 @@ func opSetFixed(o *Ontology, c *opCtx) error {
 		return err
 	}
 	cls.Fixed = ValueOf(c.op)
+	return nil
+}
+
+// opPhaseOut marks a class or property as being on its way out, or with value false takes the mark back.
+func opPhaseOut(o *Ontology, c *opCtx) error {
+	el, err := o.needEl(c.op["target"], "any", true)
+	if err != nil {
+		return err
+	}
+	f := el.common()
+	if !ValueOf(c.op) {
+		*f.PhaseOut = nil
+		return nil
+	}
+	mark := &PhaseOut{Reason: strings.TrimSpace(str(c.op, "reason")), Until: str(c.op, "until"),
+		Use: str(c.op, "use")}
+	if mark.Reason == "" {
+		return opErr("incomplete", "say in \"reason\" why “%s” is phased out", *f.Label)
+	}
+	if _, err := time.Parse(time.DateOnly, mark.Until); mark.Until != "" && err != nil {
+		return opErr("invalid", "\"until\" is a day such as 2027-03-31, not %s", basic.Quote(mark.Until))
+	}
+	if mark.Use != "" {
+		if err := o.replaces(mark.Use, el); err != nil {
+			return err
+		}
+	}
+	*f.PhaseOut = mark
+	return nil
+}
+
+// replaces refuses an element that cannot take the place of another one.
+func (o *Ontology) replaces(id string, old Element) error {
+	kind := map[bool]string{true: "class", false: "property"}[old.isClass()]
+	el, err := o.needEl(id, kind, true)
+	if err != nil {
+		return err
+	}
+	to := *el.common().Label
+	if id == *old.common().ID {
+		return opErr("invalid", "“%s” cannot replace itself", to)
+	}
+	if o.Leaving(id) != nil {
+		return opErr("invalid", "“%s” is being phased out itself", to)
+	}
+	switch x := el.(type) {
+	case *ClassDef:
+		if slices.Contains(x.DisjointWith, *old.common().ID) {
+			return opErr("invalid", "“%s” cannot replace a class that shares no entity with it", to)
+		}
+	case *PropertyDef:
+		if why := MergeProblem(old.(*PropertyDef), x); why != "" {
+			return opErr("invalid", "%s", why)
+		}
+	}
+	return nil
+}
+
+// maxGoodFor is a hundred years, the most days that a value may count as fresh.
+const maxGoodFor = 36500
+
+// opSetGoodFor says for how many days a value of a property counts as fresh. 0 is for ever.
+func opSetGoodFor(o *Ontology, c *opCtx) error {
+	p, err := o.needProperty(c.op["target"])
+	if err != nil {
+		return err
+	}
+	days := basic.Number(c.op, "days", -1)
+	if days < 0 || days > maxGoodFor || days != float64(int(days)) {
+		return opErr("invalid", "\"days\" is a whole number from 0 to %d, and 0 is for ever", maxGoodFor)
+	}
+	p.GoodFor = int(days)
 	return nil
 }
 

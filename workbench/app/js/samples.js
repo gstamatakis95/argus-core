@@ -104,11 +104,13 @@ function stored() {
   catch { return none }
 }
 
+const elements = () => ontologyCall("GetGraph").then(d => [...d.classes, ...d.properties].map(x => ({ id: x.id, name: x.label })))
 // The ids of things by their names, for the screens that are opened on something.
 const LISTS = {
   entities: name => knowledgeCall("ListEntities", { q: name }).then(d => d.items),
   sources: name => sourceCall("ListSources", { q: name }).then(d => d.items),
-  split: () => ontologyCall("GetGraph").then(d => d.classes.map(c => ({ id: c.id, name: c.label }))),
+  ontology: elements,
+  split: elements,
   taxonomies: () => taxonomyCall("ListTaxonomies").then(d => d.taxonomies),
 }
 const idOf = async (view, name) => ((await (LISTS[view] || LISTS.entities)(name)) || []).find(x => (x.name || x.title) === name)?.id

@@ -137,7 +137,7 @@ func (t graphTools) ontology(ctx context.Context, in graphArgs) (any, error) {
 		}
 		c["parent"] = named(c["parent"])
 		classes = append(classes, only(c, "id", "label", "parent", "definition", "aliases", "locked", "valid_from",
-			"valid_to", "review"))
+			"valid_to", "review", "phase_out"))
 	}
 	for _, p := range v.Properties {
 		if p["status"] != "accepted" {
@@ -145,7 +145,7 @@ func (t graphTools) ontology(ctx context.Context, in graphArgs) (any, error) {
 		}
 		p["domain"], p["range"] = named(p["domain"]), named(p["range"])
 		props = append(props, only(p, "id", "label", "kind", "domain", "range", "cardinality", "definition",
-			"aliases", "review"))
+			"aliases", "review", "good_for", "phase_out"))
 	}
 	return map[string]any{"version": v.Version, "classes": classes, "properties": props}, nil
 }

@@ -2824,6 +2824,40 @@ func (k *Knowledge) EvidenceCounts(ctx context.Context) (map[string]int, error) 
 	return out, nil
 }
 
+// LastSaid is when a source last said each of some facts: the latest day of the documents that state it. A fact without
+// a document, or whose documents are not dated, has the time at which it was recorded.
+func (k *Knowledge) LastSaid(ctx context.Context, ids []string) (map[string]string, error) {
+	facts, err := k.rows(ctx, Assertions, expr.In("id", ids...))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := k.rows(ctx, Evidence, expr.In("target_id", ids...))
+	if err != nil {
+		return nil, err
+	}
+	var need []string
+	for _, e := range rows {
+		need = append(need, store.Str(e, "doc_id"))
+	}
+	slices.Sort(need)
+	docs, err := k.docs.Documents(ctx, slices.Compact(need))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, e := range rows {
+		id := store.Str(e, "target_id")
+		if d, ok := docs[store.Str(e, "doc_id")]; ok {
+			out[id] = max(out[id], cmp.Or(d.Start(), d.CreatedAt))
+		}
+	}
+	for _, a := range facts {
+		id := store.Str(a, "id")
+		out[id] = cmp.Or(out[id], store.Str(a, "created_at"))
+	}
+	return out, nil
+}
+
 // Corrected returns the ids of the facts a person corrected with an edit (an assert op that corrects one).
 func (k *Knowledge) Corrected(ctx context.Context) (map[string]bool, error) {
 	log, err := k.st.Rows(ctx, Oplog, store.Query{})

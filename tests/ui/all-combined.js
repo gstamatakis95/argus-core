@@ -8,7 +8,7 @@
 const person = require("./lib/person.js")
 const { bar } = person
 
-const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "records", "clusters", "taxonomies", "live", "ontology", "glossary", "merge", "reasoner",
+const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "records", "clusters", "taxonomies", "live", "ontology", "glossary", "merge", "checkup", "reasoner",
   "inbox", "alerts", "discussions", "review", "review?tab=suggestions", "review?tab=conflicts", "review?tab=schema", "proposals", "automations", "quality",
   "trust", "tests", "history", "people", "connect", "guidance", "models"]
 

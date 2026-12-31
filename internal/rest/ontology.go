@@ -689,8 +689,7 @@ func (g *API) getPage(ctx context.Context, w *wb, m *registryv1.GetPageRequest) 
 	}
 	out := map[string]any{"element": view, "history": page(hist, 0, 30), "evidence": evidence}
 	if cl, ok := el.(*registry.ClassDef); ok {
-		w.classPage(cl, out)
-		return out, nil
+		return out, w.classPage(cl, out)
 	}
 	return out, w.propertyPage(eid, view, out)
 }
@@ -784,7 +783,7 @@ func withTitles(v any, docs map[string]store.Row, n int) []any {
 }
 
 // classPage adds a class's line, children, properties and members.
-func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
+func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) error {
 	eid := cl.ID
 	line := append([]string{eid}, w.o.Ancestors(eid)...)
 	var props []map[string]any
@@ -818,6 +817,78 @@ func (w *wb) classPage(cl *registry.ClassDef, out map[string]any) {
 	}
 	out["kind"], out["ancestors"], out["children"] = "class", path[:len(path)-1], children
 	out["properties"], out["instance_count"], out["instances"] = basic.OrEmpty(props), len(members), basic.OrEmpty(inst)
+	have, err := w.having(ids)
+	for _, p := range props {
+		p["known"] = have[basic.String(p["id"])]
+		if p["incoming"] == true {
+			delete(p, "known")
+		}
+	}
+	return err
+}
+
+// having counts, for each property, the entities of some classes that have a fact of it that counts and holds now.
+func (w *wb) having(classes []string) (map[string]int, error) {
+	in := map[string]bool{}
+	for _, e := range w.ents {
+		if store.Str(e, "status") == "active" && slices.Contains(classes, store.Str(e, "class_id")) {
+			in[store.Str(e, "id")] = true
+		}
+	}
+	rows, err := w.rows(knowledge.Assertions, expr.And(expr.Eq("status", "committed"),
+		expr.Eq("assertion_status", "asserted")))
+	if err != nil {
+		return nil, err
+	}
+	seen, out := map[[2]string]bool{}, map[string]int{}
+	for _, a := range rows {
+		k := [2]string{store.Str(a, "subject_id"), store.Str(a, "property_id")}
+		if in[k[0]] && !seen[k] && store.Holds(w.ctx, a, "") {
+			seen[k] = true
+			out[k[1]]++
+		}
+	}
+	return out, nil
+}
+
+const (
+	usualShare = 0.6 // a property that this share of a class has is usually known
+	usualOf    = 5   // entities that a class has at least before anything is usual
+)
+
+// missing is a property that an entity does not have although most of its class do.
+type missing struct {
+	named
+	Kind string `json:"kind"`
+	Have int    `json:"have"`
+	Of   int    `json:"of"`
+}
+
+// missingOn lists what is usually known about the class of an entity and is not known about the entity, the most usual
+// first. What is being phased out is not missed.
+func (w *wb) missingOn(e store.Row, rows []store.Row) ([]missing, error) {
+	class, out := store.Str(e, "class_id"), []missing{}
+	of := len(w.membersOf(class))
+	if of < usualOf || store.Str(e, "status") != "active" {
+		return out, nil
+	}
+	have, err := w.having([]string{class})
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for _, a := range rows {
+		if s := store.Str(a, "status"); store.Str(a, "subject_id") == e["id"] && (s == "committed" || s == "pending") {
+			known[store.Str(a, "property_id")] = true
+		}
+	}
+	for _, p := range w.o.ActiveProperties("") {
+		if n := have[p.ID]; !known[p.ID] && float64(n) >= usualShare*float64(of) && w.o.Leaving(p.ID) == nil {
+			out = append(out, missing{named: named{ID: p.ID, Label: p.Label}, Kind: p.Kind, Have: n, Of: of})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b missing) int { return cmp.Compare(b.Have, a.Have) })
+	return out, nil
 }
 
 // classProperty is one property on a class's page.
@@ -829,7 +900,7 @@ func (w *wb) classProperty(p *registry.PropertyDef, eid string, inLine, rangeIn 
 	return map[string]any{"id": p.ID, "label": p.Label, "kind": p.Kind, "domain": p.Domain,
 		"domain_label": w.label(p.Domain), "range": p.Range, "range_label": rl, "cardinality": p.Cardinality,
 		"inherited": p.Domain != eid && inLine, "incoming": rangeIn && !inLine, "review": w.tag(p.ID, p.Origin),
-		"locked": p.Locked}
+		"locked": p.Locked, "phase_out": p.PhaseOut}
 }
 
 // propertyPage adds a property's labels and its first live facts.
@@ -961,6 +1032,30 @@ func (g *API) keepApart(ctx context.Context, m *registryv1.KeepApartRequest) (an
 		return nil, err
 	}
 	return map[string]any{"kept_apart": []string{m.GetA(), m.GetB()}, "rule_id": id}, nil
+}
+
+// checkup answers Checkup: what the facts say about the design of the ontology.
+func (g *API) checkup(ctx context.Context, r *review.Review, _ *registryv1.CheckupRequest) (any, error) {
+	return r.Checkup(ctx)
+}
+
+// setAside answers SetAside.
+func (g *API) setAside(ctx context.Context, r *review.Review, m *registryv1.SetAsideRequest) (any, error) {
+	id, err := r.SetAside(ctx, m.GetKey(), m.GetReviewer())
+	return map[string]any{"key": m.GetKey(), "rule_id": id}, err
+}
+
+// getUses answers GetUses.
+func (g *API) getUses(ctx context.Context, reg *registry.Store, m *registryv1.GetUsesRequest) (any, error) {
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	if o.Get(m.GetId()) == nil {
+		return nil, notFoundErr(m.GetId())
+	}
+	uses, err := g.d.UsesOf(ctx, o, m.GetId())
+	return map[string]any{"id": m.GetId(), "uses": uses}, err
 }
 
 // twoOf looks up two different elements of one kind.

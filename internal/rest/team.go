@@ -720,18 +720,21 @@ func (g *API) listWork(ctx context.Context, m *reviewv1.ListWorkRequest) (any, e
 	for i, it := range res.Items {
 		items[i] = workItemOf(it)
 	}
-	out := &workPage{Total: res.Total, Items: items, Order: res.Order, Learned: res.Learned}
+	out := &workPage{Total: res.Total, Items: items, Aged: res.Aged, Order: res.Order,
+		Learned: res.Learned}
 	out.Facets.Kind = res.Facets
 	return out, nil
 }
 
-// workPage is one page of the work queue, how many items there are of each kind, and what the order learned.
+// workPage is one page of the work queue, how many items there are of each kind, how many facts are past their time,
+// and what the order learned.
 type workPage struct {
 	Total  int        `json:"total"`
 	Items  []workItem `json:"items"`
 	Facets struct {
 		Kind map[string]int `json:"kind"`
 	} `json:"facets"`
+	Aged    int            `json:"aged"`
 	Order   string         `json:"order"`
 	Learned map[string]any `json:"learned"`
 }

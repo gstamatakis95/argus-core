@@ -124,6 +124,13 @@ const (
 	// OntologyServiceKeepApartProcedure is the fully-qualified name of the OntologyService's KeepApart
 	// RPC.
 	OntologyServiceKeepApartProcedure = "/argus.registry.v1.OntologyService/KeepApart"
+	// OntologyServiceCheckupProcedure is the fully-qualified name of the OntologyService's Checkup RPC.
+	OntologyServiceCheckupProcedure = "/argus.registry.v1.OntologyService/Checkup"
+	// OntologyServiceSetAsideProcedure is the fully-qualified name of the OntologyService's SetAside
+	// RPC.
+	OntologyServiceSetAsideProcedure = "/argus.registry.v1.OntologyService/SetAside"
+	// OntologyServiceGetUsesProcedure is the fully-qualified name of the OntologyService's GetUses RPC.
+	OntologyServiceGetUsesProcedure = "/argus.registry.v1.OntologyService/GetUses"
 	// OntologyServicePlanSplitProcedure is the fully-qualified name of the OntologyService's PlanSplit
 	// RPC.
 	OntologyServicePlanSplitProcedure = "/argus.registry.v1.OntologyService/PlanSplit"
@@ -490,6 +497,9 @@ type OntologyServiceClient interface {
 	ListDuplicates(context.Context, *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error)
 	CompareElements(context.Context, *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error)
 	KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error)
+	Checkup(context.Context, *connect.Request[v1.CheckupRequest]) (*connect.Response[structpb.Struct], error)
+	SetAside(context.Context, *connect.Request[v1.SetAsideRequest]) (*connect.Response[structpb.Struct], error)
+	GetUses(context.Context, *connect.Request[v1.GetUsesRequest]) (*connect.Response[structpb.Struct], error)
 	PlanSplit(context.Context, *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error)
 	CompareOntologies(context.Context, *connect.Request[v1.CompareOntologiesRequest]) (*connect.Response[structpb.Struct], error)
 	MergeOntology(context.Context, *connect.Request[v1.MergeOntologyRequest]) (*connect.Response[structpb.Struct], error)
@@ -610,6 +620,24 @@ func NewOntologyServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(ontologyServiceMethods.ByName("KeepApart")),
 			connect.WithClientOptions(opts...),
 		),
+		checkup: connect.NewClient[v1.CheckupRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceCheckupProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("Checkup")),
+			connect.WithClientOptions(opts...),
+		),
+		setAside: connect.NewClient[v1.SetAsideRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceSetAsideProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("SetAside")),
+			connect.WithClientOptions(opts...),
+		),
+		getUses: connect.NewClient[v1.GetUsesRequest, structpb.Struct](
+			httpClient,
+			baseURL+OntologyServiceGetUsesProcedure,
+			connect.WithSchema(ontologyServiceMethods.ByName("GetUses")),
+			connect.WithClientOptions(opts...),
+		),
 		planSplit: connect.NewClient[v1.PlanSplitRequest, structpb.Struct](
 			httpClient,
 			baseURL+OntologyServicePlanSplitProcedure,
@@ -662,6 +690,9 @@ type ontologyServiceClient struct {
 	listDuplicates    *connect.Client[v1.ListDuplicatesRequest, structpb.Struct]
 	compareElements   *connect.Client[v1.CompareElementsRequest, structpb.Struct]
 	keepApart         *connect.Client[v1.KeepApartRequest, structpb.Struct]
+	checkup           *connect.Client[v1.CheckupRequest, structpb.Struct]
+	setAside          *connect.Client[v1.SetAsideRequest, structpb.Struct]
+	getUses           *connect.Client[v1.GetUsesRequest, structpb.Struct]
 	planSplit         *connect.Client[v1.PlanSplitRequest, structpb.Struct]
 	compareOntologies *connect.Client[v1.CompareOntologiesRequest, structpb.Struct]
 	mergeOntology     *connect.Client[v1.MergeOntologyRequest, structpb.Struct]
@@ -754,6 +785,21 @@ func (c *ontologyServiceClient) KeepApart(ctx context.Context, req *connect.Requ
 	return c.keepApart.CallUnary(ctx, req)
 }
 
+// Checkup calls argus.registry.v1.OntologyService.Checkup.
+func (c *ontologyServiceClient) Checkup(ctx context.Context, req *connect.Request[v1.CheckupRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.checkup.CallUnary(ctx, req)
+}
+
+// SetAside calls argus.registry.v1.OntologyService.SetAside.
+func (c *ontologyServiceClient) SetAside(ctx context.Context, req *connect.Request[v1.SetAsideRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.setAside.CallUnary(ctx, req)
+}
+
+// GetUses calls argus.registry.v1.OntologyService.GetUses.
+func (c *ontologyServiceClient) GetUses(ctx context.Context, req *connect.Request[v1.GetUsesRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.getUses.CallUnary(ctx, req)
+}
+
 // PlanSplit calls argus.registry.v1.OntologyService.PlanSplit.
 func (c *ontologyServiceClient) PlanSplit(ctx context.Context, req *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error) {
 	return c.planSplit.CallUnary(ctx, req)
@@ -798,6 +844,9 @@ type OntologyServiceHandler interface {
 	ListDuplicates(context.Context, *connect.Request[v1.ListDuplicatesRequest]) (*connect.Response[structpb.Struct], error)
 	CompareElements(context.Context, *connect.Request[v1.CompareElementsRequest]) (*connect.Response[structpb.Struct], error)
 	KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error)
+	Checkup(context.Context, *connect.Request[v1.CheckupRequest]) (*connect.Response[structpb.Struct], error)
+	SetAside(context.Context, *connect.Request[v1.SetAsideRequest]) (*connect.Response[structpb.Struct], error)
+	GetUses(context.Context, *connect.Request[v1.GetUsesRequest]) (*connect.Response[structpb.Struct], error)
 	PlanSplit(context.Context, *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error)
 	CompareOntologies(context.Context, *connect.Request[v1.CompareOntologiesRequest]) (*connect.Response[structpb.Struct], error)
 	MergeOntology(context.Context, *connect.Request[v1.MergeOntologyRequest]) (*connect.Response[structpb.Struct], error)
@@ -914,6 +963,24 @@ func NewOntologyServiceHandler(svc OntologyServiceHandler, opts ...connect.Handl
 		connect.WithSchema(ontologyServiceMethods.ByName("KeepApart")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ontologyServiceCheckupHandler := connect.NewUnaryHandler(
+		OntologyServiceCheckupProcedure,
+		svc.Checkup,
+		connect.WithSchema(ontologyServiceMethods.ByName("Checkup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceSetAsideHandler := connect.NewUnaryHandler(
+		OntologyServiceSetAsideProcedure,
+		svc.SetAside,
+		connect.WithSchema(ontologyServiceMethods.ByName("SetAside")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ontologyServiceGetUsesHandler := connect.NewUnaryHandler(
+		OntologyServiceGetUsesProcedure,
+		svc.GetUses,
+		connect.WithSchema(ontologyServiceMethods.ByName("GetUses")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ontologyServicePlanSplitHandler := connect.NewUnaryHandler(
 		OntologyServicePlanSplitProcedure,
 		svc.PlanSplit,
@@ -980,6 +1047,12 @@ func NewOntologyServiceHandler(svc OntologyServiceHandler, opts ...connect.Handl
 			ontologyServiceCompareElementsHandler.ServeHTTP(w, r)
 		case OntologyServiceKeepApartProcedure:
 			ontologyServiceKeepApartHandler.ServeHTTP(w, r)
+		case OntologyServiceCheckupProcedure:
+			ontologyServiceCheckupHandler.ServeHTTP(w, r)
+		case OntologyServiceSetAsideProcedure:
+			ontologyServiceSetAsideHandler.ServeHTTP(w, r)
+		case OntologyServiceGetUsesProcedure:
+			ontologyServiceGetUsesHandler.ServeHTTP(w, r)
 		case OntologyServicePlanSplitProcedure:
 			ontologyServicePlanSplitHandler.ServeHTTP(w, r)
 		case OntologyServiceCompareOntologiesProcedure:
@@ -1065,6 +1138,18 @@ func (UnimplementedOntologyServiceHandler) CompareElements(context.Context, *con
 
 func (UnimplementedOntologyServiceHandler) KeepApart(context.Context, *connect.Request[v1.KeepApartRequest]) (*connect.Response[structpb.Struct], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.KeepApart is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) Checkup(context.Context, *connect.Request[v1.CheckupRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.Checkup is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) SetAside(context.Context, *connect.Request[v1.SetAsideRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.SetAside is not implemented"))
+}
+
+func (UnimplementedOntologyServiceHandler) GetUses(context.Context, *connect.Request[v1.GetUsesRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.registry.v1.OntologyService.GetUses is not implemented"))
 }
 
 func (UnimplementedOntologyServiceHandler) PlanSplit(context.Context, *connect.Request[v1.PlanSplitRequest]) (*connect.Response[structpb.Struct], error) {
