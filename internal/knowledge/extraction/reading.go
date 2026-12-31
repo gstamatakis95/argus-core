@@ -331,6 +331,7 @@ type population struct {
 	refIx      map[string][]*pent
 	cannotLink map[[2]string]bool
 	mustLink   map[string]string
+	left       map[[2]string]string // the entities that lost all of their sources, by class and name
 	noEntity   map[string]bool
 	blocked    map[[3]string]bool
 	polarity   map[[2]string]string
@@ -740,6 +741,15 @@ func (pp *population) loadEntities(ctx context.Context) error {
 		pp.indexEntity(&pent{id: store.Str(r, "id"), name: store.Str(r, "name"), class: store.Str(r, "class_id"),
 			aliases: store.Strings(r, "aliases"), locked: store.Bool(r, "locked"),
 			said: map[string]int{store.Str(r, "class_id"): 1}})
+	}
+	left, err := pp.k.Store().Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", knowledge.Orphaned),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}, Cols: []string{"id", "name", "class_id"}})
+	if err != nil {
+		return err
+	}
+	pp.left = map[[2]string]string{}
+	for _, r := range left {
+		pp.left[[2]string{store.Str(r, "class_id"), textutil.EntityKey(store.Str(r, "name"))}] = store.Str(r, "id")
 	}
 	pp.cannotLink, pp.mustLink, pp.noEntity = map[[2]string]bool{}, map[string]string{}, map[string]bool{}
 	pp.blocked, pp.polarity = map[[3]string]bool{}, map[[2]string]string{}
@@ -1394,16 +1404,21 @@ func (pp *population) shortName(bare string) bool {
 	return !slices.Contains(determiners, strings.ToLower(bare)) && len(pp.entIx[textutil.EntityKey(bare)]) == 0
 }
 
-// add adds a new entity and indexes it. Its name without the type word is another name of it when it can stand alone.
+// add adds a new entity and indexes it, or brings the one back that had lost all of its sources. Its name without the
+// type word is another name of it when it can stand alone.
 func (pp *population) add(ctx context.Context, name, bare, cls string) string {
-	id := textutil.NewIDIn(ctx, knowledge.Entities.IDPrefix)
+	was := [2]string{cls, textutil.EntityKey(name)}
+	id, back := pp.left[was]
+	if delete(pp.left, was); !back {
+		id = textutil.NewIDIn(ctx, knowledge.Entities.IDPrefix)
+	}
 	aliases := []string{}
 	if bare != name && pp.shortName(bare) {
 		aliases = append(aliases, bare)
 	}
 	pp.later(func(ctx context.Context) error {
 		_, err := pp.k.AddEntity(ctx, knowledge.NewEntity{ID: id, ClassID: cls, Name: name, Aliases: aliases,
-			Origin: "agent"})
+			Origin: "agent", Back: back})
 		return err
 	})
 	pp.indexEntity(&pent{id: id, name: name, class: cls, aliases: slices.Clone(aliases)})

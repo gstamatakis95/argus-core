@@ -661,7 +661,7 @@ func Webhook(cs Connections, c *http.Client) Source {
 				"what it answers.",
 			Tool: flow.Tool{Name: "webhook", Repeatable: true, Output: gives(flow.AnyType),
 				Default: map[string]any{"data": "{change}"},
-				Input: flow.Record(map[string]*flow.Type{"to": to, "data": flow.AnyType})},
+				Input:   flow.Record(map[string]*flow.Type{"to": to, "data": flow.AnyType})},
 			Do: func(ctx context.Context, r flow.Request) (any, error) {
 				return hook(ctx, cs, c, hooks, r)
 			}}}, nil

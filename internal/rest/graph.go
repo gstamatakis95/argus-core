@@ -147,7 +147,8 @@ func (w *wb) entities(q entityQuery) (*entityListPage, error) {
 	tags, classes, text := search.TagSet(q.review), w.c.Schema.Family(q.classID), foldQuery(q.q)
 	found, byReview, byClass := []listedEntity{}, &counter{}, &counter{}
 	for _, e := range w.ents {
-		if store.Str(e, "status") == "merged" || q.usable && knowledge.IsAside(e) || !nameMatches(e, text) {
+		gone := slices.Contains([]string{"merged", knowledge.Orphaned}, store.Str(e, "status"))
+		if gone || q.usable && knowledge.IsAside(e) || !nameMatches(e, text) {
 			continue
 		}
 		tag, cid := w.tagOf(e), store.Str(e, "class_id")

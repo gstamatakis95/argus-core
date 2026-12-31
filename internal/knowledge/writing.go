@@ -1767,7 +1767,8 @@ func (w *recording) itself(ctx context.Context, author string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return w.k.AddEntity(ctx, NewEntity{ClassID: w.in.ClassID, Name: name, Origin: access.Agent, Author: author})
+	return w.k.AddEntity(ctx, NewEntity{ClassID: w.in.ClassID, Name: name, Origin: access.Agent, Author: author,
+		Taken: w.in.Claimed})
 }
 
 // adopted is the entity with the best name of the record, when it is there and no other record is it.
@@ -1797,7 +1798,7 @@ func (w *recording) sameName(ctx context.Context, name string) ([]store.Row, err
 // renewed brings the entity of a record up to date.
 func (w *recording) renewed(ctx context.Context, e store.Row) (string, error) {
 	id, status := store.Str(e, "id"), store.Str(e, "status")
-	if !IsPresent(e) && status != "orphaned" {
+	if !IsPresent(e) && status != Orphaned {
 		return "", nil
 	}
 	o, err := w.k.onto(ctx)
@@ -1805,7 +1806,7 @@ func (w *recording) renewed(ctx context.Context, e store.Row) (string, error) {
 		return "", err
 	}
 	vals, was := store.Row{}, store.Str(e, "class_id")
-	if status == "orphaned" {
+	if status == Orphaned {
 		vals["status"], was = "active", ""
 	}
 	if !store.Bool(e, "locked") && id == w.in.Before.Entity {
@@ -3210,7 +3211,7 @@ func (c *cascade) orphan(ctx context.Context, eid string) error {
 		return err
 	}
 	c.out.EntitiesOrphaned++
-	_, err = c.k.update(ctx, Entities, expr.Eq("id", eid), store.Row{"status": "orphaned"})
+	_, err = c.k.update(ctx, Entities, expr.Eq("id", eid), store.Row{"status": Orphaned})
 	return err
 }
 

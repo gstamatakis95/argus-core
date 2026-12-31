@@ -978,7 +978,7 @@ func (k *Knowledge) WithdrawCluster(ctx context.Context, entity, kind, author st
 		if _, err := k.st.Delete(k.ctx(ctx), Mentions, expr.Eq("entity_id", id)); err != nil {
 			return err
 		}
-		if _, err := k.update(ctx, Entities, expr.Eq("id", id), store.Row{"status": "orphaned"}); err != nil {
+		if _, err := k.update(ctx, Entities, expr.Eq("id", id), store.Row{"status": Orphaned}); err != nil {
 			return err
 		}
 		return k.logABox(ctx, map[string]any{"op": "withdraw_entity", "id": id}, kind, author)
