@@ -1,6 +1,6 @@
 // Automations: rules that react to changes of the graph. The list with what needs a person, one rule as a form, the trial
 // on changes that happened, runs with their steps, and the apps that rules may reach.
-import { named, html, useState, useEffect, useRef, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when, Empty, can, knowledgeCall, service } from "./ui.js"
+import { named, html, Choice, useState, useEffect, useRef, act, useData, af, bus, Loading, Modal, EntityPicker, href, go, plural, when, Empty, can, knowledgeCall, service } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { KINDS, STATES, RUNS, allOf, startsWhen, changeText, words, OPERATORS, stepText, waitText, valuesFor, plainly, upper } from "./automation-words.js"
 
@@ -24,7 +24,7 @@ function ListView({ query }) {
   return html`<div class="autos">
     <${PageHead} title="Automations" lede="When something changes in the graph, argus can write a message, ask a model, or send an agent to look into it. You say when and what in a rule.">
       ${mayManage() && html`<a class="btn primary" href=${href("automations", "new")}>New rule</a>`}<//>
-    <div class="toolbar"><div class="seg" role="group" aria-label="Show">${TABS.map(([k, label]) => html`<button aria-pressed=${tab === k} onClick=${() => go("automations", null, { tab: k })}>${label}${k === "runs" && asks > 0 ? html`<span class="n">${asks} for you</span>` : null}</button>`)}</div></div>
+    <div class="toolbar"><${Choice} label="Show" bare>${TABS.map(([k, label]) => html`<button aria-pressed=${tab === k} onClick=${() => go("automations", null, { tab: k })}>${label}${k === "runs" && asks > 0 ? html`<span class="n">${asks} for you</span>` : null}</button>`)}<//></div>
     ${tab === "runs" ? html`<${Runs} query=${query} rules=${rules.data?.rules} catalog=${catalog}/>` : tab === "connections" ? html`<${Connections}/>` : tab === "why" ? html`<${Why} entity=${query.entity}/>`
       : html`<${Loading} state=${rules}>${d => html`<${Loading} state=${catalog}>${c => html`<${Rules} items=${d.rules} catalog=${c}/>`}<//>`}<//>`}
   </div>`
@@ -77,7 +77,7 @@ function RuleHead({ rule, tab, children }) {
       ${mayManage() && rule.state === "live" && html`<button class="btn" onClick=${() => act(() => ruleCall("PauseRule", { id: rule.id }), "Paused. Runs on their way are held until you publish it again.")}>Pause</button>`}
       ${mayManage() && html`<button class="btn danger" onClick=${remove}>Delete</button>`}<//>
     ${rule.note && rule.state === "paused" && html`<p class="panel au-note err">argus paused this rule. ${rule.note}</p>`}
-    <div class="toolbar"><div class="seg" role="group" aria-label="Show">${[["", "Rule"], ["runs", "Runs"], ["history", "History"]].map(([k, l]) => html`<button aria-pressed=${tab === k} onClick=${() => go("automations", rule.id, { tab: k })}>${l}</button>`)}</div></div>`
+    <div class="toolbar"><${Choice} label="Show" bare>${[["", "Rule"], ["runs", "Runs"], ["history", "History"]].map(([k, l]) => html`<button aria-pressed=${tab === k} onClick=${() => go("automations", rule.id, { tab: k })}>${l}</button>`)}<//></div>`
 }
 
 // The parts of a form that count, always in the same order, to see whether two say the same.
@@ -310,7 +310,7 @@ function Runs({ query, rules, catalog, one }) {
   }, [moving, runs.loading])
   const set = s => go("automations", one || null, { tab: "runs", state: s, rule: one ? "" : query.rule })
   const name = id => (rules || []).find(r => r.id === id)?.title || id
-  return html`<div class="toolbar"><div class="seg" role="group" aria-label="Which runs">${[["", "All"], ["asks", "Need you"], ["failed", "Failed"], ["waiting", "Waiting"], ["held", "Held"], ["finished", "Done"]].map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => set(k)}>${l}</button>`)}</div></div>
+  return html`<div class="toolbar"><${Choice} label="Runs">${[["", "All"], ["asks", "Need you"], ["failed", "Failed"], ["waiting", "Waiting"], ["held", "Held"], ["finished", "Done"]].map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => set(k)}>${l}</button>`)}<//></div>
     <${Loading} state=${runs}>${() => html`<${Loading} state=${catalog}>${c => !items.length ? html`<${Empty} title=${`No runs${state ? " like this" : " yet"}`}>${state ? "" : "A run appears here each time a change starts a rule."}<//>`
       : html`<ul class="panel au-runs">${items.map(r => html`<${RunRow} key=${r.id} r=${r} title=${one ? null : name(r.rule)} catalog=${c}/>`)}</ul>${items.length === pages * PAGE && html`<p><button class="btn" onClick=${() => setPages(pages + 1)}>Show older runs</button></p>`}`}<//>`}<//>`
 }

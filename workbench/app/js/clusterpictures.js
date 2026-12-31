@@ -1,7 +1,7 @@
 // The pictures of the screen Clusters: the map, the growth over time, how alike the topics are, and how they split and
 // join when their number changes. What is picked in one of them is picked in all, and stands beside them in detail. The
 // pictures ask for small summaries only, so they are as fast with a million documents as with a hundred.
-import { html, useData, useState, Loading, href, plural } from "./ui.js"
+import { html, Choice, useData, useState, Loading, href, plural } from "./ui.js"
 import { call, viewOf, settings, titleOf, number, MEASURES, given } from "./clusterparts.js"
 import { ClusterMap } from "./clustermap.js"
 import { Columns, Spark, Rows, Grid, Curve, Flow, STEPS, Share, many } from "./pictures.js"
@@ -28,7 +28,7 @@ const sinceOf = days => days ? { since: new Date(Math.floor(Date.now() / DAY - +
 
 function Growth({ query, id, on, pick, own, set }) {
   const state = usePicture("GetClusterGrowth", query, id, sinceOf(query.days))
-  return html`<div class="cl-tools"><div class="seg" role="group" aria-label="Time">${SPANS.map(([days, label]) => html`<button type="button" aria-pressed=${(query.days || "") === days} onClick=${() => set({ days })}>${label}</button>`)}</div>
+  return html`<div class="cl-tools"><${Choice} label="Time" bare>${SPANS.map(([days, label]) => html`<button type="button" aria-pressed=${(query.days || "") === days} onClick=${() => set({ days })}>${label}</button>`)}<//>
       ${pick && html`<div class="seg" role="group" aria-label="Height of the rows">${[["", "One scale"], ["own", "Each its own"]].map(([v, label]) => html`<button type="button" aria-pressed=${(own || "") === v} onClick=${() => set({ rows: v })}>${label}</button>`)}</div>`}</div>
     <${Loading} state=${state}>${g => g.starts?.length ? html`<h3>Documents ${id ? "of it" : "of all topics"}, by ${STEPS[g.step]}</h3><${Columns} starts=${g.starts} counts=${numbers(g.documents, g)} step=${g.step} label="Documents over time"/>
       ${g.earlier > 0 && html`<p class="small dim">${plural(g.earlier, "older document")} not drawn.</p>`}
@@ -122,7 +122,7 @@ const fitting = d => PICTURES.filter(([id]) => id === "number" ? !given(d.view) 
 
 export function Pictures({ d, query, set }) {
   const pick = s => set({ on: s.id === query.on ? "" : s.id }), list = fitting(d), show = list.some(([id]) => id === query.show) ? query.show : "", all = { d, query, set, pick }
-  return html`<section class="cl-pictures" aria-label="Pictures"><div class="seg" role="group" aria-label="Picture">${list.map(([id, label]) => html`<button type="button" aria-pressed=${show === id} onClick=${() => set({ show: id })}>${label}</button>`)}</div>
+  return html`<section class="cl-pictures" aria-label="Pictures"><${Choice} label="Picture" bare>${list.map(([id, label]) => html`<button type="button" aria-pressed=${show === id} onClick=${() => set({ show: id })}>${label}</button>`)}<//>
     <div class="panel cl-canvas"><div class="cl-picture">${show === "time" ? html`<${Growth} query=${query} id="" on=${query.on} pick=${pick} own=${query.rows} set=${set}/>` : show === "alike" ? html`<${Alike} ...${all}/>` : show === "number" ? html`<${Numbers} ...${all}/>` : show === "levels" ? html`<${Levels} ...${all}/>` : html`<${MapOf} ...${all}/>`}</div>
       <${Picked} ...${all}/></div></section>`
 }

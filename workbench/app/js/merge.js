@@ -1,6 +1,6 @@
 // Merging classes and properties: the pairs that may be one, two of them side by side with what the merge would do, and
 // the merges made so far, each with an undo. Everything is previewed first, and nothing is saved until Merge is pressed.
-import { named, opInWords, html, useState, useEffect, useRef, useOutside, useBusy, act, amounts, undoneBy, fitNote, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton, namespace, ontologyCall, reviewCall, spaceCall, teamCall } from "./ui.js"
+import { named, opInWords, html, Choice, useState, useEffect, useRef, useOutside, useBusy, act, amounts, undoneBy, fitNote, useData, Loading, Status, Lock, href, go, plural, when, toast, timeView, Empty, Skeleton, namespace, ontologyCall, reviewCall, spaceCall, teamCall } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { can } from "./team.js"
 
@@ -275,7 +275,7 @@ function Matches({ d, name, graph, show, setShow, file, schemaOnly, setSchemaOnl
   const look = m => m.do === "new" && !!m.like && !m.chosen || m.warnings.length > 0 || !!m.renamed
   const lists = { look: d.matches.filter(look), new: d.matches.filter(m => m.do === "new"), same: d.matches.filter(m => m.do === "same"), all: d.matches }
   const at = show === "look" && !lists.look.length ? "all" : show, k = d.knowledge, nothing = !lists.new.length && !k.entities && !k.facts && !k.evidence && !d.documents
-  return html`<div class="mg-main"><section class="panel sp-share" aria-label="Class by class"><div class="toolbar"><div class="seg" role="group" aria-label="Which ones">${[["look", "To look at"], ["new", "New"], ["same", "The same"], ["all", "All"]].map(([v, label]) => html`<button aria-pressed=${at === v} disabled=${!lists[v].length} onClick=${() => setShow(v)}>${label} <span class="n">${lists[v].length}</span></button>`)}</div></div>
+  return html`<div class="mg-main"><section class="panel sp-share" aria-label="Class by class"><div class="toolbar"><${Choice} label="Which ones">${[["look", "To look at"], ["new", "New"], ["same", "The same"], ["all", "All"]].map(([v, label]) => html`<button aria-pressed=${at === v} disabled=${!lists[v].length} onClick=${() => setShow(v)}>${label} <span class="n">${lists[v].length}</span></button>`)}<//></div>
       <table class="list"><thead><tr><th>In ${name}</th><th>Here</th><th>Why</th></tr></thead><tbody>${lists[at].map(m => html`<${MatchRow} key=${m.id} m=${m} graph=${graph} onPick=${onPick}/>`)}</tbody></table></section>
     <aside class="panel mg-side" aria-label="After the merge"><h2>After the merge</h2>
       ${!file && html`<fieldset><label class="mg-along"><input type="checkbox" checked=${schemaOnly} onChange=${e => setSchemaOnly(e.target.checked)}/><span>Only the classes and properties<small>Entities, facts and documents stay there.</small></span></label></fieldset>`}

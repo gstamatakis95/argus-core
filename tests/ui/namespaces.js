@@ -6,6 +6,7 @@
 //
 // Needs Node 18+ and Playwright. The test changes data: run it against a fresh demo database.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const fs = require("fs")
 
 const base = process.argv[2] || "http://127.0.0.1:8767"
@@ -40,6 +41,7 @@ async function main() {
   if (me) await page.addInitScript(n => localStorage.setItem("argus.reviewer", n), me)
   const before = await rpc("WorkbenchService/GetOverview")
   await page.goto(`${base}/#/overview`)
+  await bar.namespace(page)
   await id("namespace-clone").click()
   await id("clone-form").waitFor()
   check("the dialog offers a clone of now with a name ready", (await id("clone-name").inputValue()) === "default-copy" && await id("clone-at").count() === 0)
@@ -94,6 +96,7 @@ async function main() {
 
   // ---- the clone holds the same, and changes apart ----
   await id("clone-open").first().click()
+  await bar.namespace(page)
   await id("namespace-origin").waitFor()
   check("opening a clone switches to it and says what it is", (await id("namespace-select").inputValue()) === "copy-of-today" && /Cloned from default/.test(await id("namespace-origin").innerText()))
   await snap("05-inside-the-clone")
@@ -125,6 +128,7 @@ async function main() {
   // ---- a phone-sized window, and the time bar ----
   await page.setViewportSize({ width: 1000, height: 700 })
   await page.reload()
+  await bar.namespace(page)
   await id("namespace-clone").click()
   await id("clone-past").click()
   const box = await page.locator(".modal").first().boundingBox()

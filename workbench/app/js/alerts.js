@@ -1,5 +1,5 @@
 // Change alerts: the alerts screen, the watch control, the count in the navigation and the strip on an entity page.
-import { html, useState, useEffect, useRef, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, short, openSource, EntityPicker, factHref, Empty, knowledgeCall, service } from "./ui.js"
+import { html, Choice, useState, useEffect, useRef, act, bus, useData, useOutside, Loading, href, go, plural, when, toast, short, openSource, EntityPicker, factHref, Empty, knowledgeCall, service } from "./ui.js"
 import { PageHead, askFirst, KeysButton, useKeys } from "./parts.js"
 import { useTeam, Avatar } from "./team.js"
 
@@ -329,14 +329,14 @@ export function AlertsView({ id, query }) {
       ${c && c.open.all > 0 && stateQ === "open" && html`<button class="btn" onClick=${async () => await askFirst(`Mark ${plural(items.length, "alert")} as done?`, "They move to Done, for you only.", "Mark as done", false) && act(() => call("DoneAll", { ids: items.map(a => a.id) }), "All done")}>Mark these done</button>`}
       <button class="btn" disabled=${busy} onClick=${check}>${busy ? "Checking" : "Check now"}</button><//>
     ${d && !d.member && html`<p class="panel notice">${t.me && t.me.setup ? html`Alerts are sent to people on the team. <a class="link" href=${href("people")}>Add the people who curate this ontology</a> first.`
-      : "Choose who you are at the bottom left. Alerts are sent to a person on the team."}</p>`}
+      : "Choose who you are at the top right. Alerts are sent to a person on the team."}</p>`}
+    <div class="toolbar"><${Choice} label="Kind of alert">
+        ${[["", "All", "all"], ["contradiction", "Contradictions", "contradiction"], ["expiry", "Ending", "expiry"], ["change", "Changes", "change"]].map(([k, l, n]) => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>
+          ${k && html`<span class="kdot k-${k}"><${KindIcon} kind=${k} size=${13}/></span>`}${l}<span class="n">${c ? c.open[n] : ""}</span></button>`)}<//>
+      <span class="grow"></span>
+      <${Choice} label="State">${[["open", "Open"], ["snoozed", "Snoozed"], ["done", "Done"]].map(([k, l]) => html`<button aria-pressed=${stateQ === k || (k === "open" && stateQ === "all")} onClick=${() => set({ state: k === "open" ? "" : k })}>${l}${k !== "open" && c && c[k] ? html`<span class="n">${c[k]}</span>` : null}</button>`)}<//><${KeysButton}/></div>
     <div class="ov alerts-grid">
       <div>
-        <div class="toolbar"><div class="seg" role="group" aria-label="Kind of alert">
-            ${[["", "All", "all"], ["contradiction", "Contradictions", "contradiction"], ["expiry", "Ending", "expiry"], ["change", "Changes", "change"]].map(([k, l, n]) => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>
-              ${k && html`<span class="kdot k-${k}"><${KindIcon} kind=${k} size=${13}/></span>`}${l}<span class="n">${c ? c.open[n] : ""}</span></button>`)}</div>
-          <span class="grow"></span>
-          <div class="seg" role="group" aria-label="State">${[["open", "Open"], ["snoozed", "Snoozed"], ["done", "Done"]].map(([k, l]) => html`<button aria-pressed=${stateQ === k || (k === "open" && stateQ === "all")} onClick=${() => set({ state: k === "open" ? "" : k })}>${l}${k !== "open" && c && c[k] ? html`<span class="n">${c[k]}</span>` : null}</button>`)}</div><${KeysButton}/></div>
         <${Loading} state=${state}>${() => items.length ? html`<div class="alert-stream">
             ${groups.map(([label, list]) => html`<h3 class="daysep"><span>${label}</span></h3>${list.map(a => html`<${AlertCard} key=${a.id} a=${a} current=${cur === a.id} canEdit=${canEdit} onSelect=${() => setCur(a.id)}/>`)}`)}
 </div>`

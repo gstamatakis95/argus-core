@@ -1556,33 +1556,36 @@ func screensPhone(p *phone) {
 
 // layersOfScreen are the parts of a screen from top to bottom.
 var layersOfScreen = [][2]string{
-	{"Tabs", "The screens that share one place in the menu"},
-	{"Header", "One title, one sentence, and the main action at the right"},
-	{"Filters", "One row. They stay in the address, so a link shows the same list"},
-	{"Content", "The list, the picture or the page. Or it says what is missing and how it gets here"},
+	{"Filters and actions", "One row of lists that open. They stay in the address, so a link shows the same screen"},
+	{"Content", "A table, a picture or a page. Or it says what is missing and how it gets here"},
 }
 
 // screenParts is what every screen is made of.
 func screenParts() *canvas {
 	c := draw.New(960, 412, "The parts of a screen, from top to bottom")
-	c.Box(30, 30, 190, 352, draw.Plain, "Menu", "18 places in the order of the work")
+	c.Box(30, 30, 900, 86, draw.Plain, "Bar", barOfScreen)
 	for i, l := range layersOfScreen {
-		c.Box(240, 30+float64(i)*91, 440, 79, draw.Store, l[0], l[1])
+		c.Box(30, 134+float64(i)*98, 560, 80+float64(i)*70, draw.Store, l[0], l[1])
 	}
-	c.Box(700, 30, 230, 170, draw.Agent, "Drawer", "One fact or quote, next to the list it came from")
-	c.Box(700, 212, 230, 170, draw.People, "Message", "What just happened, with Undo")
+	c.Box(610, 134, 320, 116, draw.Agent, "Pane or drawer", paneOfScreen)
+	c.Box(610, 268, 320, 114, draw.People, "Message", "What just happened, with Undo")
 	return c
 }
 
 // screenPartsPhone is screenParts for a phone.
 func screenPartsPhone(p *phone) {
-	p.Box(draw.Plain, "Menu", "18 places in the order of the work")
+	p.Box(draw.Plain, "Bar", barOfScreen)
 	for _, l := range layersOfScreen {
 		p.Box(draw.Store, l[0], l[1])
 	}
-	p.Box(draw.Agent, "Drawer", "One fact or quote, next to the list it came from")
+	p.Box(draw.Agent, "Pane or drawer", paneOfScreen)
 	p.Box(draw.People, "Message", "What just happened, with Undo")
 }
+
+const (
+	barOfScreen  = "The menu of all places, the screens of this place, the namespace, search, the day, and you"
+	paneOfScreen = "All about the picked row, or the quote it rests on, next to the list"
+)
 
 // actOrAsk is the one question that decides whether the workbench asks first.
 func actOrAsk() *canvas {

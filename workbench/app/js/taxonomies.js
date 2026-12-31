@@ -1,6 +1,6 @@
 // Taxonomies: trees of subjects that documents are filed under. argus drafts a tree from the documents, files new ones as
 // they arrive and says what to change. People change the tree here, and every change can be undone.
-import { inWords, html, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource, service, ModelPick, modelOf, stepsOf } from "./ui.js"
+import { inWords, html, Choice, useState, useEffect, act, toast, reviewer, can, doer, useData, useBusy, useLast, useWhile, af, save, Loading, Menu, Modal, Pager, href, go, plural, when, Empty, openSource, service, ModelPick, modelOf, stepsOf } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { TreePicture, GrowthPicture, OverlapPicture } from "./taxonomy-pictures.js"
 
@@ -333,7 +333,7 @@ const PICTURES = [["", "The whole tree", TreePicture], ["growth", "Over time", G
 function Pictures({ t, chosen, picture }) {
   const [, title, Picture] = PICTURES.find(p => p[0] === picture) || PICTURES[0]
   return html`<section class="panel body tx-pictures" aria-label="Pictures"><div class="tx-head"><h2>${title}</h2>
-    <div class="seg" role="group" aria-label="Which picture">${PICTURES.map(([id, label]) => html`<button type="button" aria-pressed=${(picture || "") === id} onClick=${() => go("taxonomies", t.id, { subject: chosen, picture: id })}>${label}</button>`)}</div></div>
+    <${Choice} label="Which picture" bare>${PICTURES.map(([id, label]) => html`<button type="button" aria-pressed=${(picture || "") === id} onClick=${() => go("taxonomies", t.id, { subject: chosen, picture: id })}>${label}</button>`)}<//></div>
     <${Picture} t=${t} chosen=${chosen} to=${id => subjectHref(t, id, picture)}/></section>`
 }
 

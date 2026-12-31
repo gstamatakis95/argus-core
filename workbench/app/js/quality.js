@@ -1,5 +1,5 @@
 // Quality: how much has been checked, where the gaps are, and who is doing the work. And the glossary: every term with its meaning, editable in place.
-import { html, useState, useEffect, act, useData, Loading, Status, Lock, Editable, Aliases, STATUSES, STATUS_LABEL, href, go, plural, Empty, ontologyCall, teamCall, rows } from "./ui.js"
+import { html, Choice, useState, useEffect, act, useData, Loading, Status, Lock, Editable, Aliases, STATUSES, STATUS_LABEL, href, go, plural, Empty, ontologyCall, teamCall, rows } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { useTeam, Avatar, Person, Marks, ExportMenu } from "./team.js"
 
@@ -100,7 +100,7 @@ export function GlossaryView({ query }) {
           setText(e.target.value)
           history.replaceState(null, "", href("glossary", null, { ...now, q: e.target.value }))   // a letter is no step to go back to
         }}/>
-          <div class="seg">${[["", "All"], ["class", "Classes"], ["property", "Properties"]].map(([k, l]) => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>${l}<span class="n">${all.filter(x => !k || x.kind === k).length}</span></button>`)}</div>
+          <${Choice} label="Kind">${[["", "All"], ["class", "Classes"], ["property", "Properties"]].map(([k, l]) => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>${l}<span class="n">${all.filter(x => !k || x.kind === k).length}</span></button>`)}<//>
           <label class="row g1"><input type="checkbox" checked=${missing} onChange=${e => set({ missing: e.target.checked ? "1" : "" })}/>Without a definition <span class="dim num">${all.filter(x => !x.definition).length}</span></label>
           <span class="grow"></span><span class="letters">${letters.map(l => html`<a href="#" onClick=${e => {
             e.preventDefault()

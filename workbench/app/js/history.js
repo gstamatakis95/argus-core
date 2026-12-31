@@ -1,5 +1,5 @@
 // History: every version of the ontology with what changed, and the running log of who did what.
-import { can, doer, named, html, useState, act, useData, useLast, Loading, href, go, plural, when, Empty, ontologyCall, teamCall, benchCall, rows } from "./ui.js"
+import { can, doer, named, html, Choice, useState, act, useData, useLast, Loading, href, go, plural, when, Empty, ontologyCall, teamCall, benchCall, rows } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { DiffLines } from "./proposals.js"
 import { Person, Avatar, MemberSelect } from "./team.js"
@@ -72,7 +72,7 @@ function Log({ query }) {
   const more = before => last(benchCall("ListHistory", { layer, humans_only: people, limit: 40, before }), r => setPages(p => [...p, r]))
   const set = patch => go("history", null, { tab: "log", layer, people: people ? "1" : "", ...patch })
   return html`<div>
-    <div class="toolbar"><div class="seg">${[["", "Everything"], ["tbox", "Ontology"], ["abox", "Entities and facts"]].map(([k, l]) => html`<button aria-pressed=${layer === k} onClick=${() => set({ layer: k })}>${l}</button>`)}</div>
+    <div class="toolbar"><${Choice} label="Changes to">${[["", "Everything"], ["tbox", "Ontology"], ["abox", "Entities and facts"]].map(([k, l]) => html`<button aria-pressed=${layer === k} onClick=${() => set({ layer: k })}>${l}</button>`)}<//>
       <label class="row g1"><input type="checkbox" checked=${people} onChange=${e => set({ people: e.target.checked ? "1" : "" })}/>Only changes made by people</label></div>
     <${Loading} state=${state}>${first => {
       const all = [first, ...pages], items = all.flatMap(p => p.items), next = all[all.length - 1].next_before
@@ -139,7 +139,7 @@ export function HistoryView({ id, query, graph }) {
   const tab = TABS[query.tab] ? query.tab : "versions", Tab = TABS[tab][1]
   return html`<div>
     <${PageHead} title="History" lede="Nothing is ever erased. Every version of the ontology can be opened, compared and undone, and every change is on record with who made it."/>
-    <div class="toolbar"><div class="seg" role="group" aria-label="What to show">${Object.entries(TABS).map(([k, [label]]) => html`<button aria-pressed=${tab === k} onClick=${() => go("history", null, k === "versions" ? null : { tab: k })}>${label}</button>`)}</div></div>
+    <div class="toolbar"><${Choice} label="What to show" bare>${Object.entries(TABS).map(([k, [label]]) => html`<button aria-pressed=${tab === k} onClick=${() => go("history", null, k === "versions" ? null : { tab: k })}>${label}</button>`)}<//></div>
     <${Tab} id=${id} query=${query} graph=${graph}/>
   </div>`
 }

@@ -1,6 +1,6 @@
 // Suggested by agents: the facts agents ask for and the wrong answers they report, over MCP or the Ask API. Nothing here
 // is in the graph. A person's Accept puts it there, and Reject keeps it out for good unless a person changes their mind.
-import { named, html, useState, af, act, useData, Loading, Pager, Quote, href, go, plural, when, Empty, can, once, reviewCall } from "./ui.js"
+import { named, html, Choice, useState, af, act, useData, Loading, Pager, Quote, href, go, plural, when, Empty, can, once, reviewCall } from "./ui.js"
 import { KeysButton, useCursor, useKeys } from "./parts.js"
 import { Triple } from "./facts.js"
 import { SaveAsTest } from "./tests.js"
@@ -92,7 +92,7 @@ export function Suggestions({ query }) {
     [["x"], "Reject", () => s && s.status === "open" && once(s, "answered") && send(s, "reject")]] : []])
   const show = patch => go("review", null, { tab: "suggestions", state, ...patch })
   return html`<${Loading} state=${page}>${d => html`<div>
-    <div class="toolbar"><div class="seg">${Object.entries(STATE).map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => show({ state: k })}>${l}<span class="n">${d.counts[k] || 0}</span></button>`)}</div>
+    <div class="toolbar"><${Choice} label="State">${Object.entries(STATE).map(([k, l]) => html`<button aria-pressed=${state === k} onClick=${() => show({ state: k })}>${l}<span class="n">${d.counts[k] || 0}</span></button>`)}<//>
       <span class="help">${state === "open" && d.total ? `${plural(d.total, "suggestion")} not in the graph yet. You decide.` : ""}</span><span class="grow"></span><${KeysButton}/></div>
     ${d.items.length ? html`<div class="stack">${d.items.map((s, i) => html`<${Suggestion} key=${s.id} s=${s} on=${i === list.cur} pick=${() => list.set(i)} rowRef=${list.ref(i)}/>`)}</div>`
       : html`<${Empty} title=${EMPTY[state][0]}>${EMPTY[state][1]}<//>`}

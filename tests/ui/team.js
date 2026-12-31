@@ -8,6 +8,7 @@
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
@@ -41,14 +42,14 @@ async function main() {
     }
   }
   const iam = async name => {
-    await page.selectOption(".rail .foot select", name)
+    await bar.become(page, name)
     await settle()
   }
 
   await page.goto(base + "/")
   await page.waitForSelector(".page-title h1")
   await iam("Maria Keller")
-  check("identity is chosen from the team", (await page.textContent(".rail .foot")).includes("Steward"))
+  check("identity is chosen from the team", (await bar.who(page)).includes("Steward"))
 
   // ---- inbox ----
   await open("inbox")
@@ -63,10 +64,10 @@ async function main() {
   // ---- what to review next ----
   await open("review")
   await page.waitForSelector(".next")
-  const q0 = await rpc("TeamService/ListWork", { limit: 15 }, "Maria Keller")
+  const q0 = await rpc("TeamService/ListWork", { limit: 40 }, "Maria Keller")
   check("queue is ordered by score", (await page.locator(".next .score b").allTextContents()).map(Number).join() === q0.items.map(i => i.score).join())
   await snap("02-review-next")
-  await page.locator(".next").first().locator(".marks").first().click()
+  await page.locator(".pane .marks").first().click()
   // The demo discusses one fact near the top, but equal scores are ordered by random ids: the first may have no thread yet.
   const fact0 = q0.items[0].id
   const before = (await rpc("TeamService/ListComments", { target_id: fact0 })).items.length
@@ -90,10 +91,11 @@ async function main() {
   await page.click(".talk-drawer >> text=Close")
   await page.selectOption(".toolbar select[aria-label=Whose]", "mine")
   await settle(900)
-  const mine = await rpc("TeamService/ListWork", { whose: "mine", limit: 15 }, "Maria Keller")
+  const mine = await rpc("TeamService/ListWork", { whose: "mine", limit: 40 }, "Maria Keller")
   check("my queue is what I own or am assigned", mine.total > 0 && mine.total < q0.total && mine.items.every(i => i.owner === "Maria Keller" || i.assignee === "Maria Keller"))
   const firstMine = mine.items.find(i => i.kind !== "fact")
-  await page.locator(".next", { hasText: firstMine.entity ? firstMine.entity.name : firstMine.element.label }).first().getByRole("button", { name: "Accept" }).click()
+  await page.locator(".next", { hasText: firstMine.entity ? firstMine.entity.name : firstMine.element.label }).first().locator("td").nth(2).click()
+  await page.locator(".pane").getByRole("button", { name: "Accept" }).click()
   await settle()
   check("accept from the queue", (await rpc("TeamService/ListWork", { whose: "mine" }, "Maria Keller")).total === mine.total - 1)
 
@@ -256,7 +258,7 @@ async function main() {
   const other = await browser.newPage({ viewport: { width: 1200, height: 800 } })
   await other.goto(base + "/")
   await other.waitForSelector(".page-title h1")
-  await other.selectOption(".rail .foot select", "Priya Nair")
+  await bar.become(other, "Priya Nair")
   await other.goto(`${base}/#/entities/${ent.id}`)
   await open(`entities/${ent.id}`)
   await page.waitForSelector('.presence a[title^="Priya Nair"]', { timeout: 20000 })

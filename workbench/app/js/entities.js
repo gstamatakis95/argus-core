@@ -1,6 +1,6 @@
 // Entities: the list with filters and bulk fixes, and the page for one entity.
 import { named, doer, html, useState, useEffect, act, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, EntityPicker, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, af, Empty, can, knowledgeCall } from "./ui.js"
-import { PageHead } from "./parts.js"
+import { PageHead, KeysButton, Pane, useCursor, useKeys } from "./parts.js"
 import { FactBody, BulkBar, AddFact } from "./facts.js"
 import { EntityTimeline } from "./temporal.js"
 import { Marks, SavedViews, ExportMenu, Discussion, AssignControl } from "./team.js"
@@ -59,6 +59,22 @@ const Folded = ({ list, set }) => html`<div class="folded">${list.map(f => html`
 const Common = ({ list }) => html`<div class="toolbar common"><span class="help">What they share most</span>
   ${list.map(l => html`<a class="chip" key=${l.property + l.id} href=${href("entities", l.id)}>${l.property} <b>${l.name}</b><span class="dim num">${l.n}</span></a>`)}</div>`
 
+// The picked entity beside the list: what is on record about it, without leaving the list.
+function InShort({ e }) {
+  const state = useData(() => knowledgeCall("GetEntity", { id: e.id }), [e.id]), d = state.data && state.data.id === e.id ? state.data : null
+  const live = d ? d.facts.filter(f => f.state === "committed" || f.state === "pending") : []
+  return html`<div><h2><a href=${href("entities", e.id)}>${e.name}</a></h2>
+    <p class="dim"><a class="link" href=${href("ontology", e.class_id)}>${e.class}</a>${e.aliases.length ? `, also called ${e.aliases.slice(0, 5).join(", ")}` : ""}</p>
+    ${e.about && html`<p class="mt1">${e.about}</p>`}
+    <div class="row mt2"><a class="btn sm" href=${href("entities", e.id)}>Open</a><a class="btn sm quiet" href=${href("graph", null, { focus: e.id })}>Show in graph</a><a class="btn sm quiet" href=${href("facts", null, { entity_id: e.id })}>Its facts</a></div>
+    <h3>On record</h3>
+    ${d ? live.length ? html`<dl class="record">${live.slice(0, 24).map(f => {
+      const out = f.subject && f.subject.id === e.id, other = out ? f.object : f.subject
+      return html`<dt>${f.property.label}${out ? "" : " of"}</dt><dd>${other ? html`<a href=${href("entities", other.id)}>${other.name}</a>` : String(f.value ?? "")}</dd>`
+    })}</dl>${live.length > 24 && html`<p class="help mt1">and ${live.length - 24} more</p>`}` : html`<p class="help">No facts yet.</p>` : html`<p class="help">Loading</p>`}
+    ${d && d.documents.length > 0 && html`<h3>Mentioned in ${plural(d.documents.length, "source")}</h3>${d.documents.slice(0, 6).map(x => html`<a class="row line" href=${href("sources", x.id, { entity: e.id })}><span class="grow">${x.title}</span><span class="dim small num">${x.mentions}×</span></a>`)}`}</div>`
+}
+
 export function EntitiesView({ query, graph }) {
   const q = { q: "", review: "", class_id: "", sort: "name", offset: 0, ...query }
   const set = patch => go("entities", null, { ...q, offset: 0, ...patch })
@@ -75,8 +91,11 @@ export function EntitiesView({ query, graph }) {
     return n
   })
   const rows = state.data ? state.data.items : [], chosen = graph.classes.find(c => c.id === q.class_id && c.status === "accepted")
+  const list = useCursor(rows.length, "entity")
+  useKeys([...list.keys, [["o", "Enter"], "Open the entity", () => rows[list.cur] && go("entities", rows[list.cur].id)]])
   const folded = (state.data && !+q.offset && state.data.folded) || [], common = (state.data && state.data.common) || []
   const th = (key, label, cls = "") => html`<th class=${cls}><button aria-sort=${q.sort === key ? "ascending" : null} onClick=${() => set({ sort: key })}>${label}</button></th>`
+  const pager = state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="entity" nouns="entities" onChange=${o => go("entities", null, { ...q, offset: o })}/>`
   return html`<div>
     <${PageHead} title="Entities" lede="The people, accounts, products and other things the agents found. Merge duplicates, fix a class or a name, and mark what you have checked.">
       <${GuideButton} parts=${["entities", "summaries"]}/><${SavedViews} view="entities" query=${q}/><${ExportMenu} what="entities" params=${{ ...q, offset: null }}/>${can("sources.upload") && html`<button class="btn" onClick=${() => setDialog("add")}>Add entity</button>`}<//>
@@ -89,24 +108,24 @@ export function EntitiesView({ query, graph }) {
       <${StatusFilter} value=${q.review} counts=${state.data ? state.data.facets.review : {}} onChange=${v => set({ review: v })}/>
       ${chosen && can("steward") && html`<a class="link small" href=${href("split", chosen.id)}>Split “${chosen.label}”</a>
         <a class="link small" href=${href("merge", null, { source: chosen.id })}>Merge “${chosen.label}”</a>`}
-    </div>
+      <span class="grow"></span><${KeysButton}/></div>
     ${common.length > 0 && html`<${Common} list=${common}/>`}
     ${folded.length > 0 && html`<${Folded} list=${folded} set=${set}/>`}
-    <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
+    <${Loading} state=${state}>${d => d.items.length ? html`<div class="beside"><div class="slim"><div class="panel"><table class="list">
       <thead><tr><th class="check"><input type="checkbox" disabled=${state.old} aria-label="Select all on this page" checked=${rows.length && rows.every(e => sel.has(e.id))}
         onChange=${ev => setSel(ev.target.checked ? new Map(rows.map(e => [e.id, e])) : new Map())}/></th>
         ${th("name", "Name")}${th("class", "Class")}<th>Also called</th>${th("facts", "Facts", "r")}${th("documents", "Sources", "r")}<th>Status</th></tr></thead>
-      <tbody>${d.items.map(e => html`<tr key=${e.id} class="${sel.has(e.id) ? "sel" : ""} ${e.status === "rejected" ? "gone" : ""}">
+      <tbody>${d.items.map((e, i) => html`<tr key=${e.id} ref=${list.ref(i)} aria-current=${i === list.cur ? "true" : null} onClick=${ev => !ev.target.closest("a, input") && list.pick(i)} class="${sel.has(e.id) ? "sel" : ""} ${i === list.cur ? "cur" : ""} ${e.status === "rejected" ? "gone" : ""}">
         <td class="check"><input type="checkbox" disabled=${state.old} aria-label="Select ${e.name}" checked=${sel.has(e.id)} onChange=${() => toggle(e)}/></td>
         <td><a class="name" href=${href("entities", e.id)}>${e.name}</a> <${Lock} on=${e.locked}/> <${Marks} kind="entity" id=${e.id} label=${e.name}/>${e.status === "waiting" && html` <span class="tag why" title="Not on the fixed list of its class. Accept it to put it there.">not on the list</span>`}
           ${e.about && html`<div class="dim small">${e.about}</div>`}</td>
         <td><a class="tag class" href=${href("ontology", e.class_id)}>${e.class}</a></td>
         <td class="dim">${e.aliases.slice(0, 3).join(", ")}${e.aliases.length > 3 ? ` and ${e.aliases.length - 3} more` : ""}</td>
         <td class="r num">${e.facts}</td><td class="r num">${e.documents}</td>
-        <td><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/></td></tr>`)}</tbody></table>`
-      : folded.length ? html`<${Empty} title="Every entity here has a number or a code for a name" inside>Open a class above to see them.<//>`
-      : html`<${Empty} title="No entities match these filters" inside>Clear a filter, or add the entity yourself.<//>`}<//></div>
-    ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="entity" nouns="entities" onChange=${o => go("entities", null, { ...q, offset: o })}/>`}
+        <td><${StatusPicker} kind="entity" id=${e.id} status=${e.review}/></td></tr>`)}</tbody></table></div>
+      ${pager}</div>
+      <${Pane} label="The picked entity" ...${list.pane}>${rows[list.cur] && html`<${InShort} e=${rows[list.cur]}/>`}<//></div>`
+      : html`<div class="panel">${folded.length ? html`<${Empty} title="Every entity here has a number or a code for a name" inside>Open a class above to see them.<//>` : html`<${Empty} title="No entities match these filters" inside>Clear a filter, or add the entity yourself.<//>`}</div>${pager}`}<//>
     <${BulkBar} kind="entity" ids=${[...sel.keys()]} clear=${() => setSel(new Map())}>
       <button class="btn" onClick=${() => setDialog("retype")}>Change class</button>
       <button class="btn" disabled=${sel.size < 2} title=${sel.size < 2 ? "Select two or more to merge" : ""} onClick=${() => setDialog("merge")}>Merge</button><//>

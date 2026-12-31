@@ -4,6 +4,13 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### A new look
+
+- **The workbench has a new design.** One slim bar replaces the menu at the left and the rows of tabs. It holds a menu with all places in six groups, the screens of the place you are in, the namespace, the search, the day and your own list. All of the window is for your data. [Designing the workbench](docs/pages/design.html#look)
+- **Much more fits on one screen.** Facts, Entities, Sources, Review and Alerts show one line for each thing, with thin rules between. Pick a line and the pane beside the list shows everything about it, with its quotes and its editor. Review shows 40 things at once, where it showed 15.
+- **Choices are lists that open** where they were rows of buttons. Merge and Split stand in the menu.
+- New typeface Instrument Sans, new colours for light and dark, and a new mark. The public site has them too. Addresses, keys and rights stay as they are.
+
 ### Merge and split ontologies
 
 - **Bring another ontology into yours**, under Ontology, Merge. It comes from a namespace, with its entities, facts, quotes and documents, or from a file in OWL or JSON. Each class and property is the same as one here, new, or left out, and you see it all before anything changes. [The guide](docs/pages/ontology.html#merge-and-split-whole-ontologies)

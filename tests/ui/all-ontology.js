@@ -4,6 +4,7 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-ontology.js http://127.0.0.1:8767 [screenshot-dir]
 const person = require("./lib/person.js")
+const { bar } = person
 
 person(async ({ page, open, here, button, link, field, dialog, press, says, leads, closes, saved, links, check, rpc }) => {
   const graph = () => rpc("OntologyService/GetGraph")
@@ -60,7 +61,9 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   const reason = /“critical” is not an allowed value\. Allowed are .*high/
   await open("facts?q=critical")
   const row = page.locator("tbody tr", { hasText: "critical" }).first()
-  await check("its row in Facts says that it is held back, and why", async () => /held back/.test(await row.innerText()) && reason.test(await row.innerText()), await row.innerText())
+  await row.locator(".since").click()
+  const held = page.locator(".pane")
+  await check("its row in Facts says that it is held back, and the pane beside it why", async () => /held back/.test(await row.innerText()) && reason.test(await held.innerText()), await held.innerText())
   await open("review?tab=conflicts")
   await check("so does its card in Review", async () => reason.test(await page.locator(".page").innerText()))
   await open(`ontology/${(await prop("priority")).id}`)
@@ -180,7 +183,7 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await check("only what I pick", async () => await watch.locator(".watch-props input:checked").count() !== count)
   await watch.getByRole("radio").nth(0).click()
   await check("everything again", async () => !await watch.locator(".watch-props").count())
-  await page.locator("h1").click()
+  await bar.away(page)
   await check("a click beside it closes the choices", async () => !await watch.count())
   await press("Watching", inspector)
   await press("Stop watching", watch)

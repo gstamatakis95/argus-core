@@ -200,7 +200,7 @@ async function runs({ page, open, here, calm, press, dialog, says, links, closes
   await open("automations")
   await press(/^Runs/)
   for (const [name, state] of [["Need you", "asks"], ["Failed", "failed"], ["Waiting", "waiting"], ["Held", "held"], ["Done", "finished"]]) {
-    await press(name, page.locator('.seg[aria-label="Which runs"]'))
+    await press(name, page.locator('.choice[aria-label="Runs"]'))
     await check(`the runs ${name}`, async () => here().includes(`state=${state}`) && (await page.locator(".au-runs > li").evaluateAll(l => l.map(x => x.dataset.state))).every(s => s === state))
   }
   const row = state => page.locator(`li[data-state="${state}"]`).first(), at = state => open(`automations?tab=runs&state=${state}`)

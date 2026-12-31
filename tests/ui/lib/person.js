@@ -94,6 +94,47 @@ function follower(page, here, ready) {
   }
 }
 
+// The bar at the top, whose lists open with a click. Each of these opens one and gives what is in it.
+const opened = async (page, name, what) => {
+  const list = page.locator(what)
+  if (!await list.count()) await page.getByRole("button", { name, exact: true }).first().click()
+  await list.waitFor()
+  return list
+}
+const bar = {
+  places: page => opened(page, "Go to a screen", ".places"),
+  tabs: page => opened(page, "In this place", ".topbar .tabs .pop"),
+  you: page => opened(page, "You and this workspace", ".topbar .who"),
+  namespace: page => opened(page, "More about this namespace", ".ns-picker .menu"),
+  shut: async page => {
+    await page.evaluate(() => new Promise(done => setTimeout(done, 40)))
+    await page.keyboard.press("Escape")
+  },
+  // A click where nothing is: what was open closes, and a field is left.
+  away: page => page.locator("main.page").click({ position: { x: 3, y: 3 } }),
+  // Who is in, by the text of the list behind the picture.
+  who: async page => {
+    const text = await (await bar.you(page)).innerText()
+    await bar.shut(page)
+    return text
+  },
+  become: async (page, name) => {
+    await (await bar.you(page)).locator("select").selectOption(name)
+    await bar.shut(page)
+  },
+  // An alert says all it has to say once it is picked.
+  alert: async card => {
+    if (!/current/.test(await card.getAttribute("class"))) await card.locator("time").click()
+    return card
+  },
+  // Picks one of a choice that is folded into a button. `label` names the choice when a screen has several.
+  choose: async (page, name, label) => {
+    const one = label ? page.locator(`.choice[aria-label="${label}"]`) : page.locator(".choice").first()
+    if (!await one.locator(".options").count()) await one.locator(".now").click()
+    await one.locator(".options button", { hasText: name }).first().click()
+  },
+}
+
 // What a person does on one page.
 function hands(page) {
   const here = () => new URL(page.url()).hash
@@ -117,7 +158,17 @@ function hands(page) {
   const dialog = page.locator(".modal")
   // What just appeared listens to keys a moment later, which no person is quick enough to notice.
   const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done, 40))))
-  const press = (name, scope) => button(name, scope).click()
+  // Presses a button. One that is folded into a choice is looked up there first, the way a person opens the list.
+  const press = async (name, scope = page) => {
+    const it = button(name, scope), choices = scope.locator("xpath=descendant-or-self::*[contains(concat(' ', @class, ' '), ' choice ')]")
+    for (let i = 0; !await it.count() && i < await choices.count(); i++) {
+      const one = choices.nth(i), now = one.locator(".now")
+      if (!await one.locator(".options").count()) await now.click()
+      if (await button(name, one).count()) return button(name, one).click()
+      await now.click()
+    }
+    return it.click()
+  }
   // Waits for the message at the bottom, and marks it as heard so that the next one is not taken for it.
   const says = async text => {
     const toast = page.locator(".toast:not([data-heard])", { hasText: text }).last()
@@ -184,7 +235,15 @@ function hands(page) {
     await page.locator(".toast button", { hasText: "Undo" }).last().click()
     await says("Undone")
   }
-  return { page, here, settled, open, button, link, field, dialog, press, says, leads, closes, saved, undo, unfold, escape, calm, reloaded, pretend, links: follower(page, here, ready) }
+  const choose = (name, label) => bar.choose(page, name, label)
+  // Picks a row of a list, and gives the pane beside the list, which then has all about it.
+  const pane = page.locator(".pane"), pick = async row => {
+    await calm()   // the list of the address before stays until the new one is there
+    await row.locator("td").nth(-2).click()
+    await check("the row is picked", async () => await row.getAttribute("aria-current") === "true")
+    return pane
+  }
+  return { page, choose, pane, pick, here, settled, open, button, link, field, dialog, press, says, leads, closes, saved, undo, unfold, escape, calm, reloaded, pretend, links: follower(page, here, ready) }
 }
 
 // Runs one suite. `as` is who sits at the workbench, `fine` are errors that the suite causes on purpose.
@@ -218,3 +277,4 @@ module.exports = async (run, { as = "Maria Keller", fine = /status of 4/ } = {})
   console.log(failed ? `${failed} check(s) failed` : "all checks passed")
   process.exit(failed ? 1 : 0)
 }
+module.exports.bar = bar

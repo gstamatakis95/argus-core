@@ -1,7 +1,7 @@
 // Sources: the documents the agents read. Evidence is highlighted in place, so a fact can always be
 // checked against the words around it.
-import { named, html, useState, useEffect, useRef, useMemo, act, useData, Loading, Pager, Modal, bus, href, go, plural, StatusPicker, Empty, Drawer, can, sourceCall } from "./ui.js"
-import { PageHead } from "./parts.js"
+import { named, factValue, html, Choice, useState, useEffect, useRef, useMemo, act, useData, Loading, Pager, Modal, bus, href, go, plural, StatusPicker, Empty, Drawer, can, sourceCall } from "./ui.js"
+import { PageHead, KeysButton, Pane, useCursor, useKeys } from "./parts.js"
 import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
 import { GuideButton } from "./guidance.js"
@@ -13,6 +13,18 @@ const typeOf = x => {
   return up && x.source_type === "page" ? kind : (TYPE[x.source_type] || x.source_type) + (up ? ` (${kind})` : "")
 }
 
+// The picked source beside the list: every fact that was read in it, with the words.
+function InShort({ x }) {
+  const state = useData(() => sourceCall("GetSource", { id: x.id }), [x.id]), d = state.data && state.data.id === x.id ? state.data : null
+  const read = d ? d.evidence.flatMap(e => e.facts.map(id => ({ id, f: d.facts[id], words: d.body.slice(e.start, e.end).replace(/^[|\s]+|[|\s]+$/g, "").replace(/(\s*\|\s*)+/g, ", ") }))).filter((r, i, all) => r.f && all.findIndex(o => o.id === r.id) === i) : []
+  return html`<div><h2><a href=${href("sources", x.id)}>${x.title}</a></h2>
+    <p class="dim">${typeOf(x)}${x.date ? `, ${x.date}` : ""}. ${plural(x.facts, "fact")} about ${plural(x.entities, "entity", "entities")}.</p>
+    <div class="row mt2"><a class="btn sm" href=${href("sources", x.id)}>Read it</a><a class="btn sm quiet" href=${href("facts", null, { doc_id: x.id })}>Its facts</a></div>
+    <h3>What was read, in its place</h3>
+    ${d ? read.length ? read.slice(0, 20).map(r => html`<div class="read" key=${r.id}><mark>${r.words}</mark><a class="link" href=${href("sources", x.id, { fact: r.id })}>${r.f.subject ? `${r.f.subject.name}, ` : ""}${r.f.property.label}: ${factValue(r.f)}</a></div>`) : html`<p class="help">No facts were extracted from this source.</p>` : html`<p class="help">Loading</p>`}
+    ${read.length > 20 && html`<p class="help mt1">and ${read.length - 20} more</p>`}</div>`
+}
+
 export function SourcesView({ query }) {
   const q = { q: "", source_type: "", offset: 0, ...query }
   const set = patch => go("sources", null, { ...q, offset: 0, ...patch })
@@ -20,26 +32,29 @@ export function SourcesView({ query }) {
   const state = useData(() => sourceCall("ListSources", { q: q.q, source_type: q.source_type, offset: +q.offset, limit }), [JSON.stringify(q)])
   const [text, setText] = useState(q.q)
   useEffect(() => setText(q.q), [q.q])
+  const items = state.data ? state.data.items : [], list = useCursor(items.length, "source"), picked = items[list.cur]
+  useKeys([...list.keys, [["o", "Enter"], "Read it", () => picked && go("sources", picked.id)]])
   return html`<div>
     <${PageHead} title="Sources" lede="The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.">
       <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/><//>
-    ${can("sources.upload") && html`<div class="dropzone"><svg width="22" height="22" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, spreadsheets, Markdown, text, web pages, JSON and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
-    <${RecentUploads}/>
     <div class="toolbar">
       <form onSubmit=${e => {
         e.preventDefault()
         set({ q: text })
       }}><input class="field" style="width:17.5rem" placeholder="Search the text of every source" value=${text} onInput=${e => setText(e.target.value)}/></form>
-      <div class="seg">${[["", "All"], ["transcript", "Calls"], ["page", "Pages"]].map(([k, l]) => html`<button aria-pressed=${q.source_type === k} onClick=${() => set({ source_type: k })}>${l}</button>`)}</div>
+      <${Choice} label="Type">${[["", "All"], ["transcript", "Calls"], ["page", "Pages"]].map(([k, l]) => html`<button aria-pressed=${q.source_type === k} onClick=${() => set({ source_type: k })}>${l}</button>`)}<//><span class="grow"></span><${KeysButton}/>
     </div>
-    <div class="panel"><${Loading} state=${state}>${d => d.items.length ? html`<table class="list">
+    ${can("sources.upload") && html`<div class="dropzone"><svg width="16" height="16" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, spreadsheets, Markdown, text, web pages, JSON and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
+    <${RecentUploads}/>
+    <${Loading} state=${state}>${d => d.items.length ? html`<div class="beside"><div class="slim"><div class="panel"><table class="list">
       <thead><tr><th>Title</th><th>Type</th><th>Date</th><th class="r">Facts</th><th class="r">Entities</th></tr></thead>
-      <tbody>${d.items.map(x => html`<tr key=${x.id}><td class="long"><a class="name" href=${href("sources", x.id, q.q ? { find: q.q } : null)}>${x.title}</a>
+      <tbody>${d.items.map((x, i) => html`<tr key=${x.id} ref=${list.ref(i)} aria-current=${i === list.cur ? "true" : null} class=${i === list.cur ? "cur" : ""} onClick=${e => !e.target.closest("a") && list.pick(i)}><td class="long"><a class="name" href=${href("sources", x.id, q.q ? { find: q.q } : null)}>${x.title}</a>
           ${x.snippet && html`<div class="dim">…${x.snippet}…</div>`}</td>
-        <td class="dim">${typeOf(x)}</td><td class="dim num">${x.date || ""}</td><td class="r num">${x.facts}</td><td class="r num">${x.entities}</td></tr>`)}</tbody></table>`
-      : html`<${Empty} title=${q.q ? `No source contains “${q.q}”` : "No sources yet"} inside>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}<//>`}<//></div>
-    ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="source" onChange=${o => go("sources", null, { ...q, offset: o })}/>`}
+        <td class="dim">${typeOf(x)}</td><td class="dim num">${x.date || ""}</td><td class="r num">${x.facts}</td><td class="r num">${x.entities}</td></tr>`)}</tbody></table></div>
+      ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="source" onChange=${o => go("sources", null, { ...q, offset: o })}/>`}</div>
+      <${Pane} label="The picked source" ...${list.pane}>${picked && html`<${InShort} x=${picked}/>`}<//></div>`
+      : html`<div class="panel"><${Empty} title=${q.q ? `No source contains “${q.q}”` : "No sources yet"} inside>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}<//></div>`}<//>
   </div>`
 }
 

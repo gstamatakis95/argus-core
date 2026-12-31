@@ -7,6 +7,7 @@
 //
 // Needs Node 18+ and Playwright.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const fs = require("fs")
 const path = require("path")
 
@@ -77,11 +78,17 @@ async function main() {
 
   // ---- the menu ----
   await open(page, "overview")
-  check("the whole menu fits on a laptop", await page.locator(".rail nav").evaluate(n => n.scrollHeight <= n.clientHeight))
-  check("the menu has one link for each place", await page.locator(".rail nav a").count() === MENU.flatMap(([, links]) => links).length)
+  check("the whole menu fits on a laptop", await (await bar.places(page)).evaluate(n => n.scrollHeight <= n.clientHeight))
+  check("the menu has one link for each place", await page.locator(".places a").count() === MENU.flatMap(([, links]) => links).length)
   await open(page, "merge")
-  check("a tab keeps its place marked in the menu", await page.locator('.rail nav a[aria-current="page"]').innerText() === "Ontology")
-  check("the open tab is marked", await page.locator('.tabs a[aria-current="page"]').innerText() === "Merge")
+  check("the bar says where one is", await page.locator(".place > button").innerText() === "Merge")
+  check("the open place is marked in the menu", await (await bar.places(page)).locator('a[aria-current="page"]').innerText() === "Merge")
+  await bar.shut(page)
+  await open(page, "alerts")
+  check("a screen of a place keeps the place", /^Inbox/.test(await page.locator(".place > button").innerText()))
+  check("the open one is marked in the second list", /^Alerts/.test(await (await bar.tabs(page)).locator('a[aria-current="page"]').innerText()))
+  await bar.shut(page)
+  await open(page, "merge")
   check("the window is named after the screen", /^Merge/.test(await page.title()))
 
   // ---- the search box leads to screens ----

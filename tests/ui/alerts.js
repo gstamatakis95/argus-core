@@ -7,6 +7,7 @@
 //
 // Needs Node 18+ and Playwright. It is not part of the pytest run.
 const { chromium } = require("playwright")
+const { bar } = require("./lib/person.js")
 const sayYes = require("./lib/yes.js")
 const fs = require("fs")
 
@@ -54,7 +55,7 @@ async function main() {
   const first = await alerts()
   check("the demo opens with alerts of all three kinds", first.alerts.length >= 5 && first.counts.open.contradiction >= 1 && first.counts.open.expiry >= 1 && first.counts.open.change >= 1, JSON.stringify(first.counts))
   await page.goto(base + "/#/alerts")
-  check("the tab shows the unread count", (await page.locator('.tabs a[href="#/alerts"] .n').innerText()) === String(first.counts.unread))
+  check("the tab shows the unread count", (await (await bar.tabs(page)).locator('a[href="#/alerts"] .n').innerText()) === String(first.counts.unread))
   await open("alerts")
   check("every open alert is a card", (await count(".alert")) === first.alerts.length)
   check("each card says why you got it", (await count(".alert .why")) >= first.alerts.length)
@@ -66,18 +67,18 @@ async function main() {
     await page.setViewportSize({ width: 1440, height: 900 })
   }
 
-  await page.click('.seg button:has-text("Contradictions")')
+  await bar.choose(page, "Contradictions", "Kind of alert")
   await settle()
   check("the kind filter narrows the list", (await count(".alert")) === first.counts.open.contradiction && (await count(".alert.k-contradiction")) === first.counts.open.contradiction)
   check("an open contradiction offers to decide it", (await count('.alert a:has-text("Decide which is right")')) === 1)
   await snap("02-contradictions")
-  await page.click('.seg button:has-text("All")')
+  await bar.choose(page, "All", "Kind of alert")
   await settle()
 
   // ---- read, done, snooze, keyboard -------------------------------------------------------------------
   const changed = page.locator(".alert.k-change").first()
   const cid = await changed.getAttribute("data-alert")
-  await changed.locator(".note").click()
+  await bar.alert(changed)
   await settle()
   check("opening a card marks it read", (await alerts()).alerts.find(a => a.id === cid).read === true)
   check("the inbox bell follows", (await rpc("TeamService/GetInbox")).notifications.find(n => n.link === `#/alerts/${cid}`).read === true)
@@ -90,23 +91,24 @@ async function main() {
   await page.keyboard.press("s")
   await settle()
   check("j moves and s snoozes the selected alert", (await alerts("snoozed")).alerts.some(a => a.id === cur) && (await count(`[data-alert="${cur}"]`)) === 0)
-  await page.click('.seg button:has-text("Snoozed")')
+  await bar.choose(page, "Snoozed", "State")
   await settle()
-  await page.click('.alert button:has-text("Wake up")')
+  await (await bar.alert(page.locator(".alert").first())).locator('button:has-text("Wake up")').click()
   await settle()
   check("a snoozed alert can be woken", (await alerts("snoozed")).alerts.length === 0)
-  await page.click('.seg button:has-text("Done")')
+  await bar.choose(page, "Done", "State")
   await settle()
-  await page.click('.alert button:has-text("Reopen")')
+  await (await bar.alert(page.locator(".alert").first())).locator('button:has-text("Reopen")').click()
   await settle()
   check("a done alert can be reopened", (await alerts()).counts.done === 0)
-  await page.click('.seg button:has-text("Open")')
+  await bar.choose(page, "Open", "State")
   await settle()
 
   // ---- an ended fact that still holds -------------------------------------------------------------------
   const ended = page.locator('.alert:has(.ev:text-is("Ended"))').first()
   const eid = await ended.getAttribute("data-alert")
   const fid = (await alerts()).alerts.find(a => a.id === eid).fact_id
+  await bar.alert(ended)
   await ended.locator('button:has-text("It still holds")').click()
   await settle(300)
   await snap("03-still-holds")
@@ -183,7 +185,7 @@ async function main() {
   await link.click()
   await settle(900)
   check("a notification opens its alert, selected", (await page.locator(".alert.current").getAttribute("data-alert")) === target)
-  await page.selectOption(".rail .foot select", "Maria Keller")
+  await bar.become(page, "Maria Keller")
   await settle(1500)
   await open("alerts")
   const maria = await alerts("", "Maria Keller")
@@ -193,7 +195,7 @@ async function main() {
 
   // ---- dark -------------------------------------------------------------------------------------------------------
   if (shots) {
-    await page.selectOption(".rail .foot select", "George")
+    await bar.become(page, "George")
     await page.emulateMedia({ colorScheme: "dark" })
     await open("alerts")
     await page.setViewportSize({ width: 1440, height: 1200 })
