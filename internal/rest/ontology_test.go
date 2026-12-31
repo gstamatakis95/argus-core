@@ -1026,6 +1026,40 @@ func TestAVersionSaysWhoMadeIt(t *testing.T) {
 	l.want(last["author_kind"] == "human", "by hand: %v", last)
 }
 
+// TestAValueByHandFitsItsProperty writes values by hand that a property cannot have, and ones that it can.
+func TestAValueByHandFitsItsProperty(t *testing.T) {
+	l, _ := seats(t)
+	id := l.entity("Payments API")
+	l.ops(map[string]any{"op": "add_class", "id": "cls_plan", "label": "plan"},
+		map[string]any{"op": "add_property", "id": "prp_price", "label": "monthly price", "domain": "cls_plan",
+			"range": "money", "kind": "data", "cardinality": "one"})
+	for rng, x := range map[string]struct{ good, bad, says string }{
+		"date": {"2026-05-31", "banana", "a date"}, "integer": {" 12 ", "many seats", "a whole number"},
+		"number": {"1.5", "some", "a number"}, "money": {"100 EUR", "a lot", "an amount"},
+		"boolean": {"yes", "perhaps", "yes or no"}, "string": {"any words", "   ", "a value is required"},
+		"enum": {"HIGH", "medium", "one of High, Low"},
+	} {
+		pid := "prp_" + rng
+		l.ops(map[string]any{"op": "add_property", "id": pid, "label": "my " + rng, "domain": "cls_account",
+			"range": rng, "kind": "data", "cardinality": "many", "enum_values": []any{"High", "Low"}})
+		add := func(v any) map[string]any {
+			return map[string]any{"subject_id": id, "property_id": pid, "value": v, "assertion_status": "asserted"}
+		}
+		refused := string(l.do(400, "KnowledgeService/AddFact", add(x.bad)))
+		l.want(strings.Contains(refused, x.says), "%s: %s", rng, refused)
+		l.do(400, "KnowledgeService/AddFact", add("  "))
+		fact := idRe.FindString(string(l.do(200, "KnowledgeService/AddFact", add(x.good))))
+		row := l.obj("KnowledgeService/GetFact", map[string]any{"id": fact})
+		l.want(strings.Contains(fmt.Sprint(row), strings.TrimSpace(x.good)), "%s: %v", rng, row)
+		edit := func(e map[string]any) string {
+			return string(l.do(400, "KnowledgeService/EditFact", map[string]any{"id": fact, "edit": e}))
+		}
+		l.want(strings.Contains(edit(map[string]any{"value": x.bad}), x.says), "%s edited", rng)
+		l.want(strings.Contains(edit(map[string]any{"property_id": "prp_price", "value": "5 EUR"}),
+			"“monthly price” is a property of “plan”"), "%s: a property of another class", rng)
+	}
+}
+
 // TestAnUndoClosesAListAgain merges a fixed list into an open class, and opens it, and takes both back. What waited
 // waits again, unless a person decided about it in between.
 func TestAnUndoClosesAListAgain(t *testing.T) {

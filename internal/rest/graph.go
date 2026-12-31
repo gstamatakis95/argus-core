@@ -1003,6 +1003,11 @@ func (w *wb) newFact(m *knowledgev1.AddFactRequest) (store.Row, error) {
 	if s == nil {
 		return nil, notFoundErr(m.GetSubjectId())
 	}
+	view := knowledge.OntologyView{O: w.o}
+	def, _ := view.Property(p.ID)
+	if err := knowledge.CheckDomain(view, store.Str(s, "class_id"), def); err != nil {
+		return nil, err
+	}
 	row := store.Row{"subject_id": s["id"], "property_id": p.ID, "object_id": nil, "value": nil, "value_norm": nil,
 		"assertion_status": m.GetAssertionStatus(), "confidence": knowledge.SureOf(w.ctx), "speaker": nil,
 		"ontology_version": w.o.VersionString(), "origin": access.Hand(w.ctx), "locked": !access.ByAgent(w.ctx),
@@ -1020,15 +1025,16 @@ func (w *wb) newFact(m *knowledgev1.AddFactRequest) (store.Row, error) {
 		}
 		row["object_id"] = ob["id"]
 	} else {
-		if err := knowledge.CheckValue(m.GetValue().AsInterface()); err != nil {
+		value := knowledge.Trimmed(m.GetValue().AsInterface())
+		if err := knowledge.CheckValueOf(def, value); err != nil {
 			return nil, err
 		}
 		dt := p.Range
 		if dt == "string" {
 			dt = ""
 		}
-		_, norm := knowledge.Normalize(m.GetValue().AsInterface(), dt)
-		row["value"], row["value_norm"] = m.GetValue().AsInterface(), norm
+		_, norm := knowledge.Normalize(value, dt)
+		row["value"], row["value_norm"] = value, norm
 	}
 	return row, w.factTimes(m, row)
 }

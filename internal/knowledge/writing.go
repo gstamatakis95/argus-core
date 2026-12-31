@@ -1166,10 +1166,55 @@ func checkText(what, s string, most int) error {
 
 // CheckValue refuses a value that is missing or too long.
 func CheckValue(v any) error {
-	if v == nil || v == "" {
+	if v == nil || strings.TrimSpace(basic.Show(v)) == "" {
 		return fault.Invalid("a value is required")
 	}
 	return checkText("value", basic.Show(v), maxValue)
+}
+
+// valueWords say in plain words what the values of a datatype are.
+var valueWords = map[string]string{"date": "a date, such as 2026-05-31", "integer": "a whole number, such as 12",
+	"number": "a number, such as 1.5", "money": "an amount with its currency, such as 100 EUR", "boolean": "yes or no"}
+
+// CheckValueOf refuses a value that a person gives a property and that cannot be one of its values.
+func CheckValueOf(p Property, v any) error {
+	if err := CheckValue(v); err != nil {
+		return err
+	}
+	dtype, norm := normalized(p, v)
+	if !registry.Allows(p.Range, p.EnumValues, norm) {
+		return fault.Invalid("“%s” is one of %s, and not “%s”", p.Label, strings.Join(p.EnumValues, ", "),
+			clipped(basic.Show(v)))
+	}
+	if words := valueWords[p.Range]; words != "" && !Compatible(p.Range, dtype) {
+		return fault.Invalid("“%s” is %s, and not “%s”", p.Label, words, clipped(basic.Show(v)))
+	}
+	return nil
+}
+
+// CheckDomain refuses a property that entities of a class cannot have.
+func CheckDomain(o Ontology, class string, p Property) error {
+	c, ok := o.Class(class)
+	if d, there := o.Class(p.Domain); ok && there && !o.IsA(class, p.Domain) && !o.IsA(p.Domain, class) {
+		return fault.Invalid("“%s” is a property of “%s”, and this is of the class “%s”", p.Label, d.Label, c.Label)
+	}
+	return nil
+}
+
+// clipped is a value short enough for a sentence.
+func clipped(s string) string {
+	if r := []rune(s); len(r) > 60 {
+		return string(r[:60]) + "..."
+	}
+	return s
+}
+
+// Trimmed is a value without the spaces around it.
+func Trimmed(v any) any {
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return v
 }
 
 // CheckStance refuses an assertion status that does not exist.
@@ -1240,9 +1285,16 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	if err != nil {
 		return "", err
 	}
+	e.Value = Trimmed(e.Value)
 	p, err := checkEdit(o, a, e)
 	if err != nil {
 		return "", err
+	}
+	if p.ID != store.Str(a, "property_id") {
+		s, err := k.Entity(ctx, store.Str(a, "subject_id"))
+		if err := cmp.Or(err, CheckDomain(o, store.Str(s, "class_id"), p)); err != nil {
+			return "", err
+		}
 	}
 	if e.ObjectID != "" {
 		got, err := k.Entity(ctx, e.ObjectID)
@@ -1280,10 +1332,13 @@ func checkEdit(o Ontology, a store.Row, e FactEdit) (Property, error) {
 	switch {
 	case p.Kind == "object" && e.ObjectID == "" && store.Str(a, "object_id") == "":
 		return p, fault.Invalid("choose the entity this fact points to")
-	case p.Kind == "data" && e.HasValue:
+	case p.Kind == "data" && e.HasValue && pid == store.Str(a, "property_id") && basic.Show(e.Value) ==
+		basic.Show(a["value"]):
 		return p, CheckValue(e.Value)
+	case p.Kind == "data" && e.HasValue:
+		return p, CheckValueOf(p, e.Value)
 	case p.Kind == "data" && e.PropertyID != "":
-		return p, CheckValue(a["value"])
+		return p, CheckValueOf(p, a["value"])
 	}
 	return p, nil
 }
