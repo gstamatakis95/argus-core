@@ -80,6 +80,7 @@ type Graph interface {
 	EndSuggested(ctx context.Context, s knowledge.Suggested, id, endedOn, reviewer string) error
 	MigrateSchema(ctx context.Context, ops []registry.Op, o *registry.Ontology) (Migration, error)
 	UndoMigration(ctx context.Context, ops map[string]registry.Op, was *registry.Ontology, at string) (Migration, error)
+	HoldAgain(ctx context.Context, was *registry.Ontology) error
 }
 
 // Source is the text of a source document.

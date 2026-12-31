@@ -984,6 +984,32 @@ func TestAListThatIsOpenedAgain(t *testing.T) {
 	l.want(stateOf(another) == "active", "added: %s", stateOf(another))
 }
 
+// TestAnUndoClosesAListAgain merges a fixed list into an open class, and opens it, and takes both back. What waited
+// waits again, unless a person decided about it in between.
+func TestAnUndoClosesAListAgain(t *testing.T) {
+	for name, op := range map[string]map[string]any{
+		"a merge":  {"op": "merge", "source": "cls_account", "target": "cls_open"},
+		"a switch": {"op": "set_fixed", "target": "cls_account", "value": false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, member, found, stateOf := fixedAccounts(t)
+			l.ops(map[string]any{"op": "add_class", "id": "cls_open", "label": "supplier"})
+			kept, fact := found("Globex")
+			known, sure := found("Initech")
+			cs := l.ops(op)["changeset_id"]
+			l.want(stateOf(kept) == "active" && l.status(fact) == "committed", "let in: %s %s", stateOf(kept),
+				l.status(fact))
+			l.do(200, "ReviewService/Tag", map[string]any{"kind": "entity", "id": known, "review": "REVIEWED"})
+			l.revert(cs)
+			l.want(stateOf(kept) == knowledge.Waiting && l.status(fact) == "pending", "undone: %s %s", stateOf(kept),
+				l.status(fact))
+			l.want(stateOf(known) == "active" && l.status(sure) == "committed", "a person let it in: %s %s",
+				stateOf(known), l.status(sure))
+			l.want(stateOf(member) == "active", "on the list from the start: %s", stateOf(member))
+		})
+	}
+}
+
 // TestReadingKeepsToTheList reads a call about a new account while the accounts are a fixed list.
 func TestReadingKeepsToTheList(t *testing.T) {
 	l := loaded(t)

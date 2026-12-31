@@ -98,7 +98,7 @@ func (k *Knowledge) known(ctx context.Context, rows []store.Row, e NewEntity) (s
 	if e.Origin == "" || access.HandOf(ctx, e.Origin) == access.Agent {
 		return id, false, nil
 	}
-	if err := k.admit(ctx, rows[0], e.Author); err != nil {
+	if err := k.admit(ctx, rows[0], e.Author, "let the entity count"); err != nil {
 		return "", false, err
 	}
 	_, err := k.RevalidatePart(ctx, Part{Entities: []string{id}})
@@ -189,11 +189,14 @@ func (k *Knowledge) member(ctx context.Context, e NewEntity) (string, error) {
 	return found, nil
 }
 
-// admit lets an entity that waits count. The caller brings its facts in line.
-func (k *Knowledge) admit(ctx context.Context, e store.Row, author string) error {
+// openList is the reason in the versions of an entity that counts only because the list of its class was open then.
+const openList = "its class has no fixed list"
+
+// admit lets an entity that waits count, for a reason that its versions keep. The caller brings its facts in line.
+func (k *Knowledge) admit(ctx context.Context, e store.Row, author, reason string) error {
 	kind, author := actorOf(ctx, "human", author)
 	id := store.Str(e, "id")
-	if _, err := k.update(k.acting(ctx, kind, author, "let the entity count", false), Entities, expr.Eq("id", id),
+	if _, err := k.update(k.acting(ctx, kind, author, reason, false), Entities, expr.Eq("id", id),
 		store.Row{"status": "active"}); err != nil {
 		return err
 	}
@@ -215,11 +218,65 @@ func (k *Knowledge) admitFree(ctx context.Context) error {
 		if FixedList(o, store.Str(e, "class_id")) != "" {
 			continue
 		}
-		if err := k.admit(ctx, e, "pipeline"); err != nil {
+		if err := k.admit(ctx, e, "pipeline", openList); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// HoldAgain sets the entities waiting again that counted only because the list of their class was open in the ontology
+// was, now that it is fixed. The ones that a person decided about since stay. The caller brings the facts in line.
+func (k *Knowledge) HoldAgain(ctx context.Context, was Ontology) error {
+	o, err := k.onto(ctx)
+	if err != nil {
+		return err
+	}
+	closed := slices.DeleteFunc(o.Classes(), func(id string) bool {
+		before, _ := was.Class(id)
+		return FixedList(o, id) == "" || before.Status == "accepted" && FixedList(was, id) != ""
+	})
+	if len(closed) == 0 {
+		return nil
+	}
+	rows, err := k.rows(ctx, Entities, expr.And(expr.In("class_id", closed...), expr.Eq("status", "active"),
+		expr.Eq("locked", false)))
+	if err != nil {
+		return err
+	}
+	tags, err := k.review.Tags(ctx)
+	if err != nil {
+		return err
+	}
+	for _, e := range rows {
+		id := store.Str(e, "id")
+		if tag := tags[id]; tag != "" && tag != "UNREVIEWED" {
+			continue
+		}
+		if came, err := k.cameOpen(ctx, id); err != nil {
+			return err
+		} else if !came {
+			continue
+		}
+		if _, err := k.update(ctx, Entities, expr.Eq("id", id), store.Row{"status": Waiting}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cameOpen tells whether an entity last came to count because the list of its class was open.
+func (k *Knowledge) cameOpen(ctx context.Context, id string) (bool, error) {
+	versions, err := k.st.VersionsOf(ctx, Entities.Name, id)
+	came, status := false, ""
+	for _, v := range versions {
+		now := store.Str(store.Map(v, "data"), "status")
+		if status == Waiting && now == "active" {
+			came = store.Str(v, "reason") == openList
+		}
+		status = now
+	}
+	return came, err
 }
 
 // settledEnds refuses to let a person confirm a fact while one of its entities waits. Whether that entity is on the
@@ -2161,7 +2218,7 @@ func (k *Knowledge) confirmEntity(ctx context.Context, e store.Row, lock bool, r
 	if status != Waiting && status != "rejected" {
 		return nil
 	}
-	if err := k.admit(ctx, e, reviewer); err != nil {
+	if err := k.admit(ctx, e, reviewer, "let the entity count"); err != nil {
 		return err
 	}
 	if status == "rejected" {
