@@ -51,8 +51,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
-	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	kitscope "github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -2925,6 +2925,30 @@ func TestAnAdditionUnderARunningArgus(t *testing.T) {
 	execute(t, url, `INSERT INTO search.kv VALUES ('default', 'default', 'index.name', '"argus-keptname"')
 		ON CONFLICT (tenant, namespace, key) DO UPDATE SET value = excluded.value`)
 	holds(t, url)
+}
+
+// TestTheWall names the tables whose rows Postgres does not keep apart for the role of argus. AGENTS.md says why there
+// are any. A new table is not one of them.
+func TestTheWall(t *testing.T) {
+	dbtest.Server(t)
+	url := dbtest.Database(t)
+	if err := server.Migrate(t.Context(), url, "dev"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := pg.Open(t.Context(), url, "public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	var open []string
+	err = d.Pool.QueryRow(t.Context(), `SELECT array_agg(nspname || '.' || relname ORDER BY nspname, relname)
+		FROM pg_class c JOIN pg_namespace n ON n.oid = relnamespace WHERE relkind = 'r' AND NOT relforcerowsecurity
+		AND relname <> 'migrations' AND nspname = ANY ($1)`, server.Schemas()).Scan(&open)
+	want := []string{"access.followed_grants", "access.grant_changes", "access.logins", "access.passwords",
+		"access.users", "argus_ops.jobs", "search.scopes"}
+	if err != nil || !slices.Equal(open, want) {
+		t.Errorf("the wall leaves out %v, %v", open, err)
+	}
 }
 
 // leaving is an index whose engine can go away.
