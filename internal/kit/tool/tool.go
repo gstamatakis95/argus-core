@@ -66,7 +66,7 @@ func Unknown(name string) error {
 // Answer is what an agent gets of a tool: the answer, or the message of a refusal, so that the agent can ask again.
 func Answer(out any, err error) (any, error) {
 	if k := fault.KindOf(err); k != nil {
-		return map[string]any{"error": err.Error()}, nil
+		return map[string]any{"error": fault.Says(err)}, nil
 	}
 	return out, err
 }

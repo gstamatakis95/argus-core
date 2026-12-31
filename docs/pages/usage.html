@@ -88,7 +88,7 @@ argus version                     # print the version
 <tr><td>404</td><td>There is no such thing, or you may not know of it. For an address the error names the call that was meant, or the service that took the place of a route of v0.3.0</td></tr>
 <tr><td>409</td><td>Somebody else changed it after the time in <code>X-Argus-Seen</code>. Load it again, or send <code>X-Argus-Force: 1</code></td></tr>
 <tr><td>413, 429</td><td>It is larger than allowed, or takes too much work. 413 for a file, 429 for a call</td></tr>
-<tr><td>503</td><td>Something does not answer. The same request may work in a moment</td></tr>
+<tr><td>503</td><td>Something does not answer, and <code>message</code> says what, such as the search. The same request may work in a moment. Asking goes on without the search, and the answer says so</td></tr>
 <tr><td>500</td><td>An error on the server. The log says what went wrong under the id of the request (<code>X-Request-Id</code>)</td></tr>
 </tbody>
 </table>

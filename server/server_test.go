@@ -51,6 +51,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/dbtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	kitscope "github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -2926,7 +2927,68 @@ func TestAnAdditionUnderARunningArgus(t *testing.T) {
 	holds(t, url)
 }
 
-// TestANewerDatabase checks what an argus says that runs while a newer one changes the database.
+// leaving is an index whose engine can go away.
+type leaving struct {
+	*docs.LocalIndex
+	away atomic.Bool
+}
+
+// gone is the error while the engine is away.
+func (l *leaving) gone() error {
+	if l.away.Load() {
+		return fault.Away(errors.New("dial tcp 10.0.0.7:9200: refused"), "search does not answer right now")
+	}
+	return nil
+}
+
+// Rank ranks unless the engine is away.
+func (l *leaving) Rank(ctx context.Context, s search.Scope, q search.Query) (search.Ranked, error) {
+	if err := l.gone(); err != nil {
+		return search.Ranked{}, err
+	}
+	return l.LocalIndex.Rank(ctx, s, q)
+}
+
+// Counts counts unless the engine is away.
+func (l *leaving) Counts(ctx context.Context, s search.Scope) (map[string]int, error) {
+	if err := l.gone(); err != nil {
+		return nil, err
+	}
+	return l.LocalIndex.Counts(ctx, s)
+}
+
+// TestWithoutTheSearch: while the search engine is away, a search says so in words and without its address, and a
+// question is answered from what is left, with a note.
+func TestWithoutTheSearch(t *testing.T) {
+	ix := &leaving{LocalIndex: docs.NewLocalIndex()}
+	ts := httptest.NewServer(open(t, "memory://"+t.Name(), server.Options{Index: ix}).Handler())
+	defer ts.Close()
+	if code, b := send(t, ts.URL+"/ui/uploads?name=a.txt", "The quarterly zeppelin tour was moved to May.",
+		nil); code != http.StatusAccepted {
+		t.Fatal(code, b)
+	}
+	ix.away.Store(true)
+	for call, body := range map[string]string{"Search": `{"query": "zeppelin"}`, "Status": "{}"} {
+		code, b := send(t, ts.URL+"/argus.search.v1.SearchService/"+call, body, nil)
+		if code != http.StatusServiceUnavailable || !strings.Contains(b, "search does not answer right now") ||
+			!strings.Contains(b, `"unavailable"`) || strings.Contains(b, "10.0.0.7") {
+			t.Errorf("%s: %d %s", call, code, b)
+		}
+	}
+	const ask = "/argus.ask.v1.AskService/Ask"
+	if code, b := send(t, ts.URL+ask, `{"question": "When is the zeppelin tour?"}`, nil); code != http.StatusOK ||
+		!strings.Contains(b, "Search does not answer right now") {
+		t.Errorf("a question: %d %s", code, b)
+	}
+	ix.away.Store(false)
+	if code, b := send(t, ts.URL+ask, `{"question": "When is the zeppelin tour?"}`, nil); code != http.StatusOK ||
+		strings.Contains(b, "does not answer") {
+		t.Errorf("a question afterwards: %d %s", code, b)
+	}
+}
+
+// TestANewerDatabase checks what an argus says that runs while a newer one changes the database, in any of its schemas.
+// It is not ready any more, and its calls say the reason in place of blaming the server.
 func TestANewerDatabase(t *testing.T) {
 	dbtest.Server(t)
 	url := dbtest.Database(t)
@@ -2935,14 +2997,34 @@ func TestANewerDatabase(t *testing.T) {
 	if code, b, _ := get(t, ts.URL, "/readyz", ""); code != http.StatusOK {
 		t.Fatalf("before: %d %v", code, b)
 	}
-	execute(t, url, `INSERT INTO knowledge.migrations (version, name, program, one_way)
-		VALUES (900, '00900_new.sql', 'v2.0.0', true);
-		SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database()
-			AND pid <> pg_backend_pid()`)
-	soon(t, "the reason", func() bool {
+	const note = `INSERT INTO %s.migrations (version, name, program, one_way)
+		VALUES (900, '00900_new.sql', 'v2.0.0', %t);`
+	execute(t, url, fmt.Sprintf(note, "access", false))
+	if code, b, _ := get(t, ts.URL, "/readyz", ""); code != http.StatusOK {
+		t.Fatalf("after an addition: %d %v", code, b)
+	}
+	for _, schema := range server.Schemas() {
+		clear := "DELETE FROM " + schema + ".migrations WHERE version = 900;"
+		execute(t, url, clear+fmt.Sprintf(note, schema, true))
 		code, b, _ := get(t, ts.URL, "/readyz", "")
-		return code == http.StatusServiceUnavailable && strings.Contains(fmt.Sprint(b), "Start v2.0.0 or a later one")
-	})
+		if code != http.StatusServiceUnavailable || !strings.Contains(fmt.Sprint(b), "Start v2.0.0 or a later one") {
+			t.Errorf("after a change of %s: %d %v", schema, code, b)
+		}
+		execute(t, url, clear)
+	}
+	execute(t, url, fmt.Sprintf(note, "review", true)+`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE datname = current_database() AND pid <> pg_backend_pid()`)
+	says := func(call string) {
+		t.Helper()
+		soon(t, "the reason", func() bool {
+			code, b := send(t, ts.URL+call, "{}", nil)
+			return code == http.StatusServiceUnavailable && strings.Contains(b, "Start v2.0.0 or a later one")
+		})
+	}
+	says("/argus.review.v1.ReviewService/ListItems")
+	execute(t, url, fmt.Sprintf(note, "access", true)+`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+		WHERE datname = current_database() AND pid <> pg_backend_pid()`)
+	says("/argus.access.v1.AccessService/Me")
 	if _, err := server.Open(t.Context(), server.Options{DatabaseURL: url}); !errors.Is(err, server.ErrNewer) {
 		t.Errorf("another start gave %v", err)
 	}

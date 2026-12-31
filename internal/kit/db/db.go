@@ -20,6 +20,7 @@ import (
 
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 )
 
@@ -421,7 +422,7 @@ func canonOneOf(t *Table, x expr.OneOf) (expr.Expr, error) {
 
 var (
 	// ErrNewer is wrapped when a newer argus changed the database in a way that this one cannot work with.
-	ErrNewer = errors.New("a newer argus changed this database")
+	ErrNewer = fault.Unavailable("a newer argus changed this database")
 	// ErrOlder is wrapped when the database is from before the oldest version that can be upgraded.
 	ErrOlder = errors.New("this database is too old")
 )
@@ -452,6 +453,12 @@ type Upgrader interface {
 	State(ctx context.Context, url string, parts []Part) (State, error)
 	// Upgrade brings every part up to date in one transaction. version is noted beside what it changed.
 	Upgrade(ctx context.Context, url, version string, parts []Part) error
+}
+
+// Comparer is what a database offers that a newer program may change while this one runs.
+type Comparer interface {
+	// Fits fails with ErrNewer when a newer argus changed any of the parts in a way that this program cannot work with.
+	Fits(ctx context.Context, parts []Part) error
 }
 
 // upgraders are the adapters that offer it, by URL scheme.

@@ -41,6 +41,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **An upload may be a form**, as `curl -F file=@call.txt` sends it. Before, the form around the file was stored as part of its text. A form with no file or with several is refused.
 - **An address where nothing is answers in JSON** with `code` and `message`, as a call does. It names the call that was meant when one is spelled nearly like it, and for a route of v0.3.0 the service that took its place.
 - `X-Argus-Seen` with something that is no time is refused with 400, where it answered 500, and is in [the guide](docs/pages/usage.html#the-api-by-task). The operation `add_document` takes a text without a `format`.
+- **While OpenSearch is away, search says so** with 503 `unavailable`, where it answered 500 "something went wrong". A question is still answered from the facts, with a note that the texts were not looked at.
 - **Calls answer JSON with the names of `proto/`**, such as `created_at` where it was `createdAt`, and also write a field that is zero, false or empty. What you send may use either name.
 - **Every call takes part in the same things.** The headers `x-valid-at` and `x-tx-at` ask a call that reads for a point in time, and a change can be undone with one click.
 - **A fact says how its source puts it.** `assertion_status` is `asserted`, `negated`, `hypothetical` or `requested`, and takes the place of `negated` in `WriteFacts`, `Watch`, `AddFacts` and the agent tools `add_facts` and `suggest_fact`. `Preview`, `FindPaths`, the history and the answers to agents have it too. Before, "might grow to 26 seats" looked the same as a plain fact there.
@@ -70,7 +71,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **A database from before v0.3.0** is refused and not changed. Start v0.3.0 on it once, and then this version.
 - **Ask first.** `argus migrate --check` says what an upgrade would do and changes nothing.
 - An upgrade is one transaction for the whole database. When anything fails, the database is as it was.
-- An older version that meets a database of a newer one goes on when the newer one only added something. Else it stops, says which version to start, and writes nothing.
+- An older version that meets a database of a newer one goes on when the newer one only added something. Else it stops, says which version to start, and writes nothing. `/readyz` and the calls of that older version give 503 with the reason, whichever part was changed.
 - **Fewer tables.** Argus has 150 where it had 181. Each part has one file that shows all of its tables. The table `migrations` of each schema says which files ran and which version ran them, and `goose_db_version` is gone.
 - Gone or merged: the tables for versions, long texts and small notes in schemas that never used them, the unused `review.team_members`, `index_state` and `index_name` of search, `states` and `readings` of clusters, the column `layer` of both logs, and five indexes that others covered. If you query the database yourself, look at these.
 - In Go, `server.Migrate` takes the version of the program, and `server.Look` compares a database with it.

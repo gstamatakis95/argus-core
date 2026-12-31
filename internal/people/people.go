@@ -35,6 +35,7 @@ import (
 
 	accessv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/access/v1/accessv1connect"
+	refusal "github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people/store"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -236,6 +237,9 @@ func (s *Service) internal(err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("that value is not allowed"))
 	}
 	s.logger().Error("access call failed", "err", err)
+	if errors.Is(err, refusal.ErrUnavailable) {
+		return connect.NewError(connect.CodeUnavailable, errors.New(refusal.Says(err)))
+	}
 	return connect.NewError(connect.CodeInternal, errors.New("internal error"))
 }
 

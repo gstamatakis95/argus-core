@@ -85,6 +85,10 @@ type Request struct {
 	Options
 	Watch Watch
 	Guide *guidance.Part // what people say about this text, which Reflect is told. Answers when nil
+
+	// Waiting says that somebody waits for the answer. While the search does not answer they get one without it, which
+	// says so. Any other answer fails, so that the job that wanted it is tried again.
+	Waiting bool
 }
 
 // Watch is told of an answer as it comes about. Either may be nil.
@@ -2978,6 +2982,10 @@ func (r *run) foundPassages(q string, limit int, at search.When) ([]map[string]a
 	return hits, dates, err
 }
 
+// withoutSearch is the note on an answer that had to do without the search.
+const withoutSearch = "Search does not answer right now, so the texts of the sources were not looked at. Ask again " +
+	"in a moment."
+
 // search runs one hybrid search with the ranking of the question, and records it under a name.
 func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
 	q.Mode, q.Trace, q.ForAsk, q.Models = "hybrid", true, true, r.req.Models
@@ -2986,6 +2994,13 @@ func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
 		q.BudgetUSD = r.req.BudgetUSD
 	}
 	res, err := r.a.B.Search(r.ctx, q)
+	if r.req.Waiting && errors.Is(err, fault.ErrUnavailable) {
+		slog.WarnContext(r.ctx, "a question is answered without the search", "err", err)
+		if !slices.Contains(r.notes, withoutSearch) {
+			r.notes = append(r.notes, withoutSearch)
+		}
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -3615,7 +3630,7 @@ func (h *Handler) answer(ctx context.Context, m *askv1.AskRequest, w Watch) (*An
 	if err := kset.Validate(guidance.OfAnswer(m.GetGuidance())); err != nil {
 		return nil, fault.As(fault.ErrInvalid, err)
 	}
-	req.Watch = w
+	req.Watch, req.Waiting = w, true
 	return a.Ask(guidance.ForAnswer(store.Live(ctx), m.GetGuidance()), req)
 }
 
@@ -6346,7 +6361,7 @@ func (a *Asker) tools() map[string]toolFn {
 // askGraph answers a question with numbered citations.
 func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) (any, error) {
 	q := Request{Question: in.str("question"), ValidAt: in.str("valid_at"), TxAt: in.str("tx_at"), Mode: "rules",
-		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only")}}
+		Models: models, Options: Options{ReviewedOnly: in.flag("reviewed_only")}, Waiting: true}
 	if err := cmp.Or(q.Choose(in.strs("include"), true), q.Choose(in.strs("exclude"), false)); err != nil {
 		return nil, err
 	}

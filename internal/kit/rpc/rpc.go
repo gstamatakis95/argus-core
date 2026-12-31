@@ -372,6 +372,9 @@ var errHidden = errors.New("something went wrong on the server")
 // told is the error that a caller reads: a refusal with its code, and nothing of an error that nobody foresaw, which
 // may quote the database.
 func told(ctx context.Context, procedure string, err error) error {
+	if errors.Is(err, fault.ErrUnavailable) {
+		slog.WarnContext(ctx, "a call got no answer", "call", procedure, "err", err)
+	}
 	err = Coded(err)
 	if _, ok := errors.AsType[*connect.Error](err); ok || err == nil {
 		return err
@@ -395,6 +398,9 @@ func Coded(err error) error {
 		return err
 	}
 	if code, ok := codes[fault.KindOf(err)]; ok {
+		if says := fault.Says(err); says != err.Error() {
+			err = errors.New(says)
+		}
 		return connect.NewError(code, err)
 	}
 	return err

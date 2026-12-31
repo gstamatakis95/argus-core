@@ -3369,6 +3369,15 @@ func waiting(ctx context.Context, st *store.Store, n *News) error {
 
 // The schemas of every domain with the files that make their tables, for upgrades of the whole database.
 
+// Fits fails with db.ErrNewer when a newer argus changed the database in a way that this one cannot work with, in any
+// of its schemas.
+func (d *Domains) Fits(ctx context.Context) error {
+	if c, ok := d.searchDB.(db.Comparer); ok {
+		return c.Fits(ctx, Parts())
+	}
+	return nil
+}
+
 // Parts lists every schema that core works in.
 func Parts() []db.Part {
 	return []db.Part{

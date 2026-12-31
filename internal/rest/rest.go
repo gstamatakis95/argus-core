@@ -1144,7 +1144,7 @@ func classify(err error) (int, string) {
 		return connectAnswer(ce)
 	}
 	if code, ok := statuses[fault.KindOf(err)]; ok {
-		return code, err.Error()
+		return code, fault.Says(err)
 	}
 	return http.StatusInternalServerError, serverFault
 }

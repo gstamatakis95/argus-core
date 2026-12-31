@@ -713,12 +713,17 @@ func (s *Server) Status(ctx context.Context) (map[string]any, error) {
 	return b.Status(ctx)
 }
 
-// ready answers GET /readyz: 200 once Postgres answers and the default scope's search documents are built.
+// ready answers GET /readyz: 200 once Postgres answers, in tables that this version can work with, and the default
+// scope's search documents are built.
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 	SetRoute(r.Context(), "/readyz")
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	st, err := s.Status(scope.With(ctx, scope.Default))
+	var st map[string]any
+	err := s.d.Fits(ctx)
+	if err == nil {
+		st, err = s.Status(scope.With(ctx, scope.Default))
+	}
 	code, out := http.StatusOK, map[string]any{"version": s.o.Version}
 	if err != nil {
 		code = http.StatusServiceUnavailable
