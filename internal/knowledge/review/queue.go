@@ -323,7 +323,7 @@ func (b *queueBuild) addFacts(d *queueData) {
 		doubt := 1 - conf
 		if old[0] > 0 {
 			risk, doubt = risk+0.4, max(doubt, 1-float64(old[1])/float64(old[0]))
-			why = slices.Insert(why, 0, fmt.Sprintf("nothing has confirmed it for %d days, and it stays good for %d",
+			why = slices.Insert(why, 0, fmt.Sprintf("not confirmed for %d days, stays good for %d",
 				old[0], old[1]))
 		}
 		if s != nil && deg >= 6 {
@@ -1337,6 +1337,9 @@ func (a *Active) rescoreItem(it *QueueItem, row FactRow, sc Scored, labels map[s
 	it.Learn = map[string]float64{"p": basic.Round(sc.P, 3), "p0": basic.Round(priorOf(row.Features), 3),
 		"teaches": float64(sc.Teaches), "sd": basic.Round(sc.SD, 2)}
 	it.Reasons = append(a.why(row, sc, labels), keep...)
+	if it.aged {
+		it.Reasons = append(keep, a.why(row, sc, labels)...)
+	}
 	if len(it.Reasons) == 0 {
 		it.Reasons = []string{"not reviewed yet"}
 	}

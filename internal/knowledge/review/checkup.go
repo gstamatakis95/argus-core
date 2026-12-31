@@ -365,9 +365,17 @@ func (c *checkup) twoOf(x *registry.ClassDef, uses map[string][]string, groups [
 	}
 	c.add(&Problem{Kind: twoKinds, ID: x.ID, Count: clean, Of: of, Examples: shown, Parts: parts,
 		Title: fmt.Sprintf("“%s” holds two kinds of things", x.Label),
-		Why: fmt.Sprintf("%d of them have %s and %d have %s. Only %d have some of both.", len(parts[0].Members),
-			inWords(parts[0].Labels), len(parts[1].Members), inWords(parts[1].Labels), of-clean),
+		Why: fmt.Sprintf("%d of them have %s and %d have %s. %s", len(parts[0].Members),
+			inWords(parts[0].Labels), len(parts[1].Members), inWords(parts[1].Labels), withBoth(of-clean)),
 		Fix: "Split it in two and give each part a name."}, "")
+}
+
+// withBoth says how many have properties of both groups.
+func withBoth(n int) string {
+	if n == 0 {
+		return "None has some of both."
+	}
+	return fmt.Sprintf("Only %d with some of both.", n)
 }
 
 // single finds a property that may hold many values and never holds two at a time.

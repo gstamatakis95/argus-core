@@ -72,6 +72,7 @@ function InShort({ e }) {
       const out = f.subject && f.subject.id === e.id, other = out ? f.object : f.subject
       return html`<dt>${f.property.label}${out ? "" : " of"}</dt><dd>${other ? html`<a href=${href("entities", other.id)}>${other.name}</a>` : String(f.value ?? "")}</dd>`
     })}</dl>${live.length > 24 && html`<p class="help mt1">and ${live.length - 24} more</p>`}` : html`<p class="help">No facts yet.</p>` : html`<p class="help">Loading</p>`}
+    ${d && d.missing.length > 0 && html`<h3>Not known yet</h3><p class="dim">${d.missing.map(m => m.label).join(", ")}</p>`}
     ${d && d.documents.length > 0 && html`<h3>Mentioned in ${plural(d.documents.length, "source")}</h3>${d.documents.slice(0, 6).map(x => html`<a class="row line" href=${href("sources", x.id, { entity: e.id })}><span class="grow">${x.title}</span><span class="dim small num">${x.mentions}×</span></a>`)}`}</div>`
 }
 
@@ -218,6 +219,9 @@ export function EntityView({ id, graph }) {
           <section><h3>Assigned to</h3><${AssignControl} kind="entity" id=${e.id}/></section>
           <section><h3>Discussion</h3><${Discussion} kind="entity" id=${e.id} key=${e.id}/></section>
           <section><${Ego} e=${e}/></section>
+          ${e.missing.length > 0 && html`<section aria-label="Not known yet"><h3>Not known yet</h3><p class="help">Most others of its class have these.</p>
+            ${e.missing.map(m => html`<div class="row line" key=${m.id}><a class="name grow" href=${href("ontology", m.id)}>${m.label}</a><span class="dim small num">${m.have} of ${m.of}</span>
+              ${can("sources.upload") && html`<button class="btn sm" onClick=${() => setDialog(m.id)}>Add</button>`}</div>`)}</section>`}
           ${e.possible_duplicates.length > 0 && html`<section><h3>Could be the same as</h3>
             ${e.possible_duplicates.map(d => html`<div class="row line"><a class="name grow" href=${href("entities", d.id)}>${d.name}</a><span class="dim small">${d.class}</span>
               ${can("curate") && html`<button class="btn sm" onClick=${() => setMergeWith(d)}>Merge</button>
@@ -233,6 +237,7 @@ export function EntityView({ id, graph }) {
         </div>
       </div>
       ${dialog === "fact" && html`<${AddFact} subject=${e} properties=${props} onClose=${() => setDialog(null)}/>`}
+      ${e.missing.some(m => m.id === dialog) && html`<${AddFact} subject=${e} properties=${graph.properties.filter(p => p.id === dialog)} onClose=${() => setDialog(null)}/>`}
       ${dialog === "merge" && html`<${Modal} title=${`Merge “${e.name}” with another entity`} onClose=${() => setDialog(null)}>
         <p>Find the entity that is the same real-world thing.</p><${EntityPicker} autofocus onPick=${o => {
           if (o.id !== e.id) {

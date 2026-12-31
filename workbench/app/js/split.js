@@ -6,7 +6,8 @@ import { can } from "./team.js"
 import { choose, slug } from "./namespace.js"
 import { ElementPicker, Fate, revert } from "./merge.js"
 
-export const splitLink = source => href("split", source)
+// `filled` starts with the two groups that the checkup found.
+export const splitLink = (source, filled) => href("split", source, filled ? { from: "checkup" } : null)
 
 const shownFirst = 25
 const Later = "You are looking at another point in time. Go back to now to split."
@@ -49,10 +50,13 @@ function Sharing({ title, help, rows, parts, value, other, onPick, children }) {
     ${!hits.length && html`<${Empty} inside cls="tight">${q ? `Nothing matches “${q}”.` : "Nothing is filed here yet."}<//>`}</section>`
 }
 
-function SplitOne({ page, graph }) {
+// Gives each thing that a group of the checkup holds the key of the part that it starts in.
+const startIn = (groups, what) => Object.fromEntries((groups || []).flatMap((g, i) => g[what].map(id => [id, "ab"[i]])))
+
+function SplitOne({ page, graph, groups }) {
   const el = page.element, isClass = page.kind === "class", steward = can("steward")
   const [parts, setParts] = useState([blank("a"), blank("b")]), [keep, setKeep] = useState(false), [rest, setRest] = useState("")
-  const [takes, setTakes] = useState({}), [points, setPoints] = useState({}), [members, setMembers] = useState({})
+  const [takes, setTakes] = useState(startIn(groups, "takes")), [points, setPoints] = useState({}), [members, setMembers] = useState(startIn(groups, "members"))
   const [plan, setPlan] = useState(null), [busy, run] = useBusy(), last = useLast()
   const nameOf = p => p.label.trim() || `Part ${parts.indexOf(p) + 1}`
   const given = (all, key) => Object.keys(all).filter(id => all[id] === key)
@@ -195,10 +199,11 @@ function Done({ d, graph }) {
 export function SplitView({ id, query, graph }) {
   const source = id && id !== "part" ? id : ""
   const state = useData(() => source ? ontologyCall("GetPage", { id: source }) : Promise.resolve(null), [source])
+  const found = useData(() => source && query.from === "checkup" ? ontologyCall("Checkup") : Promise.resolve({ items: [] }), [source, query.from])
   useEffect(() => () => { done = null }, [])
   if (id === "part") return html`<div><${PageHead} title="Split off a part" back=${[["Split", href("split")]]} lede="It gets a namespace of its own, which you can merge back at any time."/><${PartView} graph=${graph}/></div>`
   if (!source) return html`<div>${done && !query.undone && html`<${Done} d=${done} graph=${graph}/>`}<${Start} graph=${graph}/></div>`
-  return html`<${Loading} state=${state}>${page => !page || page.element.id !== source ? html`<${Skeleton}/>` : html`<div>
+  return html`<${Loading} state=${state}>${page => !page || page.element.id !== source || found.old || !found.data && !found.error ? html`<${Skeleton}/>` : html`<div>
     <${PageHead} title=${`Split “${page.element.label}”`} back=${[["Split", href("split")]]}/>
-    ${page.element.status !== "accepted" ? html`<${Empty} title="It is retired">Only what is in use can be split.<a class="btn" href=${href("split")}>Choose another</a><//>` : html`<${SplitOne} page=${page} graph=${graph} key=${source}/>`}</div>`}<//>`
+    ${page.element.status !== "accepted" ? html`<${Empty} title="It is retired">Only what is in use can be split.<a class="btn" href=${href("split")}>Choose another</a><//>` : html`<${SplitOne} page=${page} graph=${graph} groups=${(found.data?.items || []).find(p => p.id === source && p.kind === "two_kinds")?.parts} key=${source}/>`}</div>`}<//>`
 }

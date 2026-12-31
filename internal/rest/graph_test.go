@@ -1017,7 +1017,7 @@ func sampleDesign(t *testing.T, l *cloneLab, ns string) {
 	}
 	work := read("TeamService/ListWork", map[string]any{"kind": "aged"})
 	if old := fmt.Sprint(work["items"]); work["aged"] == 0.0 || !strings.Contains(old, "Jim Free") ||
-		!strings.Contains(old, "nothing has confirmed it for") {
+		!strings.Contains(old, "not confirmed for") {
 		t.Errorf("past their time: %v", work)
 	}
 }

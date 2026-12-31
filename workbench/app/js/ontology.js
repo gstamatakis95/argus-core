@@ -1,7 +1,8 @@
 // The ontology: an outline of the class hierarchy, a map of classes and the relations between them,
-// and an inspector where a class or property is read and edited in place.
-import { doer, opInWords, useBusy, html, useState, useEffect, useRef, useMemo, act, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can, ontologyCall, rows } from "./ui.js"
-import { PageHead } from "./parts.js"
+// and an inspector where a class or property is read and edited in place. The checkup, which compares it with the facts,
+// is at the end.
+import { doer, opInWords, useBusy, html, useState, useEffect, useRef, useMemo, act, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can, factHref, ontologyCall, reviewCall, rows } from "./ui.js"
+import { PageHead, KeysButton, Pane, useCursor, useKeys } from "./parts.js"
 import { OwnerControl, Discussion } from "./team.js"
 import { mergeLink } from "./merge.js"
 import { splitLink } from "./split.js"
@@ -202,12 +203,15 @@ function OntologyMap({ g, selected, onSelect, showNames }) {
   </svg>`
 }
 
+// Marks what is phased out in a list.
+const LeavingTag = ({ x }) => x.phase_out ? html`<span class="tag" title=${x.phase_out.reason}>leaving</span>` : null
+
 function Outline({ g, selected, onSelect, showRetired }) {
   const kids = {}
   g.classes.filter(c => showRetired || c.status === "accepted").forEach(c => (kids[(c.status === "accepted" && c.parent) || ""] ||= []).push(c))
   const branch = p => (kids[p] || []).sort((a, b) => (a.status !== "accepted") - (b.status !== "accepted") || a.label.localeCompare(b.label)).map(c => html`<li>
     <button class="node" aria-current=${c.id === selected} onClick=${() => onSelect(c.id)}>
-      <${Status} status=${c.review} label=${false}/><span class=${c.status === "accepted" ? "" : "retired"}>${c.label}</span><${Lock} on=${c.locked}/><span class="n">${c.instances || ""}</span></button>
+      <${Status} status=${c.review} label=${false}/><span class=${c.status === "accepted" ? "" : "retired"}>${c.label}</span><${Lock} on=${c.locked}/><${LeavingTag} x=${c}/><span class="n">${c.instances || ""}</span></button>
     ${kids[c.id] && html`<ul>${branch(c.id)}</ul>`}</li>`)
   return html`<ul>${branch("")}</ul>`
 }
@@ -263,6 +267,52 @@ function AddProperty({ g, domain, onClose }) {
     <div class="row"><button class="btn primary" disabled=${busy} onClick=${save}>Add property</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
 }
 
+// Phasing out: it takes nothing new, and what is there stays until somebody merges or retires it.
+function PhaseOut({ g, el, kind, onClose }) {
+  const was = el.phase_out || {}, [reason, setReason] = useState(was.reason || ""), [until, setUntil] = useState(was.until || ""), [use, setUse] = useState(was.use || ""), [busy, run] = useBusy()
+  const others = g.properties.filter(p => p.id !== el.id && p.status === "accepted" && p.kind === el.kind && !p.phase_out)
+  const save = () => run(async () => {
+    if (!reason.trim()) return toast("Say why it goes, so that others know", true)
+    const op = { op: "phase_out", target: el.id, value: true, reason: reason.trim(), ...until && { until }, ...use && { use } }
+    if (await ops([op], `“${el.label}” is being phased out. Agents file nothing new under it.`)) onClose()
+  })
+  return html`<${Modal} title=${`Phase out “${el.label}”`} onClose=${onClose}>
+    <div class="editor m0"><label>Why it goes<textarea class="field" ref=${af} value=${reason} onInput=${e => setReason(e.target.value)}></textarea></label>
+      <label>What to use instead${kind === "class" ? html`<${ClassSelect} classes=${g.classes.filter(c => c.id !== el.id && !c.phase_out)} value=${use} any="Nothing" onChange=${setUse}/>`
+        : html`<select class="field" value=${use} onChange=${e => setUse(e.target.value)}><option value="">Nothing</option>${others.map(p => html`<option value=${p.id}>${p.label}, of ${p.domain_label}</option>`)}</select>`}</label>
+      <label>Gone by<input class="field" type="date" value=${until} onInput=${e => setUntil(e.target.value)}/></label></div>
+    <p class="help">What is there stays, in answers too. The checkup tells you when it can go.</p>
+    <div class="row"><button class="btn primary" disabled=${busy} onClick=${save}>Phase out</button><button class="btn quiet" onClick=${onClose}>Cancel</button></div><//>`
+}
+
+function Leaving({ g, el, may, onEdit }) {
+  const l = el.phase_out, other = [...g.classes, ...g.properties].find(x => x.id === l.use)
+  return html`<div class="panel body mt2" role="note" aria-label="Phasing out"><b>On its way out${l.until ? `, gone by ${l.until}` : ""}</b><p>${l.reason}</p>
+    ${other && html`<p>Use <a class="link" href=${href("ontology", other.id)}>${other.label}</a> instead.</p>`}
+    ${may && html`<div class="row mt1"><button class="btn sm" onClick=${onEdit}>Change this</button>
+      <button class="btn sm" onClick=${() => ops([{ op: "phase_out", target: el.id, value: false }], `“${el.label}” stays`)}>Keep it after all</button></div>`}</div>`
+}
+
+// What names a class or property, and where to see it.
+const USES = {
+  automation: ["Automation", u => href("automations", u.id)],
+  records: ["Kind of record", u => href("records", u.id)],
+  statement: ["Statement", () => href("reasoner", "statements")],
+  test: ["Answer tests", u => href("tests", u.id)],
+  leaving: ["Replaces", u => href("ontology", u.id)],
+}
+function Uses({ id }) {
+  const state = useData(() => ontologyCall("GetUses", { id }), [id]), uses = state.data && state.data.id === id ? state.data.uses : null
+  if (!uses) return null
+  return html`<section aria-label="What uses it"><h3>What uses it</h3>${uses.length ? uses.map(u => u.kind === "watch" ? html`<div class="row line" key="watch">${plural(u.count, "person watches it", "people watch it")}</div>`
+    : html`<div class="row line" key=${u.kind + u.id}><a class="name grow" href=${USES[u.kind][1](u)}>${u.label}</a><span class="dim small">${USES[u.kind][0]}</span></div>`)
+    : html`<p class="help">No automation, test, statement or kind of record names it, and nobody watches it.</p>`}</section>`
+}
+
+// For how many days a value stays good. Empty means for ever.
+const GoodFor = ({ el, may }) => html`<span class="row g1"><input class="field days" type="number" min="0" placeholder="Always" aria-label="Days a value stays good" key=${el.good_for || 0} value=${el.good_for || ""} disabled=${!may}
+  onChange=${e => ops([{ op: "set_good_for", target: el.id, days: Math.max(0, Math.floor(+e.target.value || 0)) }], +e.target.value > 0 ? "Older values come back to Review for a fresh look" : "A value stays good for ever")}/><span class="dim">days, then ask again</span></span>`
+
 function Inspector({ g, id, readonly }) {
   const state = useData(() => ontologyCall("GetPage", { id }), [id])
   const [dialog, setDialog] = useState(null)
@@ -286,6 +336,7 @@ function Inspector({ g, id, readonly }) {
       ${!retired && html`<div class="row mt2"><a class="btn sm" href=${splitLink(id)}>Split</a>
         <a class="btn sm" href=${mergeLink(id)}>${may ? "Merge into another" : "Compare with another"}</a></div>`}
       ${!retired && html`<section class="mt3"><dl class="kv"><dt>Owner</dt><dd><${OwnerControl} id=${id}/></dd></dl></section>`}
+      ${!retired && el.phase_out && html`<${Leaving} g=${g} el=${el} may=${may} onEdit=${() => setDialog("leave")}/>`}
       ${retired && html`<p class="help mt2">Retired${el.merged_into ? html`, merged into <a class="link" href=${href("ontology", el.merged_into)}>${(([...g.classes, ...g.properties].find(x => x.id === el.merged_into)) || {}).label}</a>` : ""}. It is kept for the record and will not be proposed again.</p>`}
       <section><h3>Meaning</h3><div class="def">${retired ? el.definition : html`<${Editable} value=${el.definition} may=${may} multiline placeholder="Say what this means in one sentence" onSave=${v => ops([{ op: "set_definition", target: id, definition: v }], "Saved the definition")}/>`}</div></section>
       ${!retired && html`<section><h3>Also called</h3><${Aliases} list=${el.aliases} may=${may} onAdd=${a => ops([{ op: "add_alias", target: id, alias: a }], `Added “${a}”`)} onRemove=${a => ops([{ op: "remove_alias", target: id, alias: a }], `Removed “${a}”`)}/></section>`}
@@ -301,11 +352,12 @@ function Inspector({ g, id, readonly }) {
           : html`<select class="field" value=${el.range} disabled=${!may} onChange=${e => ops([{ op: "set_domain_range", target: id, range: e.target.value }], "Changed the type of value")}>${DATATYPES.map(t => html`<option value=${t}>${typeName(t)}</option>`)}</select>`}</dd>
         ${el.range === "enum" && html`<dt>Allowed values</dt><dd><${AllowedValues} list=${el.enum_values || []} may=${may} onChange=${allow}/></dd>`}
         <dt>How many</dt><dd><div class="seg"><button aria-pressed=${el.cardinality === "one"} disabled=${!may} onClick=${() => el.cardinality !== "one" && ops([{ op: "set_cardinality", target: id, cardinality: "one" }], "Now holds one value at a time")}>One at a time</button>
-          <button aria-pressed=${el.cardinality === "many"} disabled=${!may} onClick=${() => el.cardinality !== "many" && ops([{ op: "set_cardinality", target: id, cardinality: "many" }], "Now holds many values")}>Many</button></div></dd></dl></section>`}
+          <button aria-pressed=${el.cardinality === "many"} disabled=${!may} onClick=${() => el.cardinality !== "many" && ops([{ op: "set_cardinality", target: id, cardinality: "many" }], "Now holds many values")}>Many</button></div></dd>
+        <dt>Stays good</dt><dd><${GoodFor} el=${el} may=${may}/></dd></dl></section>`}
       ${isClass && html`<section><div class="row"><h3 class="grow">Properties</h3>${!retired && may && html`<button class="btn sm" onClick=${() => setDialog("prop")}>Add property</button>`}</div>
         ${d.properties.length ? html`<div class="plist">${d.properties.map(p => html`<button onClick=${() => go("ontology", p.id)}>
-          <span><${Status} status=${p.review} label=${false}/> <b>${p.label}</b> <${Lock} on=${p.locked}/></span><span class="dim small">${p.cardinality === "one" ? "one" : "many"}</span>
-          <small>${p.incoming ? `from ${p.domain_label}` : `to ${p.range_label}`}${p.inherited ? `, inherited from ${p.domain_label}` : ""}</small></button>`)}</div>`
+          <span><${Status} status=${p.review} label=${false}/> <b>${p.label}</b> <${Lock} on=${p.locked}/> <${LeavingTag} x=${p}/></span><span class="dim small">${p.cardinality === "one" ? "one" : "many"}</span>
+          <small>${p.incoming ? `from ${p.domain_label}` : `to ${p.range_label}`}${p.inherited ? `, inherited from ${p.domain_label}` : ""}${p.known != null && d.instance_count > 0 ? `, known for ${p.known.toLocaleString()} of ${d.instance_count.toLocaleString()}` : ""}</small></button>`)}</div>`
           : html`<p class="help">No properties yet. Add one, or run discovery again after ingesting more sources.</p>`}</section>
       <section><div class="row"><h3 class="grow">${plural(d.instance_count, "entity", "entities")}</h3>${d.instance_count > 0 && html`<a class="link small" href=${href("entities", null, { class_id: id })}>See all</a>`}</div>
         <div class="row g1 mt1">${d.instances.map(e => html`<a class="tag class" href=${href("entities", e.id)}>${e.name}</a>`)}</div></section>`}
@@ -313,16 +365,19 @@ function Inspector({ g, id, readonly }) {
         <div class="stack mt1 g1">${d.facts.slice(0, 5).map(f => html`<div><${Triple} f=${f}/></div>`)}</div></section>`}
       ${d.evidence.length > 0 && html`<section><h3>Why the agents proposed it</h3>${d.element.proposal && html`<p class="help">Seen ${plural(d.element.proposal.support || 0, "time")} in the sources. For example:</p>`}
         ${d.evidence.slice(0, 3).map(ev => html`<${Quote} ev=${ev}/>`)}</section>`}
+      ${!retired && html`<${Uses} id=${id}/>`}
       ${!retired && html`<section class="row">
         <${WatchButton} kind=${kind} id=${id} label=${isClass ? `every ${el.label}` : el.label} sm=${true}/>
         ${isClass && may && html`<button class="btn sm" onClick=${() => setDialog("sub")}>Add a kind of ${el.label}</button>`}
         ${may && (el.locked ? html`<button class="btn sm" onClick=${() => ops([{ op: "unlock", target: id }], "Unlocked. Agents may change it again.")}>Unlock</button>`
           : html`<button class="btn sm" onClick=${() => ops([{ op: "lock", target: id }], "Locked against agent changes")}>Lock</button>`)}
         <a class="btn sm" href=${href("proposals", "new", { target: id })}>Propose a change</a>
+        ${may && !el.phase_out && html`<button class="btn sm" title="It takes nothing new, and what is there stays for now" onClick=${() => setDialog("leave")}>Phase out</button>`}
         ${may && html`<button class="btn sm danger" title="It stays in the history, and the agents will not propose it again" onClick=${() => ops([{ op: "deprecate", target: id }], `Retired “${el.label}”`)}>Retire</button>`}</section>`}
       <section><h3>Discussion</h3><${Discussion} kind=${kind} id=${id} key=${id}/></section>
       <section><h3>History</h3><div class="feed">${d.history.map(h => html`<div><time>${when(h.at)}</time><span><span class=${h.author_kind === "human" ? "human-dot" : "agent-dot"}></span>${h.text} <span class="faint">by ${doer(h.author, h.author_kind)}, v${h.version}</span></span></div>`)}</div></section>
       ${dialog === "prop" && html`<${AddProperty} g=${g} domain=${id} onClose=${() => setDialog(null)}/>`}
+      ${dialog === "leave" && html`<${PhaseOut} g=${g} el=${el} kind=${kind} onClose=${() => setDialog(null)}/>`}
       ${dialog === "sub" && html`<${AddClass} g=${g} parent=${id} onClose=${() => setDialog(null)}/>`}
     </div>`
   }}<//>`
@@ -364,4 +419,32 @@ export function OntologyView({ id, query, graph }) {
     </div>`}
     ${adding && html`<${AddClass} g=${g} onClose=${() => setAdding(false)}/>`}
   </div>`
+}
+
+// ---- the checkup: where the facts do not fit the ontology ---------------------------------------------------------------
+const CHECKS = { two_kinds: "Two things in one", one_value: "One value at a time", short_list: "A list of values", narrower: "Too wide", wider: "Too narrow", missing_value: "Missing value", leaving: "Can go" }
+
+function ProblemInFull({ p }) {
+  const may = can("steward"), apply = () => ops(p.ops, `Done: ${p.fix}`, p.title)
+  const aside = () => act(() => ontologyCall("SetAside", { key: p.key }), "Set aside. The checkup does not bring it up again.")
+  return html`<div class="stack g2"><div><h2>${p.title}</h2><p class="mt1">${p.why}</p></div>
+    <div><h3 class="m0">What to do</h3><p>${p.fix}</p></div>
+    <div class="row">${p.kind === "two_kinds" ? html`<a class="btn primary" href=${splitLink(p.id, true)}>Split it</a>` : may && p.ops.length > 0 && html`<button class="btn primary" onClick=${apply}>Apply</button>`}
+      ${may && html`<button class="btn" title="It is fine as it is" onClick=${aside}>Set aside</button>`}
+      <a class="btn quiet" href=${href("ontology", p.id)}>Open ${p.label}</a></div>
+    ${p.examples.length > 0 && html`<div><h3 class="m0">For example</h3>${p.examples.map(x => html`<a class="row line" key=${x.id} href=${x.kind === "fact" ? factHref(x.id) : href("entities", x.id)}>${x.text}</a>`)}</div>`}</div>`
+}
+
+export function CheckupView() {
+  const state = useData(() => ontologyCall("Checkup"), []), items = state.data ? state.data.items : [], list = useCursor(items.length, "problem"), it = items[list.cur]
+  useKeys([...list.keys, [["o", "Enter"], "Open the class or property", () => it && go("ontology", it.id)]])
+  return html`<div><${PageHead} title="Checkup" lede="Where the facts do not fit the ontology, with the change that settles it. Nothing changes until you apply it."/>
+    <${Loading} state=${state}>${d => html`<div class="toolbar"><span class="dim">Compared ${plural(d.classes, "class", "classes")} and ${plural(d.properties, "property", "properties")} with ${plural(d.facts, "fact")}</span><span class="grow"></span><${KeysButton}/></div>
+      ${items.length ? html`<div class="beside"><div class="slim"><div class="panel"><table class="list"><thead><tr><th>What does not fit</th><th>Kind</th><th class="r">Speak for it</th></tr></thead>
+        <tbody>${items.map((p, i) => html`<tr key=${p.key} ref=${list.ref(i)} class=${i === list.cur ? "cur" : ""} aria-current=${i === list.cur ? "true" : null} onClick=${() => list.pick(i)}>
+          <td class="name">${p.title}</td><td class="dim">${CHECKS[p.kind]}</td><td class="r num">${p.of > p.count ? `${p.count.toLocaleString()} of ${p.of.toLocaleString()}` : p.count.toLocaleString()}</td></tr>`)}</tbody></table></div></div>
+        <${Pane} label="The picked problem" ...${list.pane}>${it && html`<${ProblemInFull} key=${it.key} p=${it}/>`}<//></div>`
+        : html`<${Empty} title="The ontology fits the facts">The checkup needs a few facts of a kind before it says anything. Come back when more sources are in.<//>`}
+      ${d.aside.length > 0 && html`<section class="mt3" aria-label="Set aside"><h2>Set aside</h2>${d.aside.map(a => html`<div class="row line" key=${a.rule_id}><span class="grow">${a.title} <span class="faint small">by ${doer(a.by, "human")}</span></span>
+        ${can("steward") && html`<button class="btn sm" onClick=${() => act(() => reviewCall("DeleteRule", { id: a.rule_id }), "The checkup looks at it again")}>Bring it back</button>`}</div>`)}</section>`}`}<//></div>`
 }

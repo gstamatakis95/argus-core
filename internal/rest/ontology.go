@@ -900,7 +900,7 @@ func (w *wb) classProperty(p *registry.PropertyDef, eid string, inLine, rangeIn 
 	return map[string]any{"id": p.ID, "label": p.Label, "kind": p.Kind, "domain": p.Domain,
 		"domain_label": w.label(p.Domain), "range": p.Range, "range_label": rl, "cardinality": p.Cardinality,
 		"inherited": p.Domain != eid && inLine, "incoming": rangeIn && !inLine, "review": w.tag(p.ID, p.Origin),
-		"locked": p.Locked}
+		"locked": p.Locked, "phase_out": p.PhaseOut}
 }
 
 // propertyPage adds a property's labels and its first live facts.

@@ -4,7 +4,7 @@ import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys, Drop, About } from "./parts.js"
 import { PartsView } from "./gallery.js"
 import { OverviewView } from "./overview.js"
-import { OntologyView } from "./ontology.js"
+import { OntologyView, CheckupView } from "./ontology.js"
 import { MergeView } from "./merge.js"
 import { SplitView } from "./split.js"
 import { EntitiesView, EntityView } from "./entities.js"
@@ -179,6 +179,7 @@ const VIEWS = {
   live: ({ id, query }) => html`<${LiveDocsView} id=${id} query=${query}/>`,
   ontology: ({ id, query }, g) => html`<${OntologyView} id=${id} query=${query} graph=${g}/>`,
   glossary: ({ query }) => html`<${GlossaryView} query=${query}/>`,
+  checkup: () => html`<${CheckupView}/>`,
   merge: ({ id, query }, g) => html`<${MergeView} id=${id} query=${query} graph=${g}/>`,
   split: ({ id, query }, g) => html`<${SplitView} id=${id} query=${query} graph=${g}/>`,
   reasoner: ({ id, query }, g) => html`<${ReasonerView} id=${id || ""} query=${query} graph=${g}/>`,

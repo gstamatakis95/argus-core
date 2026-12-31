@@ -1472,7 +1472,7 @@ func TestAnOldValueComesBackToTheQueue(t *testing.T) {
 	failIf(t, queued() != nil, "a confirmed fact is in the queue")
 	e.change(registry.Op{"op": "set_good_for", "target": "p_sub", "days": 30.0})
 	it := queued()
-	failIf(t, it == nil || !strings.HasPrefix(it.Reasons[0], "nothing has confirmed it for "), "queued %+v", it)
+	failIf(t, it == nil || !strings.HasPrefix(it.Reasons[0], "not confirmed for "), "queued %+v", it)
 	only := must(e.r.WorkQueue(e.ctx, QueueQuery{Kind: Aged}))
 	failIf(t, only.Aged != 1 || only.Total != 1 || only.Items[0].ID != id, "asked for what is past its time: %+v", only)
 	e.ok(e.r.tagFact(e.ctx, id, "ACCEPTED", "Ada"))

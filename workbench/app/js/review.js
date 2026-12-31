@@ -177,7 +177,8 @@ function Next({ query, graph }) {
         <${LearnStrip} learned=${d.learned} order=${d.order} onOrder=${o => set({ order: o, offset: 0 })}/></details>`
     return html`<div>
       <div class="toolbar"><${Choice} label="Kind"><button aria-pressed=${!kind} onClick=${() => set({ kind: "" })}>All<span class="n">${total}</span></button>
-          ${Object.keys(NKIND).filter(k => kinds[k]).map(k => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>${NKIND[k]}<span class="n">${kinds[k]}</span></button>`)}<//>
+          ${Object.keys(NKIND).filter(k => kinds[k]).map(k => html`<button aria-pressed=${kind === k} onClick=${() => set({ kind: k })}>${NKIND[k]}<span class="n">${kinds[k]}</span></button>`)}
+          ${(d.aged > 0 || kind === "aged") && html`<button aria-pressed=${kind === "aged"} onClick=${() => set({ kind: "aged" })} title="Values that nothing has confirmed for longer than they stay good">A fresh look<span class="n">${d.aged}</span></button>`}<//>
         <select class="field" aria-label="Whose" value=${scope} onChange=${e => set({ scope: e.target.value })}><option value="all">Everyone's</option><option value="mine">Mine, or in a class I own</option><option value="unassigned">Not assigned</option></select>
         <span class="grow"></span><${KeysButton}/></div>
       ${items.length ? html`<div class="beside"><div class="slim"><div class="panel"><table class="list queue"><thead><tr><th class="r">Score</th><th>Kind</th><th>What to check</th><th>Why it is here</th><th>Confidence</th><th>With</th></tr></thead>
