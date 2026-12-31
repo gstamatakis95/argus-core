@@ -136,6 +136,10 @@ async function main() {
   ok(/Nothing on record is called .*“Initech”/.test(await t.locator(".prose").innerText()) && await t.locator(".evs").count() === 0, "an unknown subject gets no made-up answer")
   await shot("09-no-answer")
 
+  // a question that was not read as a whole
+  t = await ask("Which account has the most seats?")
+  ok(/Partial answer/.test(await t.locator(".reading").innerText()) && /not sure that it read the whole question.*“most”/.test(await t.innerText()), "an answer that is not sure says so and names what it left out")
+
   // the model toggle without a model, the conversation after a reload, follow-up chips, the time bar
   await page.click(".composer .seg button:nth-child(2)")
   ok(/No model is configured/.test(await page.locator(".toast").last().innerText()), "the Claude toggle says why it is not available")

@@ -4587,7 +4587,7 @@
     "question": "Which accounts on Scale use Audit Log?",
     "answer": "**4** facts on record match:\n- **Saffron Labs** uses **Audit Log** [1], since 23 Mar 2026.\n- **Brightwater Energy** uses **Audit Log** [2], since 20 Apr 2026.\n- **Oakhaven Analytics** uses **Audit Log** [3], since 14 Feb 2026.\n- **Vantage Foods** does not use **Audit Log** [4], since 24 May 2026.",
     "writer": "rules",
-    "status": "answered",
+    "status": "partial",
     "interpretation": {
      "intent": "lookup",
      "entities": [
@@ -4811,7 +4811,7 @@
     "timeline": null,
     "ambiguous": [],
     "notes": [
-     "Scale was recognised in the question but is not part of these facts. Questions that combine two conditions are not supported yet.",
+     "Ask is not sure that it read the whole question. Scale was recognised in the question but is not part of these facts. Questions that combine two conditions are not supported yet.",
      "No person has reviewed these facts yet."
     ],
     "more": null,
