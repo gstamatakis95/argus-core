@@ -59,6 +59,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/operations"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/people"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 	ports "github.com/gstamatakis95/argus-knowledge-base/ports/operations"
 )
 
@@ -1100,25 +1102,14 @@ func TestWhoMayOverrideSettings(t *testing.T) {
 	}
 }
 
-// onOffer is a gateway that offers one model besides the standard one.
-type onOffer struct{}
-
-// Serves says yes to every step.
-func (onOffer) Serves(context.Context, string) bool { return true }
-
-// Choices are not asked for here.
-func (onOffer) Choices(context.Context, string) []*gatewayv1.ModelChoice { return nil }
-
-// Offers knows the model medium.
-func (onOffer) Offers(_ context.Context, _ string, spec *commonv1.ModelSpec) bool {
-	return spec.GetModel() == "medium"
-}
-
 // TestWhoMayChooseAModel names a model in the header and in the message of a call.
 func TestWhoMayChooseAModel(t *testing.T) {
 	l, _ := seats(t)
 	l.team()
-	kset.InstallLLM(onOffer{})
+	gw := port.New(nil)
+	gw.Register(providers.NewHTTPJSON(providers.Config{ProviderInfo: &gatewayv1.ProviderInfo{Url: "http://x.test",
+		Models: []*gatewayv1.Model{{Id: "small"}, {Id: "medium"}}}}))
+	kset.InstallLLM(gw)
 	t.Cleanup(func() { kset.InstallLLM(nil) })
 	for model, want := range map[string]int{"medium": http.StatusOK, "other": http.StatusForbidden} {
 		models := fmt.Sprintf(`{"steps":{"answer":{"model":%q}}}`, model)
@@ -1419,7 +1410,7 @@ func askForModels(t *testing.T, only *forbidden, off bool) client {
 	o := core.Options{URL: dbtest.Database(t), Config: config.Config{
 		Settings: config.Settings{Settings: wantModels(off)}}}
 	if only != nil {
-		dom, err := llmgateway.Build(ctx, llmgateway.Options{})
+		dom, err := llmgateway.Build(ctx, llmgateway.Options{Providers: []port.Provider{providers.NewHash(0)}})
 		if err != nil {
 			t.Fatal(err)
 		}

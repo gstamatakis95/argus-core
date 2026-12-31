@@ -33,8 +33,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="274" y="137.5">budget left?</text>
 <rect class="box plain" x="480" y="72" width="190" height="80" rx="8"/>
 <text class="strong" x="494" y="95.5">Route</text>
-<text class="body" x="494" y="117.5">Which model, from</text>
-<text class="body" x="494" y="137.5">which provider?</text>
+<text class="body" x="494" y="117.5">Which registered model</text>
+<text class="body" x="494" y="137.5">takes the step?</text>
 <rect class="box plain" x="260" y="180" width="200" height="80" rx="8"/>
 <text class="strong" x="274" y="203.5">After</text>
 <text class="body" x="274" y="225.5">Note the cost, send</text>
@@ -52,13 +52,13 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="flow" d="M575 180L575 159"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(575 152) rotate(-90)"/>
 <rect class="box plain" x="750" y="30" width="180" height="52" rx="8"/>
-<text class="strong" x="764" y="61">Anthropic</text>
+<text class="strong" x="764" y="61">Anthropic, key 1</text>
 <rect class="box plain" x="750" y="96" width="180" height="52" rx="8"/>
-<text class="strong" x="764" y="127">OpenAI and alikes</text>
+<text class="strong" x="764" y="127">Anthropic, key 2</text>
 <rect class="box plain" x="750" y="162" width="180" height="52" rx="8"/>
-<text class="strong" x="764" y="193">A plug-in</text>
+<text class="strong" x="764" y="193">OpenRouter</text>
 <rect class="box plain" x="750" y="228" width="180" height="52" rx="8"/>
-<text class="strong" x="764" y="259">Your own, in Go</text>
+<text class="strong" x="764" y="259">Your own</text>
 <path class="flow" d="M690 112L743 112"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(750 112) rotate(0)"/>
 <path class="flow" d="M750 254L697 254"/>

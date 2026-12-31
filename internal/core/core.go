@@ -30,6 +30,7 @@ import (
 	clusterspb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	livedocspb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/livedocs/v1"
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/answertests"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/livedocs"
@@ -52,6 +53,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/flow"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/guidance"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/outbound"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
@@ -72,6 +74,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 	_ "github.com/gstamatakis95/argus-knowledge-base/ports/jobs"
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search/opensearch"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
@@ -244,7 +247,12 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 		if err != nil {
 			return err
 		}
-		d.LLM, err = llmgateway.Build(ctx, llmgateway.Options{DB: x, Models: o.Config.Models, Own: o.Models})
+		ready, err := providers.Configured(ctx, o.Config.Models)
+		if err != nil {
+			return err
+		}
+		d.LLM, err = llmgateway.Build(ctx, llmgateway.Options{DB: x, Models: o.Config.Models,
+			Providers: append(ready, o.Models...), Open: typedIn(o.Config.Automations.PrivateHosts)})
 		if err != nil {
 			return err
 		}
@@ -252,6 +260,21 @@ func (d *Domains) openLLM(ctx context.Context, o Options) error {
 	d.Gen = d.LLM.Gateway
 	kset.InstallLLM(d.LLM.Gateway)
 	return nil
+}
+
+// typedIn makes the providers that people register while Argus runs. Unless private is set, none leads into the network
+// that Argus runs in.
+func typedIn(private bool) llmgateway.OpenFunc {
+	client := outbound.Client("model-provider", port.Timeout, private)
+	return func(ctx context.Context, info *gatewayv1.ProviderInfo, key func(context.Context) (string, error)) (
+		port.Provider, error) {
+		if info.GetUrl() != "" {
+			if err := outbound.CheckURL(info.GetUrl(), private); err != nil {
+				return nil, err
+			}
+		}
+		return providers.Open(ctx, providers.Config{ProviderInfo: info, Key: key, Client: client})
+	}
 }
 
 // openIndexOf opens the search schema and, when the operator named a search engine and the host brings no index of its
@@ -3995,7 +4018,11 @@ func (d *Domains) openRules(ctx context.Context, o Options) error {
 			k, err := d.Knowledge.For(ctx, s)
 			return rulesGraph{k}, err
 		}})
-	return err
+	if err != nil {
+		return err
+	}
+	d.LLM.KeepKeys(d.Rules.Secrets())
+	return nil
 }
 
 // followRules takes the matches of a scope and makes the runs. It runs in the background after a save.

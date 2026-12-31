@@ -9,7 +9,7 @@ const person = require("./lib/person.js")
 
 const SCREENS = ["overview", "ask", "entities", "facts", "graph", "timeline", "sources", "records", "clusters", "taxonomies", "live", "ontology", "glossary", "merge", "reasoner",
   "inbox", "alerts", "discussions", "review", "review?tab=suggestions", "review?tab=conflicts", "review?tab=schema", "proposals", "automations", "quality",
-  "trust", "tests", "history", "people", "connect", "guidance"]
+  "trust", "tests", "history", "people", "connect", "guidance", "models"]
 
 // ---- the keyboard alone ----
 async function keyboard({ page, here, open, settled, says, check, rpc }) {
@@ -100,10 +100,11 @@ const offered = page => page.locator(".page").evaluate(el => [...el.querySelecto
   .filter(x => x.getClientRects().length && !x.disabled)
   .map(x => (x.getAttribute("aria-label") || x.innerText || x.placeholder || x.title || "").trim()))
 
-// Makes what the screens show: a rule with a failed run, a connection, a run of tests. The run
+// Makes what the screens show: a rule with a failed run, a connection, a provider of models, a run of tests. The run
 // has ended when this returns, since only then a verdict can be corrected.
 async function material({ rpc }) {
   await rpc("RulesService/PutConnection", { name: "pager", kind: "webhook", url: "https://example.com/hook" })
+  await rpc("LLMGatewayService/PutProvider", { provider: { name: "shared-one", kind: "openai", url: "https://example.com/v1", models: [{ id: "one" }] } })
   const steps = [{ name: "note", tool: "log", with: { text: "It changed" } }, { name: "pause", wait: "P30D", with: {} }]
   await rpc("RulesService/SaveRule", { form: { name: "looked-at", title: "Looked at", kinds: ["argus.fact.added"], steps } })
   await rpc("RulesService/PublishRule", { id: "looked-at", now: true })
@@ -132,6 +133,7 @@ const places = ({ set, run }) => [
   ["one version", "history", "Compared with", ["Undo this version"]],
   ["the merges", "merge", "Twin two", ["Undo"]],
   ["what the agents learned", "guidance", "What the agents have learned", ["Forget", /^For example: rename client/]],
+  ["Models", "models", "shared-one", ["Change", "Remove", "Add a provider", "Limits of this workspace"]],
   ["one run", `tests/${set.id}?run=${run.id}`, "Who founded nobody?", [/^It is /, "Why"], ".res-head"],
 ]
 
@@ -172,6 +174,7 @@ async function onlyReads({ arrives, rpc, check }) {
   await lena.open("automations/new")
   await check("a viewer who opens the address of a new rule is told why not", () => lena.page.getByText("You may read rules, not write them").count())
   await check("nothing a viewer opened was refused", !refused.length, refused.join(", "))
+  await rpc("LLMGatewayService/DeleteProvider", { name: "shared-one" })
   await george.page.context().close()
   await lena.page.context().close()
 }

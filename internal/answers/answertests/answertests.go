@@ -1055,7 +1055,7 @@ func (g ModelGrader) Model(ctx context.Context, models *commonv1.Models) string 
 	if g.Gen == nil || !g.Ready(ctx) {
 		return ""
 	}
-	return port.Resolve(ctx, Step, models).GetModel()
+	return port.Settled(ctx, Step, models).GetModel()
 }
 
 // mark is one verdict in the model's answer.

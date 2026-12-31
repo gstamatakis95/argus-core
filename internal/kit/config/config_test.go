@@ -8,8 +8,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
+
+	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 )
 
 // write makes a file and returns its name.
@@ -37,11 +42,9 @@ const topic = "{kind: kafka, brokers: [b], topic: t, group: g"
 func TestRefused(t *testing.T) {
 	clear(t)
 	for text, says := range map[string]string{
-		"serch: {}":                                                     "serch",
-		"settings: {search: {rerank: none}}":                            "rerank",
-		"models: {providers: [{kind: gpt}]}":                            "is no kind",
-		"models: {providers: [{kind: http}]}":                           "needs a url",
-		"models: {providers: [{kind: anthropic, name: x}]}":             "name of its own",
+		"serch: {}":                          "serch",
+		"settings: {search: {rerank: none}}": "rerank",
+		"models: {providers: [{kind: openai, modles: []}]}":             "modles",
 		"models: {providers: [{kind: openai}, {kind: openai}]}":         "two are called",
 		"models: {providers: [{kind: openai, key_env: ARGUS_NOT_SET}]}": "ARGUS_NOT_SET",
 		"otlp: {headers_env: {x-key: ARGUS_NOT_SET}}":                   "ARGUS_NOT_SET",
@@ -65,20 +68,31 @@ func TestRefused(t *testing.T) {
 	}
 }
 
-// TestKeys adds a provider for each key that is set, and never sends such a key to another address.
+// TestKeys adds Anthropic when its key is set and nobody registered it. Each of several accounts gets its own key, and
+// none is sent to another address by accident.
 func TestKeys(t *testing.T) {
 	clear(t)
 	c, _, err := Load("", nil)
 	if err != nil || len(c.Models.Providers) != 0 {
 		t.Fatalf("without a key: %+v %v", c.Models, err)
 	}
-	t.Setenv(openaiKey, "k")
+	t.Setenv(anthropicKey, "k")
+	t.Setenv("OTHER_KEY", "k2")
 	if c, _, err = Load("", nil); err != nil || len(c.Models.Providers) != 1 || c.Models.Providers[0].Key != "k" {
 		t.Fatalf("with a key: %+v %v", c.Models, err)
 	}
-	c, _, err = Load(write(t, `models: {providers: [{kind: openai, url: "http://localhost:1"}]}`), nil)
-	if err != nil || len(c.Models.Providers) != 1 || c.Models.Providers[0].Key != "" {
-		t.Fatalf("with an address: %+v %v", c.Models, err)
+	c, _, err = Load(write(t, `models: {providers: [{kind: anthropic, url: "http://localhost:1"}, {name: usual,
+		kind: anthropic}, {name: other, kind: anthropic, key_env: OTHER_KEY, models: [{id: m, effort: low}]}]}`), nil)
+	if err != nil || len(c.Models.Providers) != 3 {
+		t.Fatalf("several of one kind: %+v %v", c.Models, err)
+	}
+	for i, want := range []string{"", "k", "k2"} {
+		if p := c.Models.Providers[i]; p.Key != want {
+			t.Errorf("%s has the key %q, want %q", p.Name, p.Key, want)
+		}
+	}
+	if m := c.Models.Providers[2].Models[0]; m.Id != "m" || m.Effort != "low" {
+		t.Errorf("the model of the third: %v", m)
 	}
 }
 
@@ -107,7 +121,18 @@ func TestTheGuideShowsTheWholeFile(t *testing.T) {
 	if err := c.check(); err != nil {
 		t.Error(err)
 	}
-	for _, name := range names(reflect.TypeFor[Config]()) {
+	all := append(names(reflect.TypeFor[Config]()), "key_env", "bearer")
+	for _, m := range []proto.Message{&gatewayv1.ProviderInfo{}, &gatewayv1.Model{}} {
+		fields := m.ProtoReflect().Descriptor().Fields()
+		for i := range fields.Len() {
+			all = append(all, string(fields.Get(i).Name()))
+		}
+	}
+	told := []string{"capabilities", "version", "own", "has_key", "changed_by", "changed_at"}
+	for _, name := range all {
+		if slices.Contains(told, name) {
+			continue
+		}
 		if !regexp.MustCompile(`(?m)\b` + name + `:`).MatchString(example) {
 			t.Errorf("the example does not show %s", name)
 		}

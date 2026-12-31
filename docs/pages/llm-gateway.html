@@ -2,12 +2,94 @@
 <p>Every call from Argus to a language model goes through one place, the LLM Gateway.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/llm-gateway-phone.svg">
 <img src="../diagrams/llm-gateway.svg" alt="A step calls the gateway. It checks, picks a model and provider, retries on errors and notes the cost."></picture>
+<p>There is one gateway. You <a href="#registering-a-provider">register the providers</a> behind it, and under each provider the models it may use. Argus never asks a provider for its list of models.</p>
 <p>It can do four things: <strong>generate</strong> text (with tools and structured output), <strong>stream</strong> it, <strong>embed</strong> text as vectors, and <strong>decide</strong> between fixed options.</p>
 
-<h2 id="choosing-a-model">Choosing a model</h2>
-<p>Each step has a sensible default. By default Haiku extracts and verifies, Opus decides on merges and hierarchy and grades <a href="answer-tests.html">answer tests</a>, and Fable grades the benchmarks. To change it, from the widest to the narrowest:</p>
+<h2 id="registering-a-provider">Registering a provider</h2>
+<p>A provider is one way to reach models: a name of your choice, a kind, a key, its limits and its models. It is not a company. Register as many of one kind as you have keys, for example one Anthropic key for people and one with other limits for long runs.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/providers-phone.svg">
+<img src="../diagrams/providers.svg" alt="One gateway with three registered providers behind it. Two are of the kind Anthropic, each with its own key, limits and models. The third is a server of your own."></picture>
+<p>Each one stands for itself. Its limits, its pause after a refusal and its spend are counted under its name, and the same model can be in several of them with other settings.</p>
+<table>
+<thead><tr><th>Who registers it</th><th>Where</th><th>Who can use it</th></tr></thead>
+<tbody>
+<tr><td>Whoever runs Argus</td><td><code>models.providers</code> in <a href="configuration.html#the-file">argus.yaml</a>, with the name of the variable that holds the key</td><td>All workspaces</td></tr>
+<tr><td>Whoever may manage the settings of a workspace</td><td>The screen <strong>Models</strong>, or the call <code>PutProvider</code>, while Argus runs</td><td>That workspace</td></tr>
+</tbody>
+</table>
+<img src="../img/models/providers.png" alt="The screen Models with two providers of one kind, each with its key, its limits and a table of its models">
+<p>The kinds:</p>
+<table>
+<thead><tr><th>Kind</th><th>What it is</th><th>What it needs</th></tr></thead>
+<tbody>
+<tr><td><code>anthropic</code></td><td>Claude, from Anthropic</td><td>A key. Without a list of models it has all current Claude models</td></tr>
+<tr><td><code>openai</code></td><td>OpenAI, or any server that speaks as it does</td><td>Models, a <code>url</code> for another server, and a key if that server wants one</td></tr>
+<tr><td><code>openrouter</code></td><td><a href="#openrouter">Many companies with one key</a></td><td>A key and models</td></tr>
+<tr><td><code>http</code></td><td>Plain JSON over HTTP, for a service of your own</td><td>A <code>url</code></td></tr>
+<tr><td><code>plugin</code></td><td>A <a href="../../examples/llm-plugin/README.md">program of your own in any language</a></td><td>A <code>url</code>. It can say itself which models it has</td></tr>
+</tbody>
+</table>
+<img src="../img/models/provider.png" alt="The form for a provider with two models. One of them is open, with its limits, prices and what it can do">
+<p>A model needs only its id. Everything else has a sensible default:</p>
+<table>
+<thead><tr><th>Setting of a model</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>name</code>, <code>description</code></td><td>What people see when they choose. The same id can be there twice under two names, such as one that thinks longer</td></tr>
+<tr><td><code>stands_for</code></td><td>The sizes it takes when nobody names a model: <code>fast</code>, <code>strong</code> or <code>judge</code>. The first model takes what no other stands for</td></tr>
+<tr><td><code>effort</code>, <code>temperature</code>, <code>options</code></td><td>How it is asked, unless a request says otherwise. <code>none</code> is for a model that takes no effort</td></tr>
+<tr><td><code>requests_per_minute</code>, <code>tokens_per_minute</code></td><td>Its own <a href="#limits">limit</a>, next to that of the provider</td></tr>
+<tr><td><code>answer_tokens</code>, <code>context_tokens</code></td><td>The longest answer, which no request can pass, and how much fits into a call</td></tr>
+<tr><td><code>input_usd</code>, <code>output_usd</code>, <code>cached_usd</code>, <code>long_prompt_times</code></td><td>Its price, for the <a href="#how-the-cap-holds">budget</a>. Those of Claude models are known</td></tr>
+<tr><td><code>features</code>, <code>embeds</code></td><td>What it can do, and whether it makes vectors in place of text</td></tr>
+</tbody>
+</table>
+<p>A program registers one in the same way:</p>
+<pre><code class="language-sh">curl http://localhost:8000/argus.llmgateway.v1.LLMGatewayService/PutProvider -H 'Content-Type: application/json' -d '{
+  "provider": {"name": "long-runs", "kind": "anthropic", "requests_per_minute": 50,
+    "models": [{"id": "claude-opus-5-6", "stands_for": ["strong"], "effort": "high"}, {"id": "claude-haiku-5-5"}]},
+  "key": "..."}'
+</code></pre>
+<p><code>Providers</code> lists them, and <code>DeleteProvider</code> takes one away together with its key.</p>
+<p><strong>Keys.</strong> A key that people enter is kept encrypted, which takes <code>ARGUS_SECRETS_KEY</code>. No screen and no call ever shows it again. It stays when you change limits or models. When the address or the kind changes, it has to be entered again, so that nobody can send it somewhere else.</p>
+
+<h3 id="who-takes-a-call">Who takes a call</h3>
 <ol>
-<li><code>settings.llm.models</code> in <a href="configuration.html#the-file">argus.yaml</a> for the whole deployment, with <code>model</code>, <code>effort</code> and <code>provider</code> for all steps or for one</li>
+<li>When a request names a provider, only that one is asked.</li>
+<li>Else the providers of the workspace come first, in the order of their names. As long as one of them has the model, nobody else is asked, and so nobody else pays.</li>
+<li>Then the providers of whoever runs Argus, in the order of <code>models.routes</code>, or by name when it is not set.</li>
+</ol>
+<p>When a provider fails, is over its limit or refuses, the next one that has the model is asked. A stream moves on only while nothing of its answer has arrived. Vectors always come from the providers in <code>argus.yaml</code>, because a whole search index has to be made by one model.</p>
+
+<h3 id="a-provider-of-your-own-in-go">A provider of your own in Go</h3>
+<p>A host that uses Argus <a href="architecture.html#swap-a-part">as a library</a> hands over its providers when it starts. Each implements <code>llmgateway.Provider</code> and one interface for each thing it can do: <code>Generator</code>, <code>Streamer</code>, <code>Embedder</code>, <code>Decider</code>.</p>
+<pre><code class="language-go">srv, err := server.Open(ctx, server.Options{
+	DatabaseURL: url,
+	Models:      []llmgateway.Provider{mine},
+})
+</code></pre>
+<p>Its <code>Info</code> says how it is registered: its name, limits and models, as above. The gateway does the rest, so a provider only passes a call on. It can stand in <code>models.routes</code> like any other, and no two may have the same name. The package <code>ports/llmgateway</code> has what most providers need: decisions by way of <code>Generate</code>, reading streams, and streams that break off. <code>providers.Claude()</code> in <code>ports/llmgateway/providers</code> has the current Claude models with their prices, for clouds that serve them.</p>
+
+<h3 id="openrouter">OpenRouter</h3>
+<p><a href="https://openrouter.ai">OpenRouter</a> serves the models of many companies with one key. Name the models you want to use, with the names of its <a href="https://openrouter.ai/models">list</a>:</p>
+<pre><code class="language-yaml">settings:
+  extraction: {backend: model}
+models:
+  providers:
+    - name: openrouter
+      kind: openrouter
+      key_env: OPENROUTER_API_KEY
+      requests_per_minute: 20
+      models:
+        - {id: anthropic/claude-haiku-5.5, stands_for: [fast]}
+        - {id: anthropic/claude-opus-5.6, stands_for: [strong, judge]}
+</code></pre>
+<p>The key itself stays in the environment, in the variable that <code>key_env</code> names.</p>
+<p>OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. That is what <code>requests_per_minute</code> is for: calls wait for their turn instead of being refused.</p>
+
+<h2 id="choosing-a-model">Choosing a model</h2>
+<p>Each step has a sensible default. A step asks for a size, and the model that <a href="#registering-a-provider">stands for it</a> takes it. With the Claude models Haiku extracts and verifies, Opus decides on merges and hierarchy and grades <a href="answer-tests.html">answer tests</a>, and Fable grades the benchmarks. To change it, from the widest to the narrowest:</p>
+<ol>
+<li><code>settings.llm.models</code> in <a href="configuration.html#the-file">argus.yaml</a> for the whole deployment, with <code>provider</code>, <code>model</code> and <code>effort</code> for all steps or for one</li>
 <li>the settings of a tenant or a namespace</li>
 <li><code>model</code>, <code>effort</code> or <code>models</code> on a single request</li>
 </ol>
@@ -17,7 +99,7 @@
 <h3 id="on-a-screen-of-the-workbench">On a screen of the workbench</h3>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/model-choice-phone.svg">
 <img src="../diagrams/model-choice.svg" alt="The gateway says which models are on offer. A person picks one on a screen, the call carries the choice, and the gateway checks it. Budget, limits and keys hold, and the answer says which model wrote it."></picture>
-<p>Each screen that asks a model has a list with the models to choose from and what a million tokens cost. The first entry is the standard one. The list is not there when no model is set up, or when there is only one.</p>
+<p>Each screen that asks a model has a list with the models to choose from and what a million tokens cost. The first entry is the standard one. A model that several providers have is there once for each of them, such as “claude-opus-5-6 on long-runs”. The list is not there when no model is set up, or when there is only one.</p>
 <img src="../img/models/ask.png" alt="The box for a question, with a list of models next to the button Model">
 <table>
 <thead><tr><th>Where you choose</th><th>For whom it counts</th></tr></thead>
@@ -25,26 +107,19 @@
 <tr><td>Ask, Clusters, Taxonomies, a summary, the runs on the Overview, a change in plain words</td><td>You, in this browser and namespace, until you choose another one</td></tr>
 <tr><td>A live document</td><td>The document. It is written with this model from then on, also by itself</td></tr>
 <tr><td>A run of answer tests, a labelling of documents</td><td>That run</td></tr>
-<tr><td>Prompts and guidance, under “Which model does what”, the names of topics, and the tray of uploads</td><td>Everybody in the namespace, and what runs by itself. It takes the right to manage settings</td></tr>
+<tr><td>Models, under “Which model does what”, the names of topics, and the tray of uploads</td><td>Everybody in the namespace, and what runs by itself. It takes the right to manage settings</td></tr>
 </tbody>
 </table>
 <img src="../img/models/everybody.png" alt="The panel Which model does what, with a list of models for each step">
 <p>The answer says which model wrote it. A chosen model is asked in the same way as any other: the <a href="#how-the-cap-holds">budget</a>, the <a href="#limits">limits</a>, the steps that are off and the key of the workspace all hold. When its provider fails, the call fails too. Argus does not ask another model without telling you.</p>
-<p>Without a setting, everything that the providers of a step name is on offer. To offer less, or a model that no provider names, list them in <code>settings.llm.choices</code>:</p>
-<pre><code class="language-yaml">settings:
-  llm:
-    choices:                # the standard model of each step is always there too
-      - {model: claude-haiku-5-5}
-      - {model: claude-opus-5-6}
-      - {provider: local, model: my-model}
-</code></pre>
-<p>Whoever may ask may choose a model on this list, but nothing else about it, such as the effort. Another model takes the right to manage settings. A live document keeps a model that you take off the list later, until somebody changes the document.</p>
-<p>A program does the same. <code>LLMGatewayService/Models</code> lists the choices for each step, and the header <code>Argus-Settings</code> carries one:</p>
+<p>On offer are exactly the <a href="#registering-a-provider">registered</a> models of the providers that could take the step. To offer less, register less.</p>
+<p>Whoever may ask may choose a model on this list, but nothing else about it, such as the effort. Another model takes the right to manage settings. A live document keeps its model until somebody changes the document.</p>
+<p>A program does the same. <code>LLMGatewayService/Models</code> lists the choices for each step with the settings of each model, and the header <code>Argus-Settings</code> carries one:</p>
 <pre><code class="language-sh">curl http://localhost:8000/argus.ask.v1.AskService/Ask -H 'Content-Type: application/json' \
   -H 'Argus-Settings: {"llm":{"models":{"steps":{"answer":{"provider":"anthropic","model":"claude-opus-5-6"}}}}}' \
   -d '{"question": "Who is on the Summit plan?", "mode": "model"}'
 </code></pre>
-<p>The header <code>x-argus-models</code> of the answer says which model took each step, such as <code>answer=claude-opus-5-6</code>. In Go, the interface is <code>llmgateway.Chooser</code>. The gateway implements it, and a host can put its own list there.</p>
+<p>The header <code>x-argus-models</code> of the answer says which model took each step, such as <code>answer=claude-opus-5-6</code>.</p>
 
 <h3 id="the-steps">The steps</h3>
 <p>These names go under <code>steps</code>. Most of them ask a model only when you turn that on, see <a href="algorithms.html">Swapping an algorithm</a>.</p>
@@ -92,77 +167,40 @@
 <p>The log lists the prompts it took from you. A name that Argus does not know, an empty file or a missing placeholder stops the start and says which file it is.</p>
 <p>The answer of a step has a fixed form, which the code reads. A prompt can change how well a model answers, but not which fields it answers with. <code>make bench-model</code> shows whether a change helped, see <a href="../../benchmarks/README.md">Benchmarks</a>.</p>
 
-<h2 id="choosing-a-provider">Choosing a provider</h2>
-<table>
-<thead><tr><th>Provider</th><th>What it needs</th></tr></thead>
-<tbody>
-<tr><td><code>anthropic</code></td><td><code>ANTHROPIC_API_KEY</code></td></tr>
-<tr><td><code>openai</code></td><td><code>OPENAI_API_KEY</code>, or an entry with a <code>url</code> under <code>models.providers</code> for any server that speaks the same API</td></tr>
-<tr><td>Your own</td><td>A <a href="../../examples/llm-plugin/README.md">plug-in in any language</a>, or <a href="#a-provider-of-your-own-in-go">a Go type</a> when you use Argus as a library</td></tr>
-</tbody>
-</table>
-<p><code>models.routes</code> lists them in order of preference. If the first fails, the next one is tried. A stream moves on only while nothing of its answer has arrived.</p>
-<p>Argus has no library of a cloud provider in it. Amazon Bedrock is part of <a href="https://github.com/gstamatakis95/argus-platform/blob/main/docs/pages/configuration.html#amazon-bedrock">argus-platform</a>, which adds it the way the next part shows.</p>
-
-<h3 id="a-provider-of-your-own-in-go">A provider of your own in Go</h3>
-<p>A host that uses Argus <a href="architecture.html#swap-a-part">as a library</a> hands over its providers when it starts. Each implements <code>llmgateway.Provider</code> and one interface for each thing it can do: <code>Generator</code>, <code>Streamer</code>, <code>Embedder</code>, <code>Decider</code>.</p>
-<pre><code class="language-go">srv, err := server.Open(ctx, server.Options{
-	DatabaseURL: url,
-	Models:      []llmgateway.Provider{mine},
-})
-</code></pre>
-<p>The name that its <code>Info</code> gives can stand in <code>models.routes</code>, like that of any other provider. No two may have the same name. The package <code>ports/llmgateway</code> has what most providers need: model names and their aliases, prices, decisions by way of <code>Generate</code>, and streams that break off. A provider that knows its prices should have a <code>Price</code> method, so that the <a href="#how-the-cap-holds">budget</a> can set money aside before a call.</p>
-
-<h3 id="openrouter">OpenRouter</h3>
-<p><a href="https://openrouter.ai">OpenRouter</a> serves the models of many companies with one key. It speaks the same API as OpenAI, so it is a provider of that kind in <a href="configuration.html#the-file"><code>argus.yaml</code></a>:</p>
-<pre><code class="language-yaml">settings:
-  extraction: {backend: model}
-  llm:
-    models:
-      all: {model: anthropic/claude-haiku-5.5}
-      steps:
-        curate: {model: anthropic/claude-opus-5.6} # another model for one step
-models:
-  providers:
-    - {name: openrouter, kind: openai, url: https://openrouter.ai/api/v1, key_env: OPENROUTER_API_KEY}
-  routes:
-    generate: [openrouter]
-    decide: [openrouter]
-</code></pre>
-<p>The key itself stays in the environment, in the variable that <code>key_env</code> names. Models have the names of OpenRouter's <a href="https://openrouter.ai/models">list</a>. It has a name of its own, so OpenAI can be used next to it.</p>
-<p>OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. Put that <a href="#limits">limit</a> in the file, so that calls wait for their turn instead of being refused.</p>
-
 <h2 id="limits">Limits</h2>
 <p>A limit says how many requests, tokens or both may go to models in a minute. A call over the limit <a href="#how-long">waits for its turn</a> when that comes soon, and fails at once when it does not. The workbench asks a second time before it saves a limit for a model that nobody here knows, because such a limit holds nothing back.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/rate-limits-phone.svg">
-<img src="../diagrams/rate-limits.svg" alt="A call passes the limits of its namespace, its workspace and everybody, one after the other, and then goes to the provider. When the provider refuses it, the model pauses for all."></picture>
+<img src="../diagrams/rate-limits.svg" alt="A call passes the limits of its namespace, its workspace and the key, one after the other, and then goes to the provider. When the provider refuses it, the model pauses for all who use that key."></picture>
 <table>
 <thead><tr><th>Whose calls count together</th><th>Who sets it</th><th>Where</th></tr></thead>
 <tbody>
-<tr><td>Everybody's</td><td>the operator</td><td><code>models.limits</code> in <a href="configuration.html#the-file">argus.yaml</a></td></tr>
-<tr><td>Those of each workspace</td><td>the operator</td><td>the same, with <code>each_workspace: true</code></td></tr>
-<tr><td>Those of one workspace</td><td>whoever manages the settings of the whole workspace</td><td>People, under Workspaces, or <code>SetLimits</code></td></tr>
+<tr><td>All calls with one key</td><td>whoever registers the provider</td><td><code>requests_per_minute</code> and <code>tokens_per_minute</code> of the <a href="#registering-a-provider">provider</a>, and of each of its models</td></tr>
+<tr><td>Those of each workspace</td><td>whoever runs Argus</td><td><code>models.limits</code> in <a href="configuration.html#the-file">argus.yaml</a></td></tr>
+<tr><td>Those of one workspace</td><td>whoever manages the settings of the whole workspace</td><td>Models, under Limits of this workspace, or <code>SetLimits</code></td></tr>
 <tr><td>Those of one namespace</td><td>whoever manages its settings</td><td><code>SetLimits</code> with <code>REACH_NAMESPACE</code></td></tr>
 </tbody>
 </table>
 <p>All of them hold at the same time, so a workspace can lower what it may use and never raise it. Limits are kept in the database: every process that uses the same one shares them. With <code>memory://</code> each process has limits of its own.</p>
 <pre><code class="language-yaml">models:
   limits:
-    - {provider: openrouter, model: openai/gpt-6-luna, requests_per_minute: 20} # what the provider allows
-    - {requests_per_minute: 100, each_workspace: true} # so that nobody uses up everything
+    - {requests_per_minute: 100} # each workspace, so that nobody uses up everything
+  providers:
+    - {name: team, kind: anthropic, requests_per_minute: 1000} # what this key allows, for everybody together
+    - {name: long-runs, kind: anthropic, key_env: LONG_RUNS_KEY, requests_per_minute: 50}
 </code></pre>
 <p>Leave out <code>model</code> to count all models of a provider together, and <code>provider</code> too to count everything. Agents read limits with the operation <code>get_model_limits</code> and change them with <code>set_model_limits</code>. A change reaches other processes within 5 seconds.</p>
-<p id="how-long"><strong>How long a call waits.</strong> A call that a person waits for gets a minute. After that it goes to the next provider of its route, or fails with an error that says which limit it was and when the next turn is. Jobs and extraction runs wait up to 15 minutes. A call whose turn is too far away fails at once and does not wait first. Ask then answers by its rules without a model, and says so with the reason below the answer.</p>
+<p id="how-long"><strong>How long a call waits.</strong> A call that a person waits for gets a minute. When no provider has room by then, it fails with an error that says which limit it was and when the next turn is. Jobs and extraction runs wait up to 15 minutes. A call whose turn is too far away fails at once and does not wait first. Ask then answers by its rules without a model, and says so with the reason below the answer.</p>
 <p><strong>How turns are given out.</strong> A tenth of the limit may come at once, and the rest is spread over the minute. Tokens are counted roughly before a call, from its prompt, and exactly once the answer is there. So calls under way can take tokens a little over their limit, while requests stay within it.</p>
-<p><strong>When a provider refuses.</strong> If a provider says that it gets too many calls (HTTP 429), that model pauses for everybody, also when no limit is set. The pause is as long as the provider asks, at most 15 minutes. If it names no time, the pause is 5 seconds and doubles with each refusal, up to a minute. A call with another provider on its route moves on at once. A refused call is not a failed one: it gets in line again until its time is up.</p>
+<p><strong>When a provider refuses.</strong> If a provider says that it gets too many calls (HTTP 429), that model pauses for all who use the same key, also when no limit is set. The same model with another key goes on. The pause is as long as the provider asks, at most 15 minutes. If it names no time, the pause is 5 seconds and doubles with each refusal, up to a minute. A call that another provider can take moves on at once. So does one that is over the limit of a provider. A refused call is not a failed one: it gets in line again until its time is up.</p>
 
 <h2 id="keeping-the-cost-down">Keeping the cost down</h2>
 <ul>
 <li><code>models.budget_usd</code> caps the spend of a run. Calls that belong to no run share a cap of their own, which starts again each calendar month (UTC).</li>
 <li>The vectors that find similar examples and properties for a text (<a href="algorithms.html#help-a-model-read">Help a model read</a>) are paid by the run too. When the model for them does not answer, words decide, and <code>ranked_by_words</code> in the statistics of the run says for how many texts.</li>
 <li>Calls that run at the same time cannot pass the cap together, also when they run in different processes on one database. Before a call is made, Argus sets aside the most it can cost: the prompt, and an answer as long as the call allows. When the call ends, its real cost takes the place of that sum. <a href="#how-the-cap-holds">How the cap holds</a> has the details.</li>
+<li><code>Spend</code> says what a run cost by step, by model and by provider, so two keys of one company can be told apart.</li>
 <li>When the cost of an answer cannot be written down, the answer is still returned, and the failure is logged and counted.</li>
-<li>A stream that breaks off is paid as well. It is recorded with the tokens the provider had reported. Where it had reported none, Argus estimates them from the text and uses the price of the model that was asked for. For a model that is neither a Claude model nor in <code>models.prices</code>, only the tokens are recorded.</li>
+<li>A stream that breaks off is paid as well. It is recorded with the tokens the provider had reported. Where it had reported none, Argus estimates them from the text and uses the price of the model that was asked for. For a model without a price, only the tokens are recorded.</li>
 <li>A step that is switched off can never reach a model. The gateway checks this itself.</li>
 <li>Tests never call a model.</li>
 <li>A direct call to the gateway names its own prompt, provider and budget, so it needs the right to manage settings. People who ask questions reach a model only through the steps of Argus.</li>
@@ -182,7 +220,7 @@ models:
 <p>A run therefore ends a little below its cap: the last call that could have passed it is not made. A cap smaller than what one call can cost lets no call through. Lower the call's longest answer (<code>max_tokens</code>) or raise the cap.</p>
 <p>Three things to know:</p>
 <ul>
-<li><strong>Prices.</strong> The cap can only count what has a price. A model that is neither a Claude model nor in <code>models.prices</code> counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap. OpenRouter does report one, so its real charges are what the ledger shows.</li>
+<li><strong>Prices.</strong> The cap can only count what has a price. A model that is registered without one, and is no Claude model, counts for nothing before its call. If its provider reports a cost, that cost counts afterwards, so calls at the same time can then pass the cap. OpenRouter does report one, so its real charges are what the ledger shows.</li>
 <li><strong>Crashes.</strong> What a process had set aside when it died counts for a while longer: 15 minutes. Then it is free again. What the provider charged for that call is not known and not counted.</li>
 <li><strong>Failed calls.</strong> A call that the provider refused, or that never reached it, gives back what was set aside. When the provider got the call and its answer was lost, by a timeout or a broken connection, it may charge for it all the same. Such a call counts with the estimated price of its prompt, and is tried once more at most. What the provider charged beyond that is not known, so a run with many lost answers can cost more than its cap. An answer that was paid and then refused, such as one with a tool use a hook does not allow, is counted.</li>
 </ul>
@@ -192,6 +230,6 @@ models:
 <p>If you write Go, these are the places that see it:</p>
 <ul>
 <li><strong>A hook.</strong> <code>AfterResponse</code> runs for successful answers only. <code>AfterBrokenStream</code> is a separate, optional interface for streams that broke off after they had cost something. The call has its error and its usage, and no response. <code>OnError</code> runs after it, as for every failure. <code>AfterAttempt</code> ends every attempt, whatever came of it. The budget uses it to record the cost.</li>
-<li><strong>A provider.</strong> Return a <code>*llmgateway.BrokenStream</code> with the usage you know of as the error of <code>Stream</code>. Do not send a final event for it. Without it the usage is estimated. A provider that knows its prices has a <code>Price</code> method, which the budget asks before a call.</li>
+<li><strong>A provider.</strong> Return a <code>*llmgateway.BrokenStream</code> with the usage you know of as the error of <code>Stream</code>. Do not send a final event for it. Without it the usage is estimated. The price is that of the registered model.</li>
 <li><strong>A plug-in.</strong> Written in Go, it does the same. In another language, add an <code>argus.llmgateway.v1.Usage</code> message as a detail of the error.</li>
 </ul>

@@ -85,6 +85,9 @@ type Rules struct {
 	behind *sync.Map
 }
 
+// Secrets is where the secrets of connections are, which holds the keys of model providers too.
+func (r *Rules) Secrets() secrets.Store { return r.o.Secrets }
+
 // Open opens the service over its schema, which is migrated already.
 func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Rules, error) {
 	st, err := store.Open(ctx, d, s, Tables()...)

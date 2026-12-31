@@ -1,8 +1,9 @@
 // Prompts and guidance: what people tell the models in their own words, with the whole prompt it goes into, what the
 // service has learned from people, and plain-language edits. GuideButton opens the prompts on any other screen.
-import { named, html, useState, useEffect, useRef, act, useData, Loading, Modal, bus, when, plural, href, Empty, settingsCall, ontologyCall, reviewCall, rows, gatewayCall, ModelPick, stepsOf } from "./ui.js"
+import { named, html, useState, useEffect, useRef, act, useData, Loading, Modal, bus, when, plural, href, Empty, settingsCall, ontologyCall, reviewCall, rows, ModelPick, stepsOf } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { can, useTeam } from "./team.js"
+import { STEP } from "./models.js"
 
 const GROUP = { forbid_type: "Schema", forbid_property: "Schema", force_parent: "Schema", rejected_op: "Schema", must_link: "Names", cannot_link: "Names", type_example: "Names", forbid_entity: "Names",
   block_fact: "Facts", predicate_status: "Facts", fact_example: "Facts" }
@@ -53,13 +54,6 @@ function Rules() {
           ${can("steward") && html`<button class="btn sm quiet" onClick=${async () => await askFirst("Forget this rule?", "The agents may repeat the mistake it prevents.", "Forget the rule") && act(() => reviewCall("DeleteRule", { id: r.id }), "Forgot the rule")}>Forget</button>`}</div>`)}</div>`)}</div>`
     }}<//></section>`
 }
-
-// What each model step does, for people.
-const STEP = { extract: "Reading a text", cluster: "Grouping names", canon_types: "Sorting kinds of things", canon_preds: "Sorting relations", define: "Writing a definition", same_concept: "Comparing two classes or properties",
-  choose_parent: "Choosing a parent class", taxonomy: "Arranging classes", questions: "Asking what a text answers", repair: "Finding a better property", curate: "Editing the ontology on request", contradict: "Comparing two facts", summarize: "Writing a summary", answer: "Answering a question", reflect: "Reflecting on a question", document: "Writing a document",
-  rerank: "Ordering what a search found", verify: "Checking a fact against its text", grade: "Grading an answer", ask_model: "Answering in an automation", investigate: "Investigating in an automation",
-  name_topics: "Naming clusters", read_pattern: "Naming the fields of a pattern", explain_cluster: "Explaining a cluster", check_clusters: "Checking clusters", regroup_clusters: "Grouping clusters by a wish", report_clusters: "Reporting what changed",
-  draft_labels: "Proposing labels", label_documents: "Labelling documents", subjects: "Changing a taxonomy", file_documents: "Filing documents" }
 
 // A prompt with what people say in it marked.
 function Marked({ text, said }) {
@@ -162,20 +156,10 @@ export function GuideDialog() {
     <div class="row"><a class="link small" href=${href("guidance")} onClick=${close}>All prompts</a><span class="grow"></span><button class="btn" onClick=${close}>Close</button></div></div><//>`
 }
 
-// Which model does which step in this namespace, for all of its people and for what runs by itself.
-function Models() {
-  const state = useData(() => gatewayCall("Models"), [])
-  const all = state.data?.steps || [], steps = Object.keys(STEP).map(name => all.find(s => s.step === name)).filter(s => s?.standard)
-  if (!steps.length) return null
-  return html`<section class="panel" id="models"><header><h2>Which model does what</h2></header>
-    <p class="help guide-lede">This holds for everybody here, and for what runs by itself, such as reading a new file. On the screens that ask a model you can choose another one for yourself.</p>
-    <div class="body model-steps">${steps.map(s => s.choices.length > 1 ? html`<${ModelPick} key=${s.step} saved steps=${[s.step]} label=${STEP[s.step]}/>` : html`<p><span>${STEP[s.step]}</span><span class="dim">${s.standard.id}</span></p>`)}</div></section>`
-}
-
 export function GuidanceView() {
   return html`<div>
     <${PageHead} title="Prompts and guidance" lede="Tell the models what matters to you, read the whole prompt, and prune what the agents learned from your corrections."/>
     <div class="stack g4"><section class="panel"><header><h2>Your prompts</h2></header>
       <p class="help guide-lede">Your text goes into every call to a model for that part, in this namespace only. The rules about sources and quotes always hold. Facts that were read before stay as they are until a document is read again.</p>
-      <${Parts}/></section><${Models}/><${Rules}/>${can("steward") && html`<${Curator}/>`}</div></div>`
+      <${Parts}/></section><${Rules}/>${can("steward") && html`<${Curator}/>`}</div></div>`
 }

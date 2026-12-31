@@ -75,7 +75,7 @@
 <p>Low separation in the whole table says that the number of topics does not fit. Try a few others and keep the one whose topics make sense to you. The number that Argus suggests is a start.</p>
 
 <h2 id="meaning-or-words">Meaning or words</h2>
-<p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Name the model under <code>embed_model</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
+<p>With an embedding model, topics come from meaning: "cannot sign in" and "locked out of my account" can be in one topic. Register the model with <code>embeds: true</code> and set <code>search.embedder</code> to <code>llm</code> in <a href="configuration.html#the-file">the settings</a>. A model on your own machine works too.</p>
 <p>The model reads one document of each wording, once. The screen says how far it is. Until it is done, topics come from words.</p>
 <p>Without an embedding model, topics come from the words that documents share. That works when a subject has words of its own and misses what is worded in another way. Patterns never need a model.</p>
 <h3 id="which-embedding-model">Which embedding model</h3>

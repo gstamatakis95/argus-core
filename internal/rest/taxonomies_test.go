@@ -34,6 +34,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
+	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
@@ -450,7 +452,7 @@ func (*scripted) answer(first string, in map[string]any) map[string]any {
 // modelled serves the API with a stand-in for a model, which the taxonomies ask at every stage.
 func modelled(t *testing.T) (client, *scripted) {
 	t.Helper()
-	dom, err := llmgateway.Build(t.Context(), llmgateway.Options{})
+	dom, err := llmgateway.Build(t.Context(), llmgateway.Options{Providers: []port.Provider{providers.NewHash(0)}})
 	if err != nil {
 		t.Fatal(err)
 	}

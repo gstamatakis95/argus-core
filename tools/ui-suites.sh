@@ -68,9 +68,13 @@ run_one() {
   then
     node tests/ui/plugins/model.js $((port + 700)) >"$work/$s.plugin.log" 2>&1 &
     plugin=$!
-    flags+=(--set "models.providers=[{name: stand-in, kind: openai, url: 'http://127.0.0.1:$((port + 700))',
-      models: {claude-haiku-5-5: small, claude-opus-5-5: large, claude-fable-5-2: large, medium: medium}}]"
-      --set 'models.routes={generate: [stand-in]}' --set 'models.prices={small: [0.25, 1.25], medium: [3, 15], large: [5, 25]}')
+    # people add providers with keys, which are stored, and the stand-in is on this machine
+    env_extra=("ARGUS_SECRETS_KEY=$(head -c 32 /dev/urandom | base64)" "UI_MODEL_URL=http://127.0.0.1:$((port + 700))")
+    flags+=(--set automations.private_hosts=true --set "models.providers=[{name: stand-in, kind: openai, url: 'http://127.0.0.1:$((port + 700))',
+      models: [{id: small, stands_for: [fast], input_usd: 0.25, output_usd: 1.25, context_tokens: 200000,
+          answer_tokens: 64000, description: 'Quick and cheap, for many short calls', features: [FEATURE_TOOLS]},
+        {id: large, stands_for: [strong, judge], input_usd: 5, output_usd: 25},
+        {id: medium, input_usd: 3, output_usd: 15}]}]")
   fi
   [ -z "$os" ] || flags+=(--set "search_url=$os?prefix=$db")
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
@@ -89,7 +93,7 @@ run_one() {
     sleep 1
   done
   mkdir -p "$shots/$s"
-  node "tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
+  env "${env_extra[@]}" node "tests/ui/$s.js" "http://127.0.0.1:$port" "$shots/$s" >"$work/$s.out" 2>&1
   rc=$?
   kill "$pid" $plugin 2>/dev/null
   wait "$pid" 2>/dev/null

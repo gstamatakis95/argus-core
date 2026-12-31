@@ -12,14 +12,15 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
-	models "github.com/gstamatakis95/argus-knowledge-base/internal/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/porttest"
 )
 
 // TestEcho dials the plug-in and calls stream, embed and decide on it.
 func TestEcho(t *testing.T) {
 	calls := rpc.NewServer(nil)
-	calls.Mount(models.ProviderCalls(echo{emb: textutil.NewLabelEmbedder(8)})...)
+	calls.Mount(providers.Calls(echo{emb: textutil.NewLabelEmbedder(8)})...)
 	srv := httptest.NewServer(calls.Mux)
 	defer srv.Close()
 	ctx := context.Background()
@@ -27,6 +28,7 @@ func TestEcho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	porttest.Model(t, p)
 	if len(p.Info().GetCapabilities()) != 3 {
 		t.Fatalf("capabilities %v", p.Info())
 	}
