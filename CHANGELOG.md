@@ -55,6 +55,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Messages name things and not ids.** A refused edit of the ontology says “account” and not `cls_0e2e`, and that something is retired or was merged into what. When a model fails, people read whether the provider did not answer, refused the call or is over a limit. Its address and its answer are in the log of the server only.
 - **A web hook says what changed.** Its event carries the change, unless a rule gives data of its own. It used to be empty.
 - **What left the graph leaves the list of entities, and comes back as the same row.** After a source was removed, or a kind of record was taken out, its entities stood in Entities without a fact, and a second time once they came back.
+- **Tables with the same columns are read the same way.** The rows of a second sheet became things of a kind called "name" and lost their facts, because only the name of the first file said what its rows are.
 
 ### Removed
 

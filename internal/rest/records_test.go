@@ -490,6 +490,29 @@ func TestWhatComesBackIsTheSameEntity(t *testing.T) {
 	l.want(reflect.DeepEqual(l.listed(), was), "read again: %v, before %v", l.listed(), was)
 }
 
+// TestASecondTableWithTheSameColumns reads two tables of people, in either order.
+func TestASecondTableWithTheSameColumns(t *testing.T) {
+	people := "Name,Employer,City,Role\nHelga Brandt,Nordlicht Raumfahrt GmbH,Bremen,Engineer\n" +
+		"Ole Jansen,Nordlicht Raumfahrt GmbH,Kiel,Pilot\nMaria Papadopoulou,ELDO,Athens,Engineer\n"
+	staff := "Name,Employer,City,Role\nZeta Quux,Quuxwerk AG,Linz,Engineer\nYpsilon Quux,Quuxwerk AG,Graz,Pilot\n" +
+		"Xi Quux,Brenner AG,Wien,Cook\n"
+	for _, order := range [][2]string{{"people.csv", "staff.csv"}, {"staff.csv", "people.csv"}} {
+		d, srv := serve(t)
+		l := client{t: t, d: d, srv: srv}
+		text := map[string]string{"people.csv": people, "staff.csv": staff}
+		for _, name := range order {
+			l.table(name, text[name])
+		}
+		said := l.stated()
+		l.want(len(said) == 18, "%v: %d facts: %q", order, len(said), said)
+		classes := map[string]bool{}
+		for _, e := range l.items("KnowledgeService/ListEntities", nil) {
+			classes[fmt.Sprint(e["class"])] = true
+		}
+		l.want(len(classes) == 1, "%v: classes %v", order, classes)
+	}
+}
+
 // kindCalled is the kind with a name.
 func (l client) kindCalled(name string) *pb.Kind {
 	l.t.Helper()

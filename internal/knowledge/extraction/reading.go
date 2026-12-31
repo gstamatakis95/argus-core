@@ -907,6 +907,7 @@ func (pp *population) unmap(docID, kind, label, context string) {
 // document plans what one document's extraction adds to the knowledge base: it asks the backend what it has to and
 // lines up the writes, and writes nothing itself.
 func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
+	sameTables([]*DocExtraction{dx}, pp.o)
 	tidyRefs([]*DocExtraction{dx}, func(word string) bool { return pp.mapClass(word) != "" })
 	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}, said: map[string]bool{}}
 	pp.typesOf(dx, s)
@@ -2200,6 +2201,84 @@ func tidyRefs(dxs []*DocExtraction, known func(word string) bool) {
 	}
 	for _, dx := range dxs {
 		dx.asValues(t.idle)
+	}
+}
+
+// anyRow are the row types that say nothing: the first column of the table is only called so. See rowType.
+var anyRow = []string{"name", "title"}
+
+// tableKinds are the kinds of thing that tables can be about, by their word, each with the columns it has.
+type tableKinds map[string]strset
+
+// add notes a column of a kind.
+func (t tableKinds) add(word, column string) {
+	if t[word] == nil {
+		t[word] = strset{}
+	}
+	t[word][knowledge.PredKey(column)] = true
+}
+
+// like is the kind that has most of some columns, two at least, empty when there is none. Words says which kinds count.
+func (t tableKinds) like(columns strset, words func(string) bool) string {
+	best, most := "", 0
+	for _, word := range basic.SortedKeys(t) {
+		n := 0
+		for c := range columns {
+			if t[word][c] {
+				n++
+			}
+		}
+		if words(word) && n >= 2 && 2*n > len(columns) && n > most {
+			best, most = word, n
+		}
+	}
+	return best
+}
+
+// ofClasses are the classes that are there, with the names of their properties and of those of the classes above.
+func ofClasses(o *registry.Ontology) tableKinds {
+	out := tableKinds{}
+	for _, c := range o.ActiveClasses() {
+		for _, p := range o.PropertyList() {
+			if p.Status != "accepted" || !o.IsA(c.ID, p.Domain) {
+				continue
+			}
+			for _, name := range append([]string{p.Label}, p.Aliases...) {
+				out.add(c.Label, name)
+			}
+		}
+	}
+	return out
+}
+
+// sameTables files the rows of tables with the same columns under one kind. A table that does not say what its rows
+// are takes the class that has its columns, or else the kind of another table that was read with it. And where such a
+// table came first and made a class called "name", a later table that says what its rows are joins that class.
+func sameTables(dxs []*DocExtraction, o *registry.Ontology) {
+	classes, names, tables, here := ofClasses(o), classNames(o), make([]tableKinds, len(dxs)), tableKinds{}
+	anyKind := func(word string) bool { return slices.Contains(anyRow, textutil.NormLabel(word)) }
+	for i, dx := range dxs {
+		tables[i] = tableKinds{}
+		for _, f := range dx.Facts {
+			if strings.HasPrefix(f.Quote, "|") && f.SubjectType != "" {
+				tables[i].add(f.SubjectType, f.Predicate)
+				here.add(f.SubjectType, f.Predicate)
+			}
+		}
+	}
+	for i, dx := range dxs {
+		to := map[string]string{}
+		for word, columns := range tables[i] {
+			known := names[textutil.NormLabel(word)] != ""
+			switch {
+			case anyKind(word):
+				says := func(w string) bool { return !anyKind(w) }
+				to[word] = cmp.Or(classes.like(columns, says), here.like(columns, says))
+			case !known:
+				to[word] = classes.like(columns, anyKind)
+			}
+		}
+		dx.relabel(func(_, label string) string { return cmp.Or(to[label], label) })
 	}
 }
 
