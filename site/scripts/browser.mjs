@@ -89,6 +89,7 @@ async function live() {
   const app = page.frameLocator("iframe")
   await app.getByRole("button", { name: "Ask it" }).click()
   expect("the live demo answers a question", await shows(app, "That holds since", 20000))
+  await app.getByRole("button", { name: "Go to a screen" }).click()
   await app.getByRole("link", { name: "Sources" }).click()
   for (const file of ["q4-renewals.md", "northwind-account-review.pdf", "copperfield-onboarding.docx"]) {
     await app.getByTestId("file-input").first().setInputFiles(path.join(SITE, "../data/samples/drop", file))
