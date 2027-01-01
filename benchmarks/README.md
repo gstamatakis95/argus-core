@@ -167,7 +167,7 @@ Point the harness at the proxy with `OPENAI_BASE_URL=http://127.0.0.1:8099/v1`. 
 <img src="../docs/diagrams/agent-test.svg" alt="Jobs go to a script or to a model. Both use the same tools of an argus with sample data, and what they hand in is scored on four counts"></picture>
 
 - **Without a model** a script does each job in the fewest calls that work. It says nothing about how clever an agent is. It fails when a tool can no longer do its job, and it shows when answers grow, because an agent pays for every token it reads.
-- **With a model** (`make bench-model S=agents`) the model gets the tools and finds its own way, once with the skill of the [plugin](../plugins/argus/skills/argus/SKILL.md) and once without. The difference is what the skill is worth.
+- **With a model** (`make bench-model S=agents`) the model gets the tools and finds its own way, once with the skill of the [plugin](../plugins/argus-knowledge-base/skills/argus/SKILL.md) and once without. The difference is what the skill is worth.
 - **A source counts only when it was read.** An id that no tool gave the agent is made up, and the answer scores as unsourced.
 
 It always runs in memory, also with `PG=1`.
