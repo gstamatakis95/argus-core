@@ -1333,12 +1333,13 @@ func backendName(ctx context.Context) string {
 // Files that people drop: taking one in, and what became of it.
 
 // dropOf is the file of an upload. It is the body as it is, or the one file in a form, whose fields may name it and its
-// day as the address can.
+// day as the address can. Plain text without a name is a text that somebody wrote or pasted, and may have a title.
 func dropOf(c *call) (ingest.Drop, error) {
 	d := ingest.Drop{Name: c.q("name", ""), Data: c.body, By: callerName(c.who, c.r.Header),
-		Modified: c.q("modified", "")}
+		Modified: c.q("modified", ""), Title: c.q("title", "")}
 	kind, params, _ := mime.ParseMediaType(c.r.Header.Get("Content-Type"))
 	if kind != "multipart/form-data" {
+		d.Text = kind == "text/plain" && d.Name == ""
 		return d, nil
 	}
 	files, form := 0, multipart.NewReader(bytes.NewReader(c.body), params["boundary"])

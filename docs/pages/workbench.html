@@ -112,9 +112,9 @@ curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService
 <p><strong>When it is refused.</strong> The two names differ, there is no such namespace, it is <code>default</code>, or it is still being filled or cloned. Wait until the clone is ready, then try again.</p>
 
 <h2 id="adding-files">Adding files</h2>
-<p>Drag files or folders onto any screen.</p>
+<p>Drag files or folders onto any screen, or press <strong>Add files</strong> under Sources. For words that are in no file, press <a href="#adding-a-text"><strong>Add text</strong></a>.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/files-phone.svg">
-<img src="../diagrams/files.svg" alt="Drop, store, read, learn, extract. A file can be refused with a reason or recognised as a duplicate."></picture>
+<img src="../diagrams/files.svg" alt="Drop or paste, store, read, learn, extract. A file can be refused with a reason or recognised as a duplicate."></picture>
 <p>A tray shows how far each file is, and keeps going if you leave the page.</p>
 <table>
 <thead><tr><th>File</th><th>What is kept</th></tr></thead>
@@ -130,6 +130,17 @@ curl -u admin:admin -X POST localhost:8080/argus.namespaces.v1.NamespacesService
 </table>
 <p>Only the text is kept, not the original file. The same file twice is recognised and read once. A changed file with the same name becomes a new revision of the source. Email files, pictures and sound are not read.</p>
 <img src="../img/drop/02-progress.png" alt="Three files being read">
+
+<h3 id="adding-a-text">Adding a text</h3>
+<p>Write or paste notes, an email, a page or a call. It is read the same way as a file.</p>
+<img src="../img/drop/add-text.png" alt="The dialog for a text, with its title and its day">
+<ul>
+<li><strong>Title.</strong> Without one, the text is called by its first heading, else by its first line.</li>
+<li><strong>The day it is from.</strong> “Since March” is read relative to it, and it counts for facts that name no day. Left empty, it is today.</li>
+<li><strong>Calls.</strong> When two people take turns in lines such as <code>Dana: hello</code>, Argus keeps who said what.</li>
+<li><strong>Each text is a source of its own</strong>, even when two have the same title. The same words twice are read once. To correct a text, remove it under Sources and add it again.</li>
+</ul>
+<p>What you typed stays in the dialog when you close it, until you add it or reload the page.</p>
 
 <h3 id="spreadsheets">Spreadsheets</h3>
 <p>A sheet needs no preparation when its first row names the columns.</p>

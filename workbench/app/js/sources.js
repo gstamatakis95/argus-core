@@ -2,14 +2,16 @@
 // checked against the words around it.
 import { named, factValue, html, Choice, useState, useEffect, useRef, useMemo, act, useData, Loading, Pager, Modal, bus, href, go, plural, StatusPicker, Empty, Drawer, can, sourceCall } from "./ui.js"
 import { PageHead, KeysButton, Pane, useCursor, useKeys } from "./parts.js"
-import { AddFiles, RecentUploads, fileKind } from "./uploads.js"
+import { AddFiles, AddText, RecentUploads, fileKind } from "./uploads.js"
 import { Triple, FactBody } from "./facts.js"
 import { GuideButton } from "./guidance.js"
 
 const TYPE = { transcript: "Call transcript", page: "Page" }
+const isText = x => /^text:/.test(x.source_ref || "")
 // A source that was added by hand says what kind of file it was.
 const typeOf = x => {
   const up = /^upload:/.test(x.source_ref || ""), kind = up && fileKind(x.source_ref.split("#")[0])   // after # comes which record of the file
+  if (isText(x) && x.source_type === "page") return "Text"
   return up && x.source_type === "page" ? kind : (TYPE[x.source_type] || x.source_type) + (up ? ` (${kind})` : "")
 }
 
@@ -36,7 +38,7 @@ export function SourcesView({ query }) {
   useKeys([...list.keys, [["o", "Enter"], "Read it", () => picked && go("sources", picked.id)]])
   return html`<div>
     <${PageHead} title="Sources" lede="The transcripts, pages and files the agents read. Open one to see exactly which words each fact came from.">
-      <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddFiles}/><//>
+      <${GuideButton} parts=${["facts", "entities", "about"]}/><${AddText}/><${AddFiles}/><//>
     <div class="toolbar">
       <form onSubmit=${e => {
         e.preventDefault()
@@ -45,7 +47,7 @@ export function SourcesView({ query }) {
       <${Choice} label="Type">${[["", "All"], ["transcript", "Calls"], ["page", "Pages"]].map(([k, l]) => html`<button aria-pressed=${q.source_type === k} onClick=${() => set({ source_type: k })}>${l}</button>`)}<//><span class="grow"></span><${KeysButton}/>
     </div>
     ${can("sources.upload") && html`<div class="dropzone"><svg width="16" height="16" viewBox="0 0 44 44" aria-hidden="true"><path d="M12 5h14l8 8v26H12z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M23 34V20m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, spreadsheets, Markdown, text, web pages, JSON and call transcripts are read and extracted right away, you correct the result afterwards.</span></div>`}
+      <span><b>Drop files anywhere on this window to add them.</b> PDF, Word, slides, spreadsheets, Markdown, text, web pages, JSON and call transcripts are read right away. No file? Press <b>Add text</b>.</span></div>`}
     <${RecentUploads}/>
     <${Loading} state=${state}>${d => d.items.length ? html`<div class="beside"><div class="slim"><div class="panel"><table class="list">
       <thead><tr><th>Title</th><th>Type</th><th>Date</th><th class="r">Facts</th><th class="r">Entities</th></tr></thead>
@@ -54,7 +56,7 @@ export function SourcesView({ query }) {
         <td class="dim">${typeOf(x)}</td><td class="dim num">${x.date || ""}</td><td class="r num">${x.facts}</td><td class="r num">${x.entities}</td></tr>`)}</tbody></table></div>
       ${state.data && html`<${Pager} total=${state.data.total} offset=${+q.offset} limit=${limit} noun="source" onChange=${o => go("sources", null, { ...q, offset: o })}/>`}</div>
       <${Pane} label="The picked source" ...${list.pane}>${picked && html`<${InShort} x=${picked}/>`}<//></div>`
-      : html`<div class="panel"><${Empty} title=${q.q ? `No source contains “${q.q}”` : "No sources yet"} inside>${q.q ? "Try a shorter phrase." : "Drop files on this window, or choose them with Add files. They are read and extracted right away."}<//></div>`}<//>
+      : html`<div class="panel"><${Empty} title=${q.q ? `No source contains “${q.q}”` : "No sources yet"} inside>${q.q ? "Try a shorter phrase." : "Drop files on this window, choose them with Add files, or paste a text with Add text. They are read and extracted right away."}<//></div>`}<//>
   </div>`
 }
 
@@ -213,7 +215,7 @@ export function DocumentView({ id, query, graph }) {
     const used = new Set(doc.mentions.map(m => m.class_id))
     const shown = active.size ? order.filter(f => active.has(f)) : order
     return html`<div>
-      <${PageHead} title=${doc.title} back=${[["Sources", href("sources")], [typeOf(doc)]]} lede=${`${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.`} meta=${html`${doc.meta.upload && html`<p class="small dim mt1">Added by ${named(doc.meta.upload.by)} as ${doc.meta.upload.name}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.meta.hidden_sheets ? `, without ${plural(doc.meta.hidden_sheets, "hidden sheet")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}`}>
+      <${PageHead} title=${doc.title} back=${[["Sources", href("sources")], [typeOf(doc)]]} lede=${`${doc.meta.date || ""}${doc.meta.participants ? " with " + doc.meta.participants.map(p => p.name).join(" and ") : ""}. ${plural(order.length, "fact")} and ${plural(new Set(doc.mentions.map(m => m.entity_id)).size, "entity", "entities")} came from this source.`} meta=${html`${doc.meta.upload && html`<p class="small dim mt1">Added by ${named(doc.meta.upload.by)} ${isText(doc) ? "as a text" : `as ${doc.meta.upload.name}`}${doc.meta.pages ? `, ${plural(doc.meta.pages, "page")}` : ""}${doc.meta.hidden_sheets ? `, without ${plural(doc.meta.hidden_sheets, "hidden sheet")}` : ""}${doc.revision > 1 ? `, revision ${doc.revision}` : ""}.${" "}${doc.meta.date_source === "document" ? "Dated by the file itself." : doc.meta.date_source === "file" ? isText(doc) ? "Dated by who added it." : "Dated by when the file was last changed." : "Dated by the day it was added."}</p>`}`}>
         ${doc.meta.record && html`<a class="btn" href=${href("records", doc.id)}>See its fields</a>`}
         <${GuideButton} parts=${["facts", "entities"]}/>${can("sources.delete") && html`<button class="btn danger" onClick=${() => setRemoving(true)}>Remove this source</button>`}<//>
       ${removing && html`<${Modal} title="Remove this source?" onClose=${() => setRemoving(false)}>

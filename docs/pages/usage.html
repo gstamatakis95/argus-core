@@ -31,6 +31,7 @@ argus version                     # print the version
 <thead><tr><th>You want to</th><th>Call</th></tr></thead>
 <tbody>
 <tr><td>Add a file (PDF, Word, slides, Excel, CSV, Markdown, HTML, calls)</td><td><code>curl -u admin:admin --data-binary @call.txt "$ARGUS/ui/uploads?name=call.txt"</code>: it is read and extracted in the background. A form with one file works too: <code>curl -u admin:admin -F file=@call.txt "$ARGUS/ui/uploads"</code></td></tr>
+<tr><td>Add a text that is in no file</td><td><code>curl -u admin:admin -H 'content-type: text/plain' --data-binary 'Acme is on the Gold plan.' "$ARGUS/ui/uploads?title=Note"</code>: plain text without a <code>name</code>. <code>title</code> and <code>modified</code>, the day it is from, can be left out</td></tr>
 <tr><td>Find schema changes, then extract facts, over every document</td><td><code>ExtractionService/StartDiscovery</code>, then <code>StartPopulation</code></td></tr>
 <tr><td>Add many entries, or listen to Kafka</td><td><code>argus load</code>, see <a href="entries.html">Loading many entries</a>, or <code>streams</code> in <code>argus.yaml</code>, see <a href="streams.html">Listening to Kafka</a></td></tr>
 <tr><td>Ask a question</td><td><code>argus.ask.v1.AskService/Ask</code> with <code>{"question": "Which plan is Acme on?"}</code></td></tr>
