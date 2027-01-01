@@ -538,7 +538,7 @@ var Metrics = map[string]Metric{
 // is not wrapped here.
 
 // Client has every request of a client reported. peer says what is on the other side in a fixed word, such as
-// opensearch. Neither the address nor what is sent is reported, since a webhook has its secret in the path.
+// model-provider. Neither the address nor what is sent is reported, since a webhook has its secret in the path.
 func Client(peer string, c *http.Client) *http.Client {
 	next := c.Transport
 	if next == nil {

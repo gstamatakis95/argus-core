@@ -54,8 +54,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="146" y="417">in any language</text>
 <text class="small" x="26" y="437">Rerank service</text>
 <text class="body" x="146" y="437">in the format of Cohere</text>
-<text class="small" x="26" y="457">Search engine</text>
-<text class="body" x="146" y="457">OpenSearch</text>
+<text class="small" x="26" y="457">Search</text>
+<text class="body" x="146" y="457">another Postgres</text>
 <text class="small" x="26" y="477">Queue</text>
 <text class="body" x="146" y="477">Kafka, or what speaks</text>
 <text class="body" x="146" y="497">like it</text>

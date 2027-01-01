@@ -1,11 +1,11 @@
 <h1>Usage</h1>
-<p>The binary is <code>argus</code>. It needs a Postgres database (<code>ARGUS_DATABASE_URL</code>) and OpenSearch, and <code>docker compose</code> starts both. For a quick try, <code>memory://</code> in place of the database keeps everything in the process, search too.</p>
+<p>The binary is <code>argus</code>. It needs a Postgres database (<code>ARGUS_DATABASE_URL</code>) with the extension <a href="configuration.html#where-search-lives">pgvector</a>, and <code>docker compose</code> starts one. For a quick try, <code>memory://</code> in place of the database keeps everything in the process, search too.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/on-one-machine-phone.svg">
-<img src="../diagrams/on-one-machine.svg" alt="Argus writes to Postgres, which keeps everything, and copies what is searched to OpenSearch, which can be built again."></picture>
+<img src="../diagrams/on-one-machine.svg" alt="Argus keeps everything in Postgres, with a search index beside the data that can be built again."></picture>
 <p>Every setting is in <a href="configuration.html">the configuration guide</a>. The hosted, multi-tenant service built on this module is <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>.</p>
 
 <h2 id="commands">Commands</h2>
-<pre><code class="language-bash">docker compose up -d postgres opensearch
+<pre><code class="language-bash">docker compose up -d postgres
 export ARGUS_DATABASE_URL="postgres://argus:argus@localhost:5432/argus?sslmode=disable"
 
 go build -o argus ./cmd/argus     # or a binary from the releases page

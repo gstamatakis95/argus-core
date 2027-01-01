@@ -41,7 +41,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
-	domain "github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/records"
@@ -65,7 +64,6 @@ import (
 	opsport "github.com/gstamatakis95/argus-knowledge-base/ports/operations"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/search/opensearch"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/stream"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 	"github.com/gstamatakis95/argus-knowledge-base/server"
@@ -2383,65 +2381,45 @@ func TestTenantsStayApart(t *testing.T) {
 	}
 }
 
-// TestDatabasesShareOneOpenSearch opens two databases on one OpenSearch. Each finds what it holds and nothing of the
-// other, and a new process on the same database goes on with the same documents.
-func TestDatabasesShareOneOpenSearch(t *testing.T) {
-	engine := os.Getenv("ARGUS_TEST_OS_URL")
-	if engine == "" {
-		t.Skip("ARGUS_TEST_OS_URL is not set")
-	}
-	o := server.Options{Config: server.Config{SearchURL: engine}}
+// TestWhereSearchIs opens a database that keeps its search documents beside the data, and two that share another
+// Postgres for them. Each finds what it holds and nothing of the others, and a new process on the same database goes on
+// with the same documents.
+func TestWhereSearchIs(t *testing.T) {
+	dbtest.Server(t)
+	shared := dbtest.Database(t)
 	first, second := dbtest.Database(t), dbtest.Database(t)
-	finds := func(url string) int {
+	finds := func(url, in string) int {
 		t.Helper()
-		ts := httptest.NewServer(open(t, url, o).Handler())
+		ts := httptest.NewServer(open(t, url, server.Options{Config: server.Config{SearchURL: in}}).Handler())
 		defer ts.Close()
 		_, ready, _ := get(t, ts.URL, "/readyz", "")
 		code, found := find(t, ts.URL, "")
-		if code != http.StatusOK || ready["search"] != "opensearch" {
+		if code != http.StatusOK || ready["search"] != "postgres" {
 			t.Fatalf("search gave %d %v, ready %v", code, found, ready)
 		}
 		return results(found)
 	}
-	v, err := open(t, first, o).ReadFile(t.Context(), scope.Default, server.File{Name: "plans.md", Data: []byte(page)})
-	if err != nil || v["status"] != "done" {
-		t.Fatalf("upload %v %v", v, err)
-	}
-	if finds(first) == 0 {
-		t.Error("a second process on the database finds nothing")
-	}
-	if n := finds(second); n != 0 {
-		t.Errorf("another database finds %d documents that are not its own", n)
-	}
-	dropIndexes(t, engine, first)
-	dropIndexes(t, engine, second)
-}
-
-// dropIndexes deletes the indexes of a database.
-func dropIndexes(t *testing.T, engine, url string) {
-	t.Helper()
-	d, err := db.Open(t.Context(), url, domain.DBSchema)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close()
-	name, err := domain.NameOf(t.Context(), d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	x, err := opensearch.Open(engine, opensearch.Options{Prefix: name})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := x.Drop(t.Context()); err != nil {
-		t.Error(err)
+	for _, in := range []string{"database://", shared} {
+		o := server.Options{Config: server.Config{SearchURL: in}}
+		v, err := open(t, first, o).ReadFile(t.Context(), scope.Default, server.File{Name: in + "plans.md",
+			Data: []byte(page)})
+		if err != nil || v["status"] != "done" {
+			t.Fatalf("upload %v %v", v, err)
+		}
+		if finds(first, in) == 0 {
+			t.Error("a second process on the database finds nothing")
+		}
+		if n := finds(second, in); n != 0 {
+			t.Errorf("another database finds %d documents that are not its own", n)
+		}
 	}
 }
 
 // TestSearchThatDoesNotAnswer names what is missing at the start.
 func TestSearchThatDoesNotAnswer(t *testing.T) {
+	dbtest.Server(t)
 	_, err := server.Open(t.Context(), server.Options{DatabaseURL: dbtest.Database(t),
-		Config: server.Config{SearchURL: "opensearch+http://127.0.0.1:1"}})
+		Config: server.Config{SearchURL: "postgres://argus:argus@127.0.0.1:1/argus?sslmode=disable"}})
 	if err == nil || !strings.Contains(err.Error(), "search_url") {
 		t.Fatalf("got %v", err)
 	}

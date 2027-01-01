@@ -32,7 +32,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(480 158) rotate(90)"/>
 <rect class="box plain" x="50" y="250" width="206" height="60" rx="8"/>
 <text class="strong" x="64" y="273.5">Search</text>
-<text class="body" x="64" y="295.5">memory, or OpenSearch</text>
+<text class="body" x="64" y="295.5">Postgres, or memory</text>
 <path class="flow" d="M153 218L153 243"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(153 250) rotate(90)"/>
 <rect class="box plain" x="268" y="250" width="206" height="60" rx="8"/>

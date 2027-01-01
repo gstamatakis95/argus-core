@@ -70,6 +70,8 @@ var book = draw.Book{
 	"upgrade-two-releases": {Wide: twoReleases, Phone: twoReleasesPhone},
 	"upgrade-touches":      {Wide: upgradeTouches, Phone: upgradeTouchesPhone},
 	"on-one-machine":       {Wide: oneMachine, Phone: oneMachinePhone},
+	"search-lives":         {Wide: searchLives, Phone: searchLivesPhone},
+	"search-ranks":         {Wide: searchRanks, Phone: searchRanksPhone},
 	"telemetry":            {Wide: telemetryPath, Phone: telemetryPathPhone},
 	"dashboards":           {Wide: dashboards, Phone: dashboardsPhone},
 	"trace":                {Wide: oneTrace, Phone: oneTracePhone},
@@ -950,7 +952,7 @@ func jobs() *canvas {
 var seams = [][4]string{
 	{"Database", "Postgres", "in memory", "db.DB"},
 	{"Work queue", "Postgres", "in memory", "jobs.Store"},
-	{"Search", "OpenSearch", "in memory", "search.Index"},
+	{"Search", "Postgres with pgvector", "in memory", "search.Index"},
 	{"Reranker", "words, no model", "words, no model", "rerank.Reranker"},
 	{"Documents", "Postgres", "in memory", "documents.Store"},
 	{"Incoming queue", "Kafka", "in memory", "stream.Source"},
@@ -1085,7 +1087,7 @@ func modelChoicePhone(p *phone) {
 
 // adapters are what a host may put under core.
 var adapters = [][2]string{
-	{"Search", "memory, or OpenSearch"},
+	{"Search", "Postgres, or memory"},
 	{"Files", "a folder, or S3"},
 	{"Models", "rules, or any provider"},
 	{"Telemetry", "none, or OpenTelemetry"},
@@ -1110,13 +1112,14 @@ func embedding() *canvas {
 func oneMachine() *canvas {
 	c := draw.New(960, 330, "Argus on one machine")
 	you := c.Box(30, 134, 180, 76, draw.People, "You", "a browser, or an agent")
-	c.Area(270, 30, 660, 270, "Docker on your machine")
+	c.Area(270, 30, 668, 288, "Docker on your machine")
 	argus := c.Box(294, 134, 200, 76, draw.Agent, "Argus", "one program, port 8080")
-	pg := c.Box(630, 76, 276, 86, draw.Store, "Postgres", "keeps everything, and every earlier version of it")
-	ix := c.Box(630, 190, 276, 86, draw.Store, "OpenSearch", "a copy of what is searched, built again when it is gone")
+	c.Area(614, 66, 308, 234, "Postgres")
+	pg := c.Box(630, 108, 276, 76, draw.Store, "Your data", "everything, and every earlier version of it")
+	ix := c.Box(630, 204, 276, 76, draw.Store, "Search index", "a copy, built again when it is gone")
 	c.Across("", you.Right(0), argus.X)
-	c.Arrow("", argus.Right(-15), pt{X: 562, Y: 157}, pt{X: 562, Y: 119}, pt{X: pg.X, Y: 119})
-	c.Arrow("", argus.Right(15), pt{X: 562, Y: 187}, pt{X: 562, Y: 233}, pt{X: ix.X, Y: 233})
+	c.Arrow("", argus.Right(-15), pt{X: 562, Y: 157}, pt{X: 562, Y: 146}, pt{X: pg.X, Y: 146})
+	c.Arrow("", argus.Right(15), pt{X: 562, Y: 187}, pt{X: 562, Y: 242}, pt{X: ix.X, Y: 242})
 	return c
 }
 
@@ -1127,9 +1130,87 @@ func oneMachinePhone(p *phone) {
 	p.Area("Docker on your machine", func() {
 		p.Box(draw.Agent, "Argus", "one program, port 8080")
 		p.Down("")
-		p.Box(draw.Store, "Postgres", "keeps everything, and every earlier version of it")
-		p.Box(draw.Store, "OpenSearch", "a copy of what is searched, built again when it is gone")
+		p.Area("Postgres", func() {
+			p.Box(draw.Store, "Your data", "everything, and every earlier version of it")
+			p.Box(draw.Store, "Search index", "a copy, built again when it is gone")
+		})
 	})
+}
+
+// searchPlaces are where the search index can be: the setting, the place, and when one wants it.
+var searchPlaces = [3][3]string{
+	{"database://", "In the database of Argus", "The standard. One thing to run and to back up."},
+	{"postgres://...", "In another Postgres", "Search has a machine of its own, and several Argus can share it."},
+	{"memory://", "In the process", "No extension needed. Built again at every start."},
+}
+
+// searchLives shows the three places for the search index.
+func searchLives() *canvas {
+	c := draw.New(960, 330, "Where the search index can be")
+	argus := c.Box(330, 30, 300, 62, draw.Agent, "Argus", "search_url says which one")
+	for i, p := range searchPlaces {
+		x := 30 + float64(i)*310
+		at := c.Box(x, 160, 280, 130, draw.Store, p[1], p[0], p[2])
+		c.Arrow("", pt{X: 380 + float64(i)*100, Y: argus.Y + argus.H}, pt{X: 380 + float64(i)*100, Y: 126},
+			pt{X: at.X + 140, Y: 126}, pt{X: at.X + 140, Y: at.Y})
+	}
+	return c
+}
+
+// searchLivesPhone is searchLives for a phone.
+func searchLivesPhone(p *phone) {
+	p.Box(draw.Agent, "Argus", "search_url says which one")
+	p.Down("")
+	for _, at := range searchPlaces {
+		p.Box(draw.Store, at[1], at[0], at[2])
+	}
+}
+
+// searchWays are the two ways a question is ranked, step by step.
+var searchWays = [2]struct {
+	label string
+	steps [][2]string
+}{
+	{"By words", [][2]string{{"Fold", "case, accents, slips"}, {"Weigh", "a rare word counts more"},
+		{"Find", "the rarest words first"}, {"Score", "BM25, names, phrases"}}},
+	{"By meaning", [][2]string{{"Embed", "the question as a vector"}, {"Filter", "few left: compare all"},
+		{"Find", "the nearest, by HNSW"}, {"Score", "cosine above 0.15"}}},
+}
+
+// searchRanks shows how the index ranks by words and by vectors.
+func searchRanks() *canvas {
+	c := draw.New(1120, 360, "How the search index ranks")
+	ask := c.Box(20, 149, 120, 62, draw.People, "Question")
+	out := c.Box(980, 149, 120, 62, draw.Agent, "Fused", "best of both")
+	for i, w := range searchWays {
+		y := 30 + float64(i)*160
+		c.Area(180, y, 760, 140, w.label)
+		from := ask.Right(float64(i)*24 - 12)
+		var last draw.Rect
+		for j, s := range w.steps {
+			b := c.Box(196+float64(j)*184, y+44, 176, 76, draw.Store, s[0], s[1])
+			if j > 0 {
+				c.Across("", last.Right(0), b.X)
+			} else {
+				c.Arrow("", from, pt{X: 160, Y: from.Y}, pt{X: 160, Y: y + 82}, pt{X: b.X, Y: y + 82})
+			}
+			last = b
+		}
+		c.Arrow("", last.Right(0), pt{X: 960, Y: y + 82}, pt{X: 960, Y: 168 + float64(i)*24},
+			pt{X: out.X, Y: 168 + float64(i)*24})
+	}
+	return c
+}
+
+// searchRanksPhone is searchRanks for a phone.
+func searchRanksPhone(p *phone) {
+	p.Box(draw.People, "Question")
+	p.Down("")
+	for _, w := range searchWays {
+		p.Area(w.label, func() { p.Card(draw.Store, "", w.steps...) })
+	}
+	p.Down("")
+	p.Box(draw.Agent, "Fused", "best of both")
 }
 
 // domainsPhone is domains for a phone.
@@ -2008,7 +2089,7 @@ var extensions = []struct {
 		{"Model server", "any that speaks the OpenAI API"},
 		{"Sign-in plug-in", "in any language"},
 		{"Rerank service", "in the format of Cohere"},
-		{"Search engine", "OpenSearch"},
+		{"Search", "another Postgres"},
 		{"Queue", "Kafka, or what speaks like it"},
 		{"Monitoring", "any that takes OpenTelemetry"},
 	}},

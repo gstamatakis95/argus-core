@@ -77,7 +77,7 @@ import (
 	port "github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway/providers"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/rerank"
-	"github.com/gstamatakis95/argus-knowledge-base/ports/search/opensearch"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search/postgres"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/secrets"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 	"github.com/gstamatakis95/argus-knowledge-base/prompts"
@@ -129,6 +129,7 @@ type Domains struct {
 
 	accessStore peoplestore.Store
 	searchDB    db.DB
+	index       *postgres.Index // nil when search is in memory or the host's
 	blobs       blob.Store
 }
 
@@ -141,6 +142,9 @@ func (d *Domains) Close() {
 	}
 	if d.accessStore != nil {
 		d.accessStore.Close()
+	}
+	if d.index != nil {
+		d.index.Close()
 	}
 	for _, x := range d.dbs {
 		x.Close()
@@ -278,30 +282,28 @@ func typedIn(private bool) llmgateway.OpenFunc {
 	}
 }
 
-// openIndexOf opens the search schema and, when the operator named a search engine and the host brings no index of its
-// own, the index there. It sets the index for the steps after it.
+// openIndexOf opens the search schema and, unless the host brings an index of its own or search is in memory, the index
+// in Postgres. It sets the index for the steps after it.
 func (d *Domains) openIndexOf(all *Options) func(context.Context, Options) error {
 	return func(ctx context.Context, o Options) error {
 		var err error
 		if d.searchDB, err = d.migrated(ctx, o.URL, search.DBSchema, search.Migrations()); err != nil {
 			return err
 		}
-		if o.Index != nil || !o.Config.SearchOutside() {
+		url, name := o.Config.SearchIn(o.URL), ""
+		if o.Index != nil || url == "" {
 			return nil
 		}
-		name, err := search.NameOf(ctx, d.searchDB)
+		if url != o.URL {
+			if name, err = search.NameOf(ctx, d.searchDB); err != nil {
+				return err
+			}
+		}
+		ix, err := postgres.Open(ctx, url, name)
 		if err != nil {
-			return err
+			return fmt.Errorf("cannot open the search index, search_url says where it is: %w", err)
 		}
-		ix, err := opensearch.Open(o.Config.SearchURL, opensearch.Options{Prefix: name})
-		if err != nil {
-			return err
-		}
-		if err := ix.Ready(ctx); err != nil {
-			return fmt.Errorf("OpenSearch does not answer. Start it with docker compose up -d opensearch, or set "+
-				"search_url to where it is, or to memory:// to search in this process: %w", err)
-		}
-		all.Index = ix
+		d.index, all.Index = ix, ix
 		return nil
 	}
 }

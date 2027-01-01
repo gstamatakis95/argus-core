@@ -264,21 +264,20 @@ func (x *Knowledge) GetSummaries() string {
 
 // Search: the recipe is a named, typed recipe registered in code, the rest tune it for this namespace.
 type Search struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Recipe             *string                `protobuf:"bytes,1,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`
-	Embedder           *string                `protobuf:"bytes,2,opt,name=embedder,proto3,oneof" json:"embedder,omitempty"`
-	VectorWeight       *float64               `protobuf:"fixed64,3,opt,name=vector_weight,json=vectorWeight,proto3,oneof" json:"vector_weight,omitempty"`
-	Reranker           *string                `protobuf:"bytes,4,opt,name=reranker,proto3,oneof" json:"reranker,omitempty"`
-	MaxHops            *int32                 `protobuf:"varint,5,opt,name=max_hops,json=maxHops,proto3,oneof" json:"max_hops,omitempty"`
-	FanOut             *int32                 `protobuf:"varint,6,opt,name=fan_out,json=fanOut,proto3,oneof" json:"fan_out,omitempty"`
-	Limit              *int32                 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
-	OpensearchFallback *bool                  `protobuf:"varint,8,opt,name=opensearch_fallback,json=opensearchFallback,proto3,oneof" json:"opensearch_fallback,omitempty"`
-	Anchors            *int32                 `protobuf:"varint,9,opt,name=anchors,proto3,oneof" json:"anchors,omitempty"` // these four as in Ranking
-	GraphWeight        *float64               `protobuf:"fixed64,10,opt,name=graph_weight,json=graphWeight,proto3,oneof" json:"graph_weight,omitempty"`
-	KeepNear           *string                `protobuf:"bytes,11,opt,name=keep_near,json=keepNear,proto3,oneof" json:"keep_near,omitempty"`
-	Candidates         *int32                 `protobuf:"varint,12,opt,name=candidates,proto3,oneof" json:"candidates,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Recipe        *string                `protobuf:"bytes,1,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`
+	Embedder      *string                `protobuf:"bytes,2,opt,name=embedder,proto3,oneof" json:"embedder,omitempty"`
+	VectorWeight  *float64               `protobuf:"fixed64,3,opt,name=vector_weight,json=vectorWeight,proto3,oneof" json:"vector_weight,omitempty"`
+	Reranker      *string                `protobuf:"bytes,4,opt,name=reranker,proto3,oneof" json:"reranker,omitempty"`
+	MaxHops       *int32                 `protobuf:"varint,5,opt,name=max_hops,json=maxHops,proto3,oneof" json:"max_hops,omitempty"`
+	FanOut        *int32                 `protobuf:"varint,6,opt,name=fan_out,json=fanOut,proto3,oneof" json:"fan_out,omitempty"`
+	Limit         *int32                 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	Anchors       *int32                 `protobuf:"varint,9,opt,name=anchors,proto3,oneof" json:"anchors,omitempty"` // these four as in Ranking
+	GraphWeight   *float64               `protobuf:"fixed64,10,opt,name=graph_weight,json=graphWeight,proto3,oneof" json:"graph_weight,omitempty"`
+	KeepNear      *string                `protobuf:"bytes,11,opt,name=keep_near,json=keepNear,proto3,oneof" json:"keep_near,omitempty"`
+	Candidates    *int32                 `protobuf:"varint,12,opt,name=candidates,proto3,oneof" json:"candidates,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Search) Reset() {
@@ -358,13 +357,6 @@ func (x *Search) GetLimit() int32 {
 		return *x.Limit
 	}
 	return 0
-}
-
-func (x *Search) GetOpensearchFallback() bool {
-	if x != nil && x.OpensearchFallback != nil {
-		return *x.OpensearchFallback
-	}
-	return false
 }
 
 func (x *Search) GetAnchors() int32 {
@@ -1874,7 +1866,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\v_resolutionB\x10\n" +
 	"\x0e_contradictionB\f\n" +
 	"\n" +
-	"_summaries\"\xda\x04\n" +
+	"_summaries\"\xa7\x04\n" +
 	"\x06Search\x12\x1b\n" +
 	"\x06recipe\x18\x01 \x01(\tH\x00R\x06recipe\x88\x01\x01\x12\x1f\n" +
 	"\bembedder\x18\x02 \x01(\tH\x01R\bembedder\x88\x01\x01\x12(\n" +
@@ -1882,15 +1874,14 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\breranker\x18\x04 \x01(\tH\x03R\breranker\x88\x01\x01\x12\x1e\n" +
 	"\bmax_hops\x18\x05 \x01(\x05H\x04R\amaxHops\x88\x01\x01\x12\x1c\n" +
 	"\afan_out\x18\x06 \x01(\x05H\x05R\x06fanOut\x88\x01\x01\x12\x19\n" +
-	"\x05limit\x18\a \x01(\x05H\x06R\x05limit\x88\x01\x01\x124\n" +
-	"\x13opensearch_fallback\x18\b \x01(\bH\aR\x12opensearchFallback\x88\x01\x01\x12\x1d\n" +
-	"\aanchors\x18\t \x01(\x05H\bR\aanchors\x88\x01\x01\x12&\n" +
+	"\x05limit\x18\a \x01(\x05H\x06R\x05limit\x88\x01\x01\x12\x1d\n" +
+	"\aanchors\x18\t \x01(\x05H\aR\aanchors\x88\x01\x01\x12&\n" +
 	"\fgraph_weight\x18\n" +
-	" \x01(\x01H\tR\vgraphWeight\x88\x01\x01\x12 \n" +
-	"\tkeep_near\x18\v \x01(\tH\n" +
-	"R\bkeepNear\x88\x01\x01\x12#\n" +
+	" \x01(\x01H\bR\vgraphWeight\x88\x01\x01\x12 \n" +
+	"\tkeep_near\x18\v \x01(\tH\tR\bkeepNear\x88\x01\x01\x12#\n" +
 	"\n" +
-	"candidates\x18\f \x01(\x05H\vR\n" +
+	"candidates\x18\f \x01(\x05H\n" +
+	"R\n" +
 	"candidates\x88\x01\x01B\t\n" +
 	"\a_recipeB\v\n" +
 	"\t_embedderB\x10\n" +
@@ -1899,14 +1890,13 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\t_max_hopsB\n" +
 	"\n" +
 	"\b_fan_outB\b\n" +
-	"\x06_limitB\x16\n" +
-	"\x14_opensearch_fallbackB\n" +
+	"\x06_limitB\n" +
 	"\n" +
 	"\b_anchorsB\x0f\n" +
 	"\r_graph_weightB\f\n" +
 	"\n" +
 	"_keep_nearB\r\n" +
-	"\v_candidates\"\xba\x03\n" +
+	"\v_candidatesJ\x04\b\b\x10\tR\x13opensearch_fallback\"\xba\x03\n" +
 	"\aRanking\x12\x1b\n" +
 	"\x06recipe\x18\x01 \x01(\tH\x00R\x06recipe\x88\x01\x01\x12\x1f\n" +
 	"\breranker\x18\x02 \x01(\tH\x01R\breranker\x88\x01\x01\x12\x1e\n" +

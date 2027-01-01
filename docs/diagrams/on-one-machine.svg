@@ -24,23 +24,24 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box people" x="30" y="134" width="180" height="76" rx="8"/>
 <text class="strong" x="44" y="165.5">You</text>
 <text class="body" x="44" y="187.5">a browser, or an agent</text>
-<rect class="area" x="270" y="30" width="660" height="270" rx="14"/>
+<rect class="area" x="270" y="30" width="668" height="288" rx="14"/>
 <text class="strong" x="286" y="55">Docker on your machine</text>
 <rect class="box agent" x="294" y="134" width="200" height="76" rx="8"/>
 <text class="strong" x="308" y="165.5">Argus</text>
 <text class="body" x="308" y="187.5">one program, port 8080</text>
-<rect class="box store" x="630" y="76" width="276" height="86" rx="8"/>
-<text class="strong" x="644" y="102.5">Postgres</text>
-<text class="body" x="644" y="124.5">keeps everything, and every earlier</text>
-<text class="body" x="644" y="144.5">version of it</text>
-<rect class="box store" x="630" y="190" width="276" height="86" rx="8"/>
-<text class="strong" x="644" y="216.5">OpenSearch</text>
-<text class="body" x="644" y="238.5">a copy of what is searched, built</text>
-<text class="body" x="644" y="258.5">again when it is gone</text>
+<rect class="area" x="614" y="66" width="308" height="234" rx="14"/>
+<text class="strong" x="630" y="91">Postgres</text>
+<rect class="box store" x="630" y="108" width="276" height="76" rx="8"/>
+<text class="strong" x="644" y="129.5">Your data</text>
+<text class="body" x="644" y="151.5">everything, and every earlier version</text>
+<text class="body" x="644" y="171.5">of it</text>
+<rect class="box store" x="630" y="204" width="276" height="76" rx="8"/>
+<text class="strong" x="644" y="235.5">Search index</text>
+<text class="body" x="644" y="257.5">a copy, built again when it is gone</text>
 <path class="flow" d="M210 172L287 172"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(294 172) rotate(0)"/>
-<path class="flow" d="M494 157L552 157Q562 157 562 147L562 129Q562 119 572 119L623 119"/>
-<path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(630 119) rotate(0)"/>
-<path class="flow" d="M494 187L552 187Q562 187 562 197L562 223Q562 233 572 233L623 233"/>
-<path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(630 233) rotate(0)"/>
+<path class="flow" d="M494 157L556.5 157Q562 157 562 151.5L562 151.5Q562 146 567.5 146L623 146"/>
+<path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(630 146) rotate(0)"/>
+<path class="flow" d="M494 187L552 187Q562 187 562 197L562 232Q562 242 572 242L623 242"/>
+<path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(630 242) rotate(0)"/>
 </svg>
