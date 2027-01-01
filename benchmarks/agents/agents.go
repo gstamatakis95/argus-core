@@ -485,6 +485,10 @@ var jobs = []job{
 		script: notThere, right: func(_ context.Context, _ *place, r *report) (bool, error) { return !r.Known, nil }},
 	{name: "what is new", ask: "Which official did we first learn a position of between 2026-12-01 and 2026-12-20?",
 		script: news, right: needs("montalbano")},
+	{name: "an exact number", ask: "How many astronauts does Argus have on record?", unsourced: true,
+		script: howMany, right: needs("11")},
+	{name: "how two are connected", ask: "What connects Axiom Space with Randy Bresnik?", script: connected,
+		right: needs("artemis iii")},
 	{name: "a gap", ask: "A release of NASA says: \"" + coreStage + "\" The core stage is a part of the rocket " +
 		"SLS. Argus does not know what Boeing develops. Get it on record the right way.", unsourced: true,
 		script: gap, right: waiting("boeing", "sls")},
@@ -574,6 +578,26 @@ func disputed(s *steps) *report {
 func notThere(s *steps) *report {
 	out, _ := s.do("facts_as_of", M{"subject_id": s.entity("Artemis IV"), "property_id": "commander"}).(M)
 	return ofRows(rows(out, "items"))
+}
+
+// howMany counts a class.
+func howMany(s *steps) *report {
+	out, _ := s.do("count", M{"of": "astronaut"}).(M)
+	return &report{Known: out != nil, Answer: fmt.Sprint(out["counted"])}
+}
+
+// connected hands in the facts of the shortest way between two things.
+func connected(s *steps) *report {
+	r := &report{}
+	for _, p := range rows(s.do("find_paths", M{"from_id": "Axiom Space", "to_id": "Randy Bresnik"}), "paths") {
+		for _, x := range rows(p, "steps") {
+			id, _ := x["fact"].(string)
+			r.Sources = append(r.Sources, id)
+			r.Answer += fmt.Sprintf("%v %v %v. ", x["subject"], x["property"], x["object"])
+		}
+	}
+	r.Known = len(r.Sources) > 0
+	return r
 }
 
 // news lists what was learned in that time.

@@ -2436,7 +2436,7 @@ func TestPathsAreTheShortestOnes(t *testing.T) {
 			want = everyChain(adj, a, b, length)
 		}
 		got := map[string]bool{}
-		for _, p := range must(e.k.Paths(e.ctx, a, b, 5, 1000)) {
+		for _, p := range must(e.k.Paths(e.ctx, a, b, Follow{}, 5, 1000)) {
 			chain := ""
 			for _, x := range p {
 				chain += x.FactID + " "
@@ -2444,10 +2444,10 @@ func TestPathsAreTheShortestOnes(t *testing.T) {
 			got[chain] = true
 		}
 		failIf(t, !maps.Equal(got, want), "from N1 to N%d: %v, want %v", i, got, want)
-		few := must(e.k.Paths(e.ctx, a, b, 5, 2))
+		few := must(e.k.Paths(e.ctx, a, b, Follow{}, 5, 2))
 		failIf(t, len(few) != min(2, len(want)), "%d chains of %d for a limit of 2, to N%d", len(few), len(want), i)
 	}
-	failIf(t, len(must(e.k.Paths(e.ctx, e.ids["N0"], e.ids["N1"], 5, 3))) != 0, "a path to what is set aside")
+	failIf(t, len(must(e.k.Paths(e.ctx, e.ids["N0"], e.ids["N1"], Follow{}, 5, 3))) != 0, "a path to what is set aside")
 }
 
 // TestNeighboursByRing checks how far a neighbourhood goes, that it stops at its limit, and that it has every fact
@@ -2467,7 +2467,7 @@ func TestNeighboursByRing(t *testing.T) {
 			}
 		}
 		ring = next
-		ents, edges, err := e.k.Neighbours(e.ctx, start, depth, 0)
+		ents, edges, err := e.k.Neighbours(e.ctx, start, Follow{}, depth, 0)
 		failIf(t, err != nil || len(ents) != len(near) || store.Str(ents[0], "id") != start,
 			"depth %d: %d entities, want %d, %v", depth, len(ents), len(near), err)
 		inside := map[string]bool{}
@@ -2480,8 +2480,84 @@ func TestNeighboursByRing(t *testing.T) {
 		}
 		failIf(t, len(edges) != len(inside), "depth %d: %d facts, want %d", depth, len(edges), len(inside))
 	}
-	ents, _, err := e.k.Neighbours(e.ctx, start, 3, 4)
+	ents, _, err := e.k.Neighbours(e.ctx, start, Follow{}, 3, 4)
 	failIf(t, err != nil || len(ents) != 4, "a limit of 4 gives %d, %v", len(ents), err)
+}
+
+// TestNeighboursAlongSomeLinks follows links by property, direction and time.
+func TestNeighboursAlongSomeLinks(t *testing.T) {
+	e := newEnv(t, nil)
+	for _, n := range []string{"A", "B", "C", "D", "E"} {
+		e.entity(n, "c_acc")
+	}
+	e.put(raw{s: "A", p: "p_uses", o: "B", from: "2024-01-01", to: "2024-03-10"})
+	e.put(raw{s: "C", p: "p_uses", o: "A", from: "2024-01-01"})
+	e.put(raw{s: "B", p: "p_uses", o: "D", from: "2024-01-01"})
+	e.put(raw{s: "E", p: "p_uses", o: "B", from: "2024-01-01"})
+	march := During{ValidFrom: "2024-03-01", ValidTo: "2024-04-01", Past: true}
+	for _, c := range []struct {
+		want  string
+		by    Follow
+		depth int
+	}{
+		{"A B C: 2", Follow{}, 1},
+		{"A B: 1", Follow{Direction: Outwards}, 1},
+		{"A C: 1", Follow{Direction: Inwards}, 1},
+		{"A B D: 2", Follow{Direction: Outwards, During: march}, 2},
+		{"A B C D E: 4", Follow{During: march}, 2},
+		{"A C: 1", Follow{During: During{ValidFrom: "2024-06-01"}}, 2},
+		{"A B C: 2", Follow{Properties: []string{"p_uses"}}, 1},
+		{"A: 0", Follow{Properties: []string{"p_owner"}}, 3},
+	} {
+		ents, edges, err := e.k.Neighbours(e.ctx, e.ids["A"], c.by, c.depth, 0)
+		errIf(t, err != nil, "%+v: %v", c.by, err)
+		var names []string
+		for _, x := range ents {
+			names = append(names, store.Str(x, "name"))
+		}
+		slices.Sort(names)
+		got := fmt.Sprintf("%s: %d", strings.Join(names, " "), len(edges))
+		errIf(t, got != c.want, "%+v to %d gives %q, want %q", c.by, c.depth, got, c.want)
+	}
+	gone := Follow{During: During{ValidFrom: "2024-06-01"}}
+	errIf(t, len(must(e.k.Paths(e.ctx, e.ids["A"], e.ids["D"], gone, 4, 3))) != 0, "a path over a link that ended")
+	errIf(t, len(must(e.k.Paths(e.ctx, e.ids["A"], e.ids["D"], Follow{}, 4, 3))) != 1, "no path over every link")
+}
+
+// TestTallyByTime counts by when facts began, alone and for each entity.
+func TestTallyByTime(t *testing.T) {
+	e := newEnv(t, nil)
+	e.entity("A", "c_acc")
+	e.entity("B", "c_acc")
+	for _, n := range []string{"F1", "F2", "F3"} {
+		e.entity(n, "c_feature")
+	}
+	e.put(raw{s: "A", p: "p_uses", o: "F1", from: "2024-01-05"})
+	e.put(raw{s: "A", p: "p_uses", o: "F2", from: "2024-01-20", to: "2024-02-01"})
+	e.put(raw{s: "B", p: "p_uses", o: "F1", from: "2024-01-31"})
+	e.put(raw{s: "B", p: "p_uses", o: "F2", from: "2024-04-01"})
+	e.put(raw{s: "B", p: "p_uses", o: "F3"})
+	accounts, features := map[string]bool{"c_acc": true}, map[string]bool{"c_feature": true}
+	for _, c := range []struct {
+		want string
+		q    TallyQuery
+	}{
+		{"2024-01=3 2024-04=1 undated 1", TallyQuery{Every: "month"}},
+		{"2024-01=2 2024-04=1 undated 1", TallyQuery{Every: "month", Of: features}},
+		{"2024-Q1A=2 2024-Q1B=1 2024-Q2B=1 undated 1", TallyQuery{Every: "quarter", Of: features, By: accounts}},
+		{"2024=4 undated 1", TallyQuery{Every: "year"}},
+		{"2024-01-31=1 2024-04-01=1 undated 1", TallyQuery{Every: "day", During: During{ValidFrom: "2024-01-21"}}},
+	} {
+		got, said := must(e.k.Tally(e.ctx, c.q)), ""
+		for _, g := range got.Groups {
+			if g.ID != "" {
+				g.When += store.Str(must(e.k.Entity(e.ctx, g.ID)), "name")
+			}
+			said += fmt.Sprintf("%s=%d ", g.When, g.N)
+		}
+		said += fmt.Sprintf("undated %d", got.Undated)
+		errIf(t, said != c.want || got.None != 0, "%+v gives %q and %d with none, want %q", c.q, said, got.None, c.want)
+	}
 }
 
 // TestTally counts each thing once for each end, by class, without what is set aside or no longer holds.
@@ -2517,7 +2593,8 @@ func TestTally(t *testing.T) {
 		{"0 0 3:", TallyQuery{By: accounts, Of: accounts}},
 		{"4 5 0: A=3 B=2", TallyQuery{Properties: []string{"p_uses"}}},
 		{"0 0 0:", TallyQuery{Properties: []string{"p_email"}}},
-		{"0 0 3:", TallyQuery{By: accounts, Of: features, ValidTo: "2023-01-01"}},
+		{"0 0 3:", TallyQuery{By: accounts, Of: features,
+			During: During{ValidTo: "2023-01-01"}}},
 		{"2 5 0: F1=2 ", TallyQuery{By: features, Of: accounts}},
 		{"2 5 0: F1=2 ", TallyQuery{Values: true}},
 	} {

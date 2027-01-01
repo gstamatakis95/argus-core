@@ -83,6 +83,56 @@
   "action": "ask.query"
  },
  {
+  "name": "count",
+  "action": "ask.query",
+  "description": "Exact numbers over every fact. of: the class that is counted. by: a class, or value for the values of property_ids. every: by when facts began.\nCustomers per product: of customer, by product. Complaints per month: of complaint, every month. of alone: how many there are.\nTimes as in neighbours.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "of": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "every": {
+     "type": "string",
+     "enum": [
+      "day",
+      "month",
+      "quarter",
+      "year"
+     ]
+    },
+    "property_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "least": {
+     "type": "boolean"
+    },
+    "limit": {
+     "type": "integer",
+     "default": 50
+    },
+    "valid_at": {
+     "type": "string"
+    },
+    "valid_from": {
+     "type": "string"
+    },
+    "valid_to": {
+     "type": "string"
+    },
+    "tx_at": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
   "description": "What differs between two points in time. Vary valid time to see how the world changed. Vary tx time to see\nwhat we learned or corrected. kind: assertions, entities, class, property, evidence, review_tags.",
   "input_schema": {
    "properties": {
@@ -328,29 +378,50 @@
   "action": "ask.query"
  },
  {
-  "description": "The entities linked to this one and the facts that link them, up to three steps away.",
+  "description": "The entities linked to one and the facts that link them, up to three steps away. property_ids: only these links. direction: out from subject to object, or in.\nHeld today, or on valid_at, or at some time from valid_from until before valid_to.",
   "input_schema": {
-   "properties": {
-    "depth": {
-     "default": 1,
-     "title": "Depth",
-     "type": "integer"
-    },
-    "entity_id": {
-     "title": "Entity Id",
-     "type": "string"
-    },
-    "limit": {
-     "default": 40,
-     "title": "Limit",
-     "type": "integer"
-    }
-   },
+   "type": "object",
    "required": [
     "entity_id"
    ],
-   "title": "neighbours_args",
-   "type": "object"
+   "properties": {
+    "entity_id": {
+     "type": "string"
+    },
+    "property_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "direction": {
+     "type": "string",
+     "enum": [
+      "out",
+      "in"
+     ]
+    },
+    "depth": {
+     "type": "integer",
+     "default": 1
+    },
+    "limit": {
+     "type": "integer",
+     "default": 40
+    },
+    "valid_at": {
+     "type": "string"
+    },
+    "valid_from": {
+     "type": "string"
+    },
+    "valid_to": {
+     "type": "string"
+    },
+    "tx_at": {
+     "type": "string"
+    }
+   }
   },
   "name": "neighbours",
   "action": "ask.query"

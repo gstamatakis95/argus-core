@@ -1237,6 +1237,7 @@ func (g *Ingest) Calls() []rpc.Mount {
 		rpc.Upload(ingestv1connect.IngestServiceUploadProcedure, upload, g.receive),
 		rpc.Call(ingestv1connect.IngestServiceParseProcedure, upload, parsed),
 		rpc.Call(ingestv1connect.IngestServicePutDocumentProcedure, upload, rpc.On(g.For, (*Ingest).putDocument)),
+		rpc.Call(ingestv1connect.IngestServicePutDocumentsProcedure, upload, rpc.On(g.For, (*Ingest).putDocuments)),
 	}
 }
 
@@ -1311,6 +1312,40 @@ func (g *Ingest) putDocument(ctx context.Context, m *ingestv1.PutDocumentRequest
 	}
 	d, err := g.document(ctx, id)
 	return &ingestv1.PutDocumentResponse{Id: id, Revision: d.GetRevision()}, err
+}
+
+// maxPut is the most documents of one call.
+const maxPut = 100
+
+// putDocuments stores several documents given as text. What is wrong with one is said beside it, and anything else
+// stops the call, which can then be made again: a document that is there already stays as it is.
+func (g *Ingest) putDocuments(ctx context.Context, m *ingestv1.PutDocumentsRequest) (*ingestv1.PutDocumentsResponse,
+	error) {
+	if n := len(m.GetDocuments()); n == 0 || n > maxPut {
+		return nil, fault.Invalid("give between 1 and %d documents", maxPut)
+	}
+	out, seen := &ingestv1.PutDocumentsResponse{}, map[string]bool{}
+	for _, d := range m.GetDocuments() {
+		one := &ingestv1.Stored{Ref: d.GetRef()}
+		out.Documents = append(out.Documents, one)
+		got, err := (*ingestv1.PutDocumentResponse)(nil), fault.Invalid("another document here has the same ref")
+		if !seen[d.GetRef()] {
+			got, err = g.putDocument(ctx, &ingestv1.PutDocumentRequest{Format: d.GetFormat(), Content: d.GetContent(),
+				Ref: d.GetRef(), Title: d.GetTitle(), Meta: d.GetMeta(), Kind: d.GetKind(), Blocks: d.GetBlocks()})
+		}
+		if err != nil && fault.KindOf(err) == nil || ctx.Err() != nil {
+			return nil, cmp.Or(ctx.Err(), err)
+		}
+		if err != nil {
+			one.Error = fault.Says(err)
+			out.Refused++
+			continue
+		}
+		seen[d.GetRef()] = true
+		one.Id, one.Revision = got.GetId(), got.GetRevision()
+		out.Stored++
+	}
+	return out, nil
 }
 
 // givenFormat is the format that content is read in: the one given, else the one it looks like. It is empty for content

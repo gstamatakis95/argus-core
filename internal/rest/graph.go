@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -2059,7 +2060,11 @@ func (g *API) findPaths(ctx context.Context, k *knowledge.Knowledge, m *knowledg
 	}
 	a, b := ends[0], ends[1]
 	limit := max(1, min(cmp.Or(int(m.GetLimit()), 3), 10))
-	chains, err := k.Paths(ctx, store.Str(a, "id"), store.Str(b, "id"), hops, limit)
+	by := knowledge.Follow{Properties: m.GetPropertyId()}
+	if v := store.ViewOf(ctx); v == nil || v.ValidAt == "" {
+		by.ValidFrom = bitemporal.Today()[:len(time.DateOnly)]
+	}
+	chains, err := k.Paths(ctx, store.Str(a, "id"), store.Str(b, "id"), by, hops, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -2117,6 +2122,8 @@ type pathStepView struct {
 	Stance     string     `json:"assertion_status"`
 	Review     string     `json:"review"`
 	Confidence float64    `json:"confidence"`
+	ValidFrom  basic.Text `json:"valid_from"`
+	ValidTo    basic.Text `json:"valid_to"`
 	Quote      basic.Text `json:"quote"`
 }
 
@@ -2129,7 +2136,8 @@ func pathSteps(at string, chain []knowledge.Edge, facts map[string]knowledge.Cit
 			return nil, false
 		}
 		step := pathStepView{Fact: e.FactID, Subject: f.Subject.Name, Property: f.Property.Label, Object: f.Object.Name,
-			Forward: f.Subject.ID == at, Stance: f.AssertionStatus, Review: f.Review, Confidence: f.Confidence}
+			Forward: f.Subject.ID == at, Stance: f.AssertionStatus, Review: f.Review, Confidence: f.Confidence,
+			ValidFrom: basic.Text(e.ValidFrom), ValidTo: basic.Text(e.ValidTo)}
 		if at = f.Subject.ID; step.Forward {
 			at = f.Object.ID
 		}
