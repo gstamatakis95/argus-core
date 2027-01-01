@@ -4,6 +4,13 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### An overview for broad questions
+
+- **Ask about everything at once.** "What do customers complain about?" gets an overview: many facts and passages in groups, each with a name, its size and its best sources. It says how much it read, and when the sources may not cover the question. It calls no model and stores nothing. [The guide](docs/pages/ask-and-search.html#overview)
+- The Ask screen has a button **Overview**, and a plain answer offers one when the question names nothing on record. The sample's tour has a stop for it.
+- `AskRequest` takes the mode `overview` and `limits.groups`, and the answer has `overview` with the groups, and `broad`. The agent tool `ask_graph` takes `overview`.
+- `limits.facts` and `limits.passages` go up to 500.
+
 ### Tune how search walks the graph
 
 - **Choose how many links a search follows, and what counts how much**, for one question or search, or as the standard of a namespace: links to follow, links out of each thing, where it starts, how much closeness counts, words or meaning, what is left out when it is far, and how many results each method brings. [The guide](docs/pages/ask-and-search.html#tune-the-search)

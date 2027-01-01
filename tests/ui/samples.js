@@ -67,6 +67,7 @@ async function main() {
     "Ask what was known back then": /no earlier than 2025/, "Follow a change over time": /April 1, 2026/,
     "Find everything of a kind": /Christina Hammock Koch[^]*Christina Koch|Christina Koch[^]*Christina Hammock Koch/,
     "Ask by date": /Artemis IV's launch date is 2028/, "Ask what is not in there": /Nothing on record is called “Apollo 11”/,
+    "Ask about everything at once": /Read \d+ facts? and \d+ passages from \d+ documents, in \d+ groups/,
     "See a mission as a timeline": /Jun 1, 2024[^]*September 2026/, "See who led NASA, and when": /Jim Bridenstine[^]*Bill Nelson[^]*Jared Isaacman/,
     "See how two flights connect": /Neighbourhood of\s*Artemis II\b[^]*Artemis III[^]*Andre Douglas/, "See who builds what": /9 entities[^]*Blue Moon/,
     "Search along the links": /1 link from Christina/, "Walk through the graph": /Most connected[^]*Artemis II/, "Read a page that writes itself": /Artemis III, as planned today[^]*Up to date/,

@@ -112,6 +112,30 @@ async function main() {
   await button("Options").click()
   await button("Rules").click()
 
+  // an overview: offered when a question names nothing on record, or asked for with the button
+  t = await ask("What are the common topics?")
+  await t.locator(".ak-broad button").click()
+  turns++
+  await page.waitForFunction(k => document.querySelectorAll(".ak-turn .ans:not(.loading)").length >= k, turns)
+  t = page.locator(".ak-turn").nth(turns - 1)
+  const groups = await t.locator(".ak-groups li h3").count()
+  ok(groups > 2 && /Read \d+ facts and \d+ passages from \d+ documents, in \d+ groups/.test(await t.locator(".prose").first().innerText()), "the offer of an overview shows groups and says how much was read")
+  const sources = () => t.locator(".evs h3").first().innerText()
+  const first = await sources()
+  await t.locator(".ak-groups > li > button").nth(1).click()
+  await t.locator(".ak-groups > li").nth(1).locator("button[aria-pressed=true]").waitFor()
+  ok(await sources() !== first, "a group shows its own sources")
+  await shot("06-overview")
+  await button("Overview").click()
+  await button("Options").click()
+  await page.fill(".ak-opts input[name=groups]", "2")
+  t = await ask("What do the calls say about roles and plans?")
+  ok(await t.locator(".ak-groups li h3").count() <= 2, "no more groups than asked for")
+  await button("Options (1)").click()
+  await page.locator(".ak-opts button", { hasText: "Forget all options" }).click()
+  await button("Options").click()
+  await button("Rules").click()
+
   // history, with the timeline
   t = await ask("What is the history of what Juniper Retail subscribes to?")
   ok(await t.locator(".prose li").count() === 3 && await t.locator(".strip .ak-bar.cited").count() === 3, "history lists three plans and draws them")

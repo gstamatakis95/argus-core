@@ -839,7 +839,7 @@ func (b *byKind) Group(_ context.Context, hits []ask.Hit, groups int) ([]int, []
 			of[i] = 1
 		}
 	}
-	return of, [][]string{{"first", "words"}, {"second"}}, nil
+	return of, [][]string{{"first", "words"}, {"second"}}[:1+slices.Max(of)], nil
 }
 
 // TestOverview reads many sources for a question that names nothing, and shows all of them in groups.
@@ -872,8 +872,8 @@ func TestOverview(t *testing.T) {
 		t.Fatalf("the overview is %+v, asked for %d groups", o, g.asked)
 	}
 	for _, x := range out.Stats.Reads {
-		if x["step"] == "hybrid search" && x["query"] != "seats" {
-			t.Errorf("it searched for %q, and only one word says what the question is about", x["query"])
+		if x["step"] == "hybrid search" && x["query"] != "seats seat count" {
+			t.Errorf("it searched for %q, not for what the question is about and what the ontology calls it", x["query"])
 		}
 	}
 	at := 0

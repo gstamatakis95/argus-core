@@ -49,6 +49,7 @@ var book = draw.Book{
 	"alerts":               {Wide: alerts, Phone: alertsPhone},
 	"ask":                  {Wide: ask, Phone: askPhone},
 	"ask-options":          {Wide: askOptions, Phone: askOptionsPhone},
+	"ask-overview":         {Wide: overviews, Phone: overviewsPhone},
 	"reflect":              {Wide: reflects, Phone: reflectsPhone},
 	"answer-tests":         {Wide: answerTests, Phone: answerTestsPhone},
 	"answer-tests-sight":   {Wide: answerTestsSight, Phone: answerTestsSightPhone},
@@ -3891,9 +3892,63 @@ func reflectsPhone(p *phone) {
 	})
 }
 
+// overviewGroups are the groups of the drawn overview: the name, what it counts, and its best source.
+var overviewGroups = [][3]string{
+	{"Blue Origin, SpaceX", "9 facts, 31 passages", "“NASA Names Companies to Develop Human Landers” [1]"},
+	{"Axiom Space", "3 facts, 12 passages", "“Axiom Space will deliver the moonwalking system” [2]"},
+	{"payload, lunar, science", "8 passages", "“Five companies can now bid on deliveries” [3]"},
+}
+
+const (
+	overviewQuestion = "“What do the releases say about companies?”"
+	overviewTop      = "Read 12 facts and 51 passages from 40 documents, in 3 groups."
+)
+
+// overviews follows a broad question through a wide search and the groups made of it to the answer.
+func overviews() *canvas {
+	c := draw.New(960, 500, "An overview reads many sources and shows them in groups")
+	c.Box(30, 30, 900, 50, draw.People, overviewQuestion)
+	c.Text(30, 118, draw.Heading, "1. Read much, not only the best few")
+	c.Box(30, 134, 440, 70, draw.Store, "Up to 100 facts", "by words and by meaning")
+	c.Box(490, 134, 440, 70, draw.Store, "Up to 100 passages", "by words and by meaning")
+	c.Down("", pt{X: 480, Y: 204}, 236)
+	c.Box(30, 236, 900, 70, draw.Agent, "2. Put what is alike into groups",
+		"On the spot, for this question. Nothing is stored and no model is called.")
+	c.Down("", pt{X: 480, Y: 306}, 338)
+	c.Area(30, 338, 900, 142, "3. The answer")
+	c.Text(50, 388, draw.Body, overviewTop)
+	for i, g := range overviewGroups {
+		y := 412 + float64(i)*24
+		c.Text(50, y, draw.Strong, g[0])
+		c.Text(260, y, draw.Body, g[1])
+		c.Text(450, y, draw.Body, g[2])
+	}
+	return c
+}
+
+// overviewsPhone is overviews for a phone.
+func overviewsPhone(p *phone) {
+	p.Box(draw.People, overviewQuestion)
+	p.Down("")
+	p.Area("1. Read much, not only the best few", func() {
+		p.Box(draw.Store, "Up to 100 facts", "by words and by meaning")
+		p.Box(draw.Store, "Up to 100 passages", "by words and by meaning")
+	})
+	p.Down("")
+	p.Box(draw.Agent, "2. Put what is alike into groups",
+		"On the spot, for this question. Nothing is stored and no model is called.")
+	p.Down("")
+	p.Area("3. The answer", func() {
+		p.Say(draw.Body, overviewTop)
+		for _, g := range overviewGroups {
+			p.Card(draw.Plain, g[0], [2]string{g[1], g[2]})
+		}
+	})
+}
+
 // askChoices are the groups of options, what is in each, and what holds without them.
 var askChoices = [][3]string{
-	{"Who answers", "rules, a model, or Reflect", "rules"},
+	{"Who answers", "rules, a model, Reflect, or an overview", "rules"},
 	{"What it may rest on", "facts, passages, summaries, logic, facts held for review",
 		"facts, passages where they help"},
 	{"How much", "facts, passages, rounds, a budget in tokens or dollars", "a few of the best, no budget"},

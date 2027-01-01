@@ -52,7 +52,7 @@
 /* an overview: one part for each group, and the offer of one */
 .ask .ak-groups { list-style: none; margin: .5rem 0 .75rem; padding: 0; display: grid; gap: .75rem; }
 .ask .ak-groups > li { padding: .625rem .75rem .75rem; border: 1px solid var(--line-2); border-radius: var(--r); } .ask .ak-groups > li.on { border-color: var(--blue); }
-.ask .ak-groups h3 { font-size: var(--t-md); margin: 0; } .ask .ak-groups ul { margin: .5rem 0; }
+.ask .ak-groups h3 { font-size: var(--t-md); margin: 0; } .ask .ak-groups ul { margin: .5rem 0; list-style: disc; }
 .ask .ak-broad { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .25rem 1.125rem .75rem; padding: .625rem .75rem; border-radius: var(--r); background: var(--blue-wash); font-size: var(--t-base); } .ask .ak-broad span { flex: 1 1 16rem; }
 .ask .pick { display: flex; flex-wrap: wrap; gap: .5rem; padding: 2px 1.125rem .75rem; } .ask .pick .btn { gap: .5rem; }
 .ask .ans > p.small { padding: 0 1.125rem .5rem; }

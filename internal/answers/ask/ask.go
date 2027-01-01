@@ -5253,7 +5253,8 @@ summary overview topic topics theme themes collection corpus source sources docu
 not does did been were have had will would can could its his her hers their them they he she we our you your who which
 this that these those than then also such other others into only after before when where while`)
 
-// subject are the words of the question that say what an overview is about, or all of it when it has none.
+// subject are the words of the question that say what an overview is about, or all of it when it has none. What the
+// ontology calls the same is added, so "contracts" also finds the facts of the property "contract award".
 func (r *run) subject() string {
 	var out []string
 	for _, w := range strings.Fields(r.q) {
@@ -5262,13 +5263,19 @@ func (r *run) subject() string {
 			out = append(out, strings.Trim(w, "?!.,:;"))
 		}
 	}
+	for _, p := range r.u.Properties {
+		out = append(out, p.Label)
+	}
+	for _, c := range r.u.Classes {
+		out = append(out, c.Label)
+	}
 	return orStr(strings.Join(out, " "), r.q)
 }
 
 // Grouper puts what was read for one question into groups. Groups of an index that is kept can take its place.
 type Grouper interface {
-	// Group gives every hit a group, and words that tell each group from the others, the best first. Groups count from 0 and none is
-	// empty. There may be fewer than asked for.
+	// Group gives every hit a group, and words that tell each group from the others, the best first. Groups count from 0
+	// and none is empty. There may be fewer than asked for.
 	Group(ctx context.Context, hits []Hit, groups int) (of []int, words [][]string, err error)
 }
 
@@ -5519,13 +5526,29 @@ func namesOf(parts [][]finding, asked []knowledge.EntityView) [][]Name {
 	return out
 }
 
-// overviewGroup writes one group and cites all of its sources.
+// sameProperty is the name of the property that every finding is a fact of, if there is one.
+func sameProperty(part []finding) string {
+	if part[0].fact == nil || slices.ContainsFunc(part, func(f finding) bool {
+		return f.fact == nil || f.fact.Property.ID != part[0].fact.Property.ID
+	}) {
+		return ""
+	}
+	return part[0].fact.Property.Label
+}
+
+// overviewGroup writes one group and cites all of its sources. Of sources with the same words it shows one.
 func (r *run) overviewGroup(part []finding, names []Name, words []string) {
+	if len(names) == 0 && len(part) == 1 {
+		names = part[0].ends()
+	}
 	g := OverviewGroup{Entities: basic.OrEmpty(names)}
 	g.Facts, g.Passages, g.Documents = tally(part)
 	var title []string
 	for _, e := range names {
 		title = append(title, e.Name)
+	}
+	if p := sameProperty(part); len(title) == 0 && p != "" {
+		title = []string{p}
 	}
 	if len(title) == 0 {
 		words = slices.DeleteFunc(slices.Clone(words), func(w string) bool { return stopWords[w] || plainWords[w] })
@@ -5534,7 +5557,8 @@ func (r *run) overviewGroup(part []finding, names []Name, words []string) {
 	g.Name = orStr(strings.Join(title, ", "), "What was found")
 	lines := []string{"", fmt.Sprintf("**%s** (%s from %s)", g.Name, kinds(g.Facts, g.Passages, ""),
 		several(g.Documents, "document"))}
-	for i, f := range part {
+	shown := map[string]bool{}
+	for _, f := range part {
 		n, text := 0, ""
 		if f.fact != nil {
 			n, text = r.cites.n(*f.fact, "context"), sentence(*f.fact, r.past)
@@ -5544,11 +5568,12 @@ func (r *run) overviewGroup(part []finding, names []Name, words []string) {
 				groupSnippet) + "”"
 		}
 		g.Citations = append(g.Citations, n)
-		if i < groupLines {
+		if len(shown) < groupLines && !shown[text] {
+			shown[text] = true
 			lines = append(lines, fmt.Sprintf("- %s [%d].", text, n))
 		}
 	}
-	if rest := len(part) - groupLines; rest > 0 {
+	if rest := len(part) - len(shown); rest > 0 {
 		lines = append(lines, fmt.Sprintf("- And %d more.", rest))
 	}
 	r.lines = append(r.lines, lines...)

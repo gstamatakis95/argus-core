@@ -531,6 +531,11 @@ tour:
     ask: When will Apollo 11 launch?
     shows: [Ask]
   - part: Find answers
+    title: Ask about everything at once
+    text: An overview reads many facts and passages, puts them into groups on the spot, and says how much it read. No model is needed.
+    open: {view: ask, query: {q: "What do the releases say about companies and contracts?", mode: overview}}
+    shows: [Overview]
+  - part: Find answers
     title: See a mission as a timeline
     highlight: true
     text: Each bar is a fact and shows when it was true. This is the plan of Artemis III on a day in 2024. Move the day, or press play.
