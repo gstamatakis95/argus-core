@@ -30,6 +30,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	searchv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1/searchv1connect"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -231,14 +232,13 @@ type Request struct {
 	When         When
 	BudgetTokens int
 	Trace        bool
-	Recipe       string
-	Reranker     string // the reranker by name, which wins over the settings and the recipe
+	Ranking      *settingsv1.Ranking // wins over the settings and the recipe
 	Center       string
 	Models       *commonv1.Models
 	ForAsk       bool
 	RunID        string  // what the spend of a reranker is booked on
 	BudgetUSD    float64 // the most that run may spend, 0 for the gateway's own cap
-	VectorWeight *float64
+	Vectors      bool    // every result carries its vector
 }
 
 // check validates a request, and writes its times the way stored ones are written. What
@@ -331,9 +331,9 @@ func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error)
 
 // search is Search without the telemetry.
 func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[string]any, error) {
-	r, err := forCall(ctx, req.Recipe, req.ForAsk)
+	r, err := forCall(ctx, req.Ranking, req.ForAsk)
 	if err != nil {
-		return nil, fault.Invalid("%s", err.Error())
+		return nil, err
 	}
 	if len(req.Kinds) == 0 {
 		req.Kinds = r.Scopes
@@ -355,6 +355,7 @@ func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[stri
 	if err != nil {
 		return nil, err
 	}
+	tr["ranking"] = p.r.ranking()
 	if req.When.TxAt != "" {
 		tr["engine"] = "in-process"
 	}
@@ -365,9 +366,10 @@ func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[stri
 func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, error) {
 	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index}
 	var err error
-	if p.order, err = b.s.reranker(ctx, r, req.Reranker); err != nil {
+	if p.order, err = b.s.reranker(ctx, r, req.Ranking.GetReranker()); err != nil {
 		return nil, fault.Invalid("%s", err.Error())
 	}
+	p.r.Reranker = p.order.Info().Name
 	if req.When.TxAt != "" {
 		if p.past, err = b.pastIndex(ctx, req.When); err != nil {
 			return nil, err
@@ -377,9 +379,6 @@ func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, erro
 		return nil, err
 	}
 	w := r.VectorWeight
-	if req.VectorWeight != nil {
-		w = *req.VectorWeight
-	}
 	p.weights = map[string]float64{"lexical": 2 * (1 - w), "vector": 2 * w, "graph": r.GraphWeight}
 	if req.Mode != "lexical" && w > 0 {
 		vs, err := b.P.Embedder.Embed(ctx, []string{req.Q})
@@ -399,11 +398,11 @@ func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, erro
 
 // anchor finds the anchors (Postgres first, the index only when nothing anchors) and walks from them.
 func (b *Bound) anchor(ctx context.Context, p *plan) error {
-	if !p.r.Anchor && p.req.Center == "" {
+	if p.r.Anchors == 0 && p.req.Center == "" {
 		return nil
 	}
 	var err error
-	if p.r.Anchor {
+	if p.r.Anchors > 0 {
 		if p.anchors, err = b.named(ctx, p); err != nil {
 			return err
 		}
@@ -436,16 +435,13 @@ func (b *Bound) anchor(ctx context.Context, p *plan) error {
 	return nil
 }
 
-// maxAnchors is how many entities that a query names a search starts from.
-const maxAnchors = 5
-
 // named are the entities a query names: those of today, or for an earlier transaction time those known then, under the
 // names they had.
 func (b *Bound) named(ctx context.Context, p *plan) ([]Anchor, error) {
 	if p.past != nil {
-		return anchorsAmong(p.past.ents, p.req.Q, maxAnchors), nil
+		return anchorsAmong(p.past.ents, p.req.Q, p.r.Anchors), nil
 	}
-	return b.graph().Anchor(ctx, p.req.Q, maxAnchors)
+	return b.graph().Anchor(ctx, p.req.Q, p.r.Anchors)
 }
 
 // fallbackAnchors asks the index for entities that match the query strongly: a lexical hit, or a vector at least
@@ -466,7 +462,7 @@ func (b *Bound) fallbackAnchors(ctx context.Context, p *plan) ([]Anchor, error) 
 			out = append(out, Anchor{ID: id, Name: got.Docs[id].Str("name"), Score: got.Scores[m][id], Via: "index"})
 		}
 	}
-	return out[:min(3, len(out))], nil
+	return out[:min(3, p.r.Anchors, len(out))], nil
 }
 
 // run finds candidates of every kind, puts all of them in one order and shows the best.
@@ -506,6 +502,9 @@ func (p *plan) rows(cands []candidate) []map[string]any {
 		if p.req.Trace {
 			row["ranks"] = c.Ranks
 		}
+		if p.req.Vectors {
+			row["vector"] = c.doc.Vector()
+		}
 		out = append(out, row)
 	}
 	return out
@@ -539,9 +538,10 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 // far from the anchors is left out only when the request names no filter: whoever asks for the facts of one property or
 // entity means all of those, and the anchors may be a guess from the words.
 func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []map[string]any, error) {
-	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: p.r.pool(kind), Filters: p.req.Filters[kind],
-		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.order.Info().Vectors}
-	if p.near != nil && p.r.Subgraph[kind] && len(q.Filters) == 0 {
+	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.pool(kind), p.req.Limit),
+		Filters: p.req.Filters[kind], When: p.req.When.Valid(), Methods: p.r.Methods,
+		Vectors: p.req.Vectors || p.order.Info().Vectors}
+	if p.near != nil && p.r.confines(kind) && len(q.Filters) == 0 {
 		q.Near = p.near
 	}
 	got, err := b.rank(ctx, p, q)
@@ -557,7 +557,7 @@ func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []
 			rs = append(rs, map[string]any{"kind": kind, "retriever": m, "hits": len(got.Lists[m])})
 		}
 	}
-	if p.reach != nil && slices.Contains(p.r.Methods, "graph") && p.req.Mode == "hybrid" {
+	if p.reach != nil && p.r.GraphWeight > 0 && p.req.Mode == "hybrid" {
 		lists["graph"] = graphList(kind, got, lists, p.reach)
 		order = append(order, "graph")
 		rs = append(rs, map[string]any{"kind": kind, "retriever": "graph", "hits": len(lists["graph"])})
@@ -1870,7 +1870,7 @@ func (g RowGraph) Expand(ctx context.Context, anchors []string, p bitemporal.Poi
 	for _, a := range anchors {
 		queue = append(queue, place{node: a, anchor: a, nodes: []string{a}})
 	}
-	for i := 0; i < len(queue) && i < walkCap; i++ {
+	for i := 0; i < len(queue); i++ {
 		at := queue[i]
 		r.Add(at.node, len(at.path), at.path, at.anchor)
 		if len(at.path) >= hops {
@@ -1878,7 +1878,7 @@ func (g RowGraph) Expand(ctx context.Context, anchors []string, p bitemporal.Poi
 		}
 		n := 0
 		for _, l := range links[at.node] {
-			if n == fanOut {
+			if n == fanOut || len(queue) >= walkCap {
 				break
 			}
 			if slices.Contains(at.nodes, l.to) {
@@ -1932,6 +1932,7 @@ func (s *Service) Calls() []rpc.Mount {
 	edit, read := access.OntologyEdit, access.OntologyRead
 	return []rpc.Mount{
 		rpc.Call(searchv1connect.SearchServiceSearchProcedure, read, rpc.On(s.in, (*Bound).answer)),
+		rpc.Call(searchv1connect.SearchServiceRankingsProcedure, read, rpc.On(s.in, (*Bound).rankings)),
 		rpc.Call(searchv1connect.SearchServiceSimilarProcedure, read, rpc.On(s.in, (*Bound).alike)),
 		rpc.Call(searchv1connect.SearchServiceStatusProcedure, read, rpc.On(s.in, (*Bound).status)),
 		rpc.Call(searchv1connect.SearchServiceEmbedProcedure, read, s.Embed),
@@ -1964,15 +1965,11 @@ func kindOf(k string) string {
 // answer runs one hybrid search.
 func (b *Bound) answer(ctx context.Context, m *searchv1.SearchRequest) (*searchv1.SearchResponse, error) {
 	req := Request{Q: m.GetQuery(), Mode: m.GetMode(), Limit: min(int(m.GetLimit()), mostResults),
-		Filters: filtersOf(m), Recipe: m.GetRecipe(), Center: m.GetCenter(), Models: m.GetModels(), Trace: m.GetTrace(),
-		Reranker: m.GetReranker(), BudgetTokens: int(m.GetBudgetTokens()), When: When{ValidAt: m.GetValidAt(),
+		Filters: filtersOf(m), Ranking: m.GetRanking(), Center: m.GetCenter(), Models: m.GetModels(),
+		Trace: m.GetTrace(), BudgetTokens: int(m.GetBudgetTokens()), When: When{ValidAt: m.GetValidAt(),
 			TxAt: m.GetTxAt(), ValidFrom: m.GetValidFrom(), ValidTo: m.GetValidTo()}}
 	if req.Limit <= 0 {
 		req.Limit = int(kset.Effective(ctx).GetSearch().GetLimit())
-	}
-	if m.GetVectorWeight() > 0 {
-		w := m.GetVectorWeight()
-		req.VectorWeight = &w
 	}
 	for _, k := range m.GetKinds() {
 		req.Kinds = append(req.Kinds, kindOf(k))
@@ -2023,7 +2020,7 @@ func (b *Bound) Similar(ctx context.Context, id string, limit int, models *commo
 	}
 	q := strings.Join(append([]string{store.Str(e, "name")}, store.Strings(e, "aliases")...), " ")
 	res, err := b.Search(ctx, Request{Q: q, Kinds: []string{"entities"}, Mode: "hybrid", Limit: limit + 1,
-		Recipe: "flat", Models: models})
+		Ranking: &settingsv1.Ranking{Recipe: new("flat")}, Models: models})
 	if err != nil {
 		return nil, err
 	}
@@ -2946,22 +2943,22 @@ func sortedSet(xs []string) []string {
 // Search recipes: typed values by name in code, never read from YAML. A recipe says which methods rank
 // (bm25, vector, graph distance from the anchors), which scopes are searched and which of them are confined to
 // the subgraph expanded from the anchors, which reranker orders what was found, and the limits. A namespace setting
-// (search.recipe, ask.recipe) picks the name. The search knobs a layer above the defaults sets (reranker,
-// max_hops, fan_out, limit, vector_weight) override the recipe's own values for that call.
+// (search.recipe, ask.recipe) picks the name. What a layer above the defaults sets beside it, the request's own
+// Ranking last, overrides the recipe's values.
 
 // recipe is one way of searching.
 type recipe struct {
 	Name         string
 	Methods      []string
 	Scopes       []string
-	Subgraph     map[string]bool
-	Anchor       bool
+	KeepNear     string // what has to be in the neighbourhood of an anchor: none, entities or all (facts too)
+	Anchors      int    // how many of the entities that a query names the walk starts from, 0 for no walk
 	Reranker     string // an algorithm of the reranker stage, the standard one when empty
 	MaxHops      int
 	FanOut       int
 	Limit        int
 	Pool         int // how many candidates each method brings
-	FactPool     int // the same for facts, which are short and many, Pool when 0
+	FactTimes    int // facts are short and many, so each method brings this many times as many of them
 	VectorWeight float64
 	GraphWeight  float64 // what being close to an anchor counts beside words and vectors
 	TimeAware    bool
@@ -2971,34 +2968,41 @@ type recipe struct {
 // defaultScopes are the kinds a search covers when none is asked for.
 var defaultScopes = []string{"entities", "facts", "chunks", "schema"}
 
-// aroundAnchor are the kinds that a search from an anchor keeps to its neighbourhood.
-var aroundAnchor = map[string]bool{"entities": true, "facts": true}
-
-// entitiesAround keeps only entities to the neighbourhood of an anchor. Many facts are about a thing that nothing links
-// to its owner, such as the date of "Ann's hike", and a question that names Ann has to find them too.
-var entitiesAround = map[string]bool{"entities": true}
-
-// recipes are the ways of searching by name.
+// recipes are the ways of searching by name. The one for Ask keeps only entities near: many facts are about a thing
+// that nothing links to its owner, such as the date of "Ann's hike". A question that names Ann has to find them too.
 var recipes = map[string]recipe{
 	"flat": {Name: "flat", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Reranker: "none", Limit: 10,
-		Pool: 50, VectorWeight: 0.5},
-	"default": {Name: "default", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
-		Anchor: true, MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5, TimeAware: true,
+		KeepNear: "none", FanOut: 50, Pool: 50, VectorWeight: 0.5},
+	"default": {Name: "default", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, KeepNear: "all",
+		Anchors: 5, MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5, TimeAware: true,
 		ReviewAware: true},
-	"ask": {Name: "ask", Methods: []string{"bm25", "vector", "graph"}, Scopes: defaultScopes, Subgraph: entitiesAround,
-		Anchor: true, MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50, FactPool: 150, VectorWeight: 0.5,
+	"ask": {Name: "ask", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, KeepNear: "entities",
+		Anchors: 5, MaxHops: 3, FanOut: 50, Limit: 10, Pool: 50, FactTimes: 3, VectorWeight: 0.5,
 		GraphWeight: 0.25, TimeAware: true, ReviewAware: true},
-	"diverse": {Name: "diverse", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Subgraph: aroundAnchor,
-		Anchor: true, Reranker: "diverse", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
+	"diverse": {Name: "diverse", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, KeepNear: "all",
+		Anchors: 5, Reranker: "diverse", MaxHops: 2, FanOut: 50, Limit: 10, Pool: 50, VectorWeight: 0.5,
 		ReviewAware: true},
 }
 
 // pool is how many candidates each method brings for a kind.
 func (r recipe) pool(kind string) int {
-	if kind == "facts" && r.FactPool > 0 {
-		return r.FactPool
+	if kind == "facts" {
+		return r.Pool * max(r.FactTimes, 1)
 	}
-	return max(r.Pool, 1)
+	return r.Pool
+}
+
+// confines tells whether what the walk did not reach is left out of a kind.
+func (r recipe) confines(kind string) bool {
+	return kind == "entities" && r.KeepNear != "none" || kind == "facts" && r.KeepNear == "all"
+}
+
+// ranking is the recipe as the API shows it, with the value it has for everything.
+func (r recipe) ranking() *settingsv1.Ranking {
+	return &settingsv1.Ranking{Recipe: &r.Name, Reranker: &r.Reranker,
+		MaxHops: new(int32(r.MaxHops)), FanOut: new(int32(r.FanOut)), Anchors: new(int32(r.Anchors)),
+		GraphWeight: &r.GraphWeight, VectorWeight: &r.VectorWeight, KeepNear: &r.KeepNear,
+		Candidates: new(int32(r.Pool))}
 }
 
 // lookup returns a recipe by name.
@@ -3010,59 +3014,94 @@ func lookup(name string) (recipe, error) {
 	return r, nil
 }
 
-// forCall returns the recipe a call runs: the name given, else the namespace's setting (search.recipe, or
-// ask.recipe for ask), with the knobs set above the built-in defaults applied on top.
-func forCall(ctx context.Context, name string, forAsk bool) (recipe, error) {
-	eff, sources, _ := kset.Current().Resolve(ctx, nil)
-	if name == "" {
-		name = eff.GetSearch().GetRecipe()
-		if forAsk {
-			name = eff.GetAsk().GetRecipe()
-		}
+// given is a name, nil when it is empty.
+func given(name *string) *string {
+	if name == nil || *name == "" {
+		return nil
+	}
+	return name
+}
+
+// settingsOf puts a ranking in the place of the settings it overrides.
+func settingsOf(k *settingsv1.Ranking, forAsk bool) *settingsv1.Settings {
+	if k == nil {
+		return nil
+	}
+	out := &settingsv1.Settings{Search: &settingsv1.Search{Recipe: given(k.Recipe), Reranker: given(k.Reranker),
+		MaxHops: k.MaxHops, FanOut: k.FanOut, Anchors: k.Anchors, GraphWeight: k.GraphWeight,
+		VectorWeight: k.VectorWeight,
+		KeepNear:     given(k.KeepNear), Candidates: k.Candidates}}
+	if forAsk {
+		out.Search.Recipe, out.Ask = nil, &settingsv1.Ask{Recipe: given(k.Recipe)}
+	}
+	return out
+}
+
+// forCall returns the recipe a call runs: the one its ranking names, else the namespace's setting (search.recipe, or
+// ask.recipe for ask), with what is set above the built-in defaults applied on top.
+func forCall(ctx context.Context, k *settingsv1.Ranking, forAsk bool) (recipe, error) {
+	if err := CheckRanking(k); err != nil {
+		return recipe{}, err
+	}
+	eff, sources, _ := kset.Current().Resolve(ctx, settingsOf(k, forAsk))
+	s, name := eff.GetSearch(), eff.GetSearch().GetRecipe()
+	if forAsk {
+		name = eff.GetAsk().GetRecipe()
 	}
 	r, err := lookup(name)
 	if err != nil {
-		return r, err
+		return r, fault.Invalid("%s", err.Error())
 	}
-	set := func(path string) bool { s, ok := sources[path]; return ok && s != kset.LayerDefault }
-	s := eff.GetSearch()
-	if set("search.reranker") {
-		r.Reranker = s.GetReranker()
-	}
-	if set("search.max_hops") {
-		r.MaxHops = int(s.GetMaxHops())
-	}
-	if set("search.fan_out") {
-		r.FanOut = int(s.GetFanOut())
-	}
-	if set("search.limit") {
-		r.Limit = int(s.GetLimit())
-	}
-	if set("search.vector_weight") {
-		r.VectorWeight = s.GetVectorWeight()
+	for path, take := range map[string]func(){
+		"reranker":      func() { r.Reranker = s.GetReranker() },
+		"max_hops":      func() { r.MaxHops = int(s.GetMaxHops()) },
+		"fan_out":       func() { r.FanOut = int(s.GetFanOut()) },
+		"limit":         func() { r.Limit = int(s.GetLimit()) },
+		"anchors":       func() { r.Anchors = int(s.GetAnchors()) },
+		"graph_weight":  func() { r.GraphWeight = s.GetGraphWeight() },
+		"vector_weight": func() { r.VectorWeight = s.GetVectorWeight() },
+		"keep_near":     func() { r.KeepNear = s.GetKeepNear() },
+		"candidates":    func() { r.Pool = int(s.GetCandidates()) },
+	} {
+		if from, ok := sources["search."+path]; ok && from != kset.LayerDefault {
+			take()
+		}
 	}
 	return r, nil
 }
 
-// Rankings are the names of the recipes and of the rerankers a search can pick from.
-func Rankings() (recipeNames, rerankers []string) {
-	for _, x := range Rerankers.Algorithms() {
-		rerankers = append(rerankers, x.Name)
+// rankings says what a ranking can choose from, and what stands when it chooses nothing.
+func (b *Bound) rankings(ctx context.Context, _ *searchv1.RankingsRequest) (*searchv1.RankingsResponse, error) {
+	eff := kset.Effective(ctx)
+	out := &searchv1.RankingsResponse{Search: eff.GetSearch().GetRecipe(), Ask: eff.GetAsk().GetRecipe()}
+	for _, name := range slices.Sorted(maps.Keys(recipes)) {
+		r, err := forCall(ctx, &settingsv1.Ranking{Recipe: &name}, false)
+		if err != nil {
+			return nil, err
+		}
+		order, err := b.s.reranker(ctx, r, "")
+		if err != nil {
+			return nil, err
+		}
+		r.Reranker = order.Info().Name
+		out.Recipes = append(out.Recipes, r.ranking())
 	}
-	return slices.Sorted(maps.Keys(recipes)), rerankers
+	for _, x := range Rerankers.Algorithms() {
+		out.Rerankers = append(out.Rerankers, x.Name)
+	}
+	return out, nil
 }
 
-// CheckRanking refuses the name of a recipe or a reranker that does not exist. Empty names are fine.
-func CheckRanking(recipe, reranker string) error {
-	if recipe != "" {
-		if _, err := lookup(recipe); err != nil {
+// CheckRanking refuses a ranking with a name that does not exist or a number that is out of its range. What is not set
+// is fine.
+func CheckRanking(k *settingsv1.Ranking) error {
+	if k.GetRecipe() != "" {
+		if _, err := lookup(k.GetRecipe()); err != nil {
 			return fault.Invalid("%s", err.Error())
 		}
 	}
-	if reranker != "" {
-		if _, err := Rerankers.Build(RerankInput{}, algo.Spec{Name: reranker}, nil); err != nil {
-			return fault.Invalid("%s", err.Error())
-		}
+	if err := kset.Validate(settingsOf(k, false)); err != nil {
+		return fault.As(fault.ErrInvalid, err)
 	}
 	return nil
 }

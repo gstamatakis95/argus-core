@@ -14,6 +14,7 @@ export const MENU = [
 // A place with several screens has a second list beside it in the bar. The key is its link in the menu. A tab is a
 // screen, a label, and the query when several tabs are one screen.
 export const TABS = {
+  ask: [["ask", "Ask"], ["search", "Search"]],
   inbox: [["inbox", "For you"], ["alerts", "Alerts"], ["discussions", "Discussions"]],
   review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Conflicts", { tab: "conflicts" }],
     ["review", "Schema changes", { tab: "schema" }], ["proposals", "Proposals"]],

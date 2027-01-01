@@ -27,6 +27,7 @@ import { GraphView } from "./graph.js"
 import { TimeBar, TimeBanner } from "./temporal.js"
 import { AlertsView, useAlerts, WatchButton } from "./alerts.js"
 import { AskView } from "./ask.js"
+import { SearchView } from "./search.js"
 import { DropLayer, UploadTray, restoreUploads } from "./uploads.js"
 import { ReasonerView } from "./reasoner.js"
 import { TimelineView } from "./timeline.js"
@@ -48,6 +49,7 @@ const SECTION = {
   entities: ["Entities", x => href("entities", x.id)],
   facts: ["Facts", (x, q) => x.subject ? href("entities", x.subject.id) : href("facts", null, { q })],
   documents: ["Sources", (x, q) => href("sources", x.id, { find: q })],
+  deep: ["Look further", (x, q) => href("search", null, { q })],
 }
 // The screens with a word that starts with what was typed.
 const screensFor = q => SCREENS.filter(([, name]) => (" " + name.toLowerCase()).includes(" " + q.trim().toLowerCase()))
@@ -77,7 +79,7 @@ function Search() {
     last()
     if (!v.trim()) return setRes(null)
     timer.current = setTimeout(() => last(benchCall("SearchAll", { q: v }), r => {
-      setRes({ ...r, screens: screensFor(v) })
+      setRes({ ...r, screens: screensFor(v), deep: [{ label: "Search by meaning and links", hint: `for “${v.trim()}”` }] })
       setCur(0)
     }), 140)
   }
@@ -106,13 +108,12 @@ function Search() {
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.3 9.3L13 13" stroke="currentColor" stroke-width="1.6"/></svg>
     <input ref=${input} value=${q} placeholder="Search" aria-label="Search everything" onInput=${e => type(e.target.value)} onKeyDown=${keys} onFocus=${() => q && type(q)}/>
     ${!q && html`<kbd>/</kbd>`}
-    ${res && html`<div class="results">${flat.length ? flat.map((r, n) => html`${r.k !== flat[n - 1]?.k && html`<h3>${SECTION[r.k][0]}</h3>`}<a href=${r.to} aria-selected=${n === cur} onMouseEnter=${() => setCur(n)} onClick=${e => {
+    ${res && html`<div class="results">${flat[0]?.k === "deep" && html`<${Empty} title=${`Nothing matches “${q}”`} inside cls="tight">This box looks at names, aliases, values and the text of every source.<//>`}${flat.map((r, n) => html`${r.k !== flat[n - 1]?.k && html`<h3>${SECTION[r.k][0]}</h3>`}<a href=${r.to} aria-selected=${n === cur} onMouseEnter=${() => setCur(n)} onClick=${e => {
         e.preventDefault()
         pick(r.to)
       }}>
         ${r.k === "screens" ? html`<b>${r.x[1]}</b><span class="hint">${r.x[2]}</span>` : r.k === "facts" ? html`<${Triple} f=${r.x} link=${false}/>`
-          : r.k === "documents" ? html`<b>${r.x.title}</b><span class="hint">${r.x.snippet ? "…" + r.x.snippet + "…" : ""}</span>` : html`<b>${r.x.label}</b><span class="hint">${r.x.hint}</span>`}</a>`)
-      : html`<${Empty} title=${`Nothing matches “${q}”`} inside cls="tight">Search looks at names, aliases, values and the text of every source.<//>`}</div>`}
+          : r.k === "documents" ? html`<b>${r.x.title}</b><span class="hint">${r.x.snippet ? "…" + r.x.snippet + "…" : ""}</span>` : html`<b>${r.x.label}</b><span class="hint">${r.x.hint}</span>`}</a>`)}</div>`}
   </div>`
 }
 
@@ -167,6 +168,7 @@ const nowhere = () => html`<${Empty} title="There is no such screen">Pick one fr
 const VIEWS = {
   overview: () => html`<${OverviewView}/>`,
   ask: ({ query }) => html`<${AskView} query=${query}/>`,
+  search: ({ query }) => html`<${SearchView} query=${query}/>`,
   entities: ({ id, query }, g) => id ? html`<${EntityView} id=${id} graph=${g} key=${id}/>` : html`<${EntitiesView} query=${query} graph=${g}/>`,
   facts: ({ query }, g) => html`<${FactsView} query=${query} graph=${g}/>`,
   item: ({ id }, g) => html`<${ItemView} id=${location.hash.split(/[/?]/)[3]} graph=${g}/>`,

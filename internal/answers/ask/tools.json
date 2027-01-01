@@ -1,6 +1,6 @@
 [
  {
-  "description": "Answer a question from the graph with numbered citations: each cited fact comes with its valid interval, review\nstatus and source quotes. Times in the question are understood (\"in March\", \"what did we believe on 1 June\").\nvalid_at / tx_at set the point when the question names none. No model is called.\ninclude and exclude name sources: facts, passages, summaries, inferred, documents, pending. Set overview for a\nquestion about everything (\"what do customers complain about\"): many more sources, in groups. For several searches\nand conclusions run the operation ask_question with mode reflect.",
+  "description": "Answer a question from the graph with numbered citations: each cited fact comes with its valid interval, review\nstatus and source quotes. Times in the question are understood (\"in March\", \"what did we believe on 1 June\").\nvalid_at / tx_at set the point when the question names none. No model is called.\ninclude and exclude name sources: facts, passages, summaries, inferred, documents, pending. Set overview for a\nquestion about everything (\"what do customers complain about\"): many more sources, in groups. For several searches\nand conclusions run the operation ask_question with mode reflect.\nranking as in search.",
   "input_schema": {
    "properties": {
     "exclude": {
@@ -27,6 +27,11 @@
     "question": {
      "title": "Question",
      "type": "string"
+    },
+    "ranking": {
+     "type": "object",
+     "default": {},
+     "title": "Ranking"
     },
     "reviewed_only": {
      "default": false,
@@ -313,7 +318,7 @@
   "action": "ask.query"
  },
  {
-  "description": "The entities linked to this one and the facts that link them, up to two steps away.",
+  "description": "The entities linked to this one and the facts that link them, up to three steps away.",
   "input_schema": {
    "properties": {
     "depth": {
@@ -341,7 +346,7 @@
   "action": "ask.query"
  },
  {
-  "description": "Hybrid search (keywords and meaning, fused by reciprocal rank) over entities, facts, source passages and the schema.\nkinds: any of entities, facts, chunks, schema, documents. budget_tokens caps the size of the answer.\nvalid_at: only what held in the world at that time. tx_at: what the system believed at that time. trace: show which retriever found what.",
+  "description": "Hybrid search (keywords and meaning, fused by reciprocal rank) over entities, facts, source passages and the schema.\nkinds: any of entities, facts, chunks, schema, documents. budget_tokens caps the size of the answer.\nvalid_at: only what held in the world at that time. tx_at: what the system believed at that time. trace: show which retriever found what.\nranking tunes the walk from what the query names: max_hops (0 to 6), fan_out, anchors, graph_weight, vector_weight, keep_near (none, entities, all), candidates, recipe, reranker. See list_rankings.",
   "input_schema": {
    "properties": {
     "budget_tokens": {
@@ -384,6 +389,11 @@
     "query": {
      "title": "Query",
      "type": "string"
+    },
+    "ranking": {
+     "type": "object",
+     "default": {},
+     "title": "Ranking"
     },
     "trace": {
      "default": false,
@@ -472,7 +482,7 @@
   "action": "ask.query"
  },
  {
-  "description": "Find facts by meaning or wording, each with confidence, review status, both time axes and up to three source quotes.\nNarrow by entity, property, class or review status (comma-separated: ACCEPTED, REVIEWED, UNREVIEWED).",
+  "description": "Find facts by meaning or wording, each with confidence, review status, both time axes and up to three source quotes.\nNarrow by entity, property, class or review status (comma-separated: ACCEPTED, REVIEWED, UNREVIEWED). ranking as in search.",
   "input_schema": {
    "properties": {
     "budget_tokens": {
@@ -531,6 +541,11 @@
     "query": {
      "title": "Query",
      "type": "string"
+    },
+    "ranking": {
+     "type": "object",
+     "default": {},
+     "title": "Ranking"
     },
     "review": {
      "anyOf": [

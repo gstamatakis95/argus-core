@@ -62,6 +62,24 @@ message Search {
   optional int32 fan_out = 6;
   optional int32 limit = 7;
   optional bool opensearch_fallback = 8;
+  optional int32 anchors = 9;  // these four as in Ranking
+  optional double graph_weight = 10;
+  optional string keep_near = 11;
+  optional int32 candidates = 12;
+}
+
+// Ranking says how one search finds things and puts them in order. What is not set keeps the settings of the
+// namespace, and then the recipe.
+message Ranking {
+  optional string recipe = 1;    // a way of searching by name, which has a value for everything below
+  optional string reranker = 2;  // what puts the results in their last order, by name
+  optional int32 max_hops = 3;   // how many links the walk through the graph follows from what the text names, 0 to 6
+  optional int32 fan_out = 4;    // how many links it follows out of each entity, 1 to 1000
+  optional int32 anchors = 5;    // from how many of the entities that the text names it starts, 0 (no walk) to 20
+  optional double graph_weight = 6;   // what being close to those counts, beside 1 for words and 1 for meaning, 0 to 2
+  optional double vector_weight = 7;  // words or meaning: 0 is words alone, 1 meaning alone
+  optional string keep_near = 8;  // what is left out when the walk did not reach it: none, entities, or all (facts too)
+  optional int32 candidates = 9;  // how many results of each kind every method brings, 1 to 200
 }
 
 // Ask: writer is rules (cited facts, no model) or model. passages is how many passages of the sources a model that

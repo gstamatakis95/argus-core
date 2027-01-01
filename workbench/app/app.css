@@ -726,3 +726,20 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .md-scroll { overflow-x: auto; } .md-scroll table.list th { position: static; } .md-scroll table.list td { vertical-align: top; } .panel > .md-about { margin: 0; padding: .625rem 1rem; }
 .md-model .cols { align-items: end; } .modal:has(.md-dialog) { width: min(52rem, 94vw); top: 5vh; max-height: 90vh; overflow: auto; } .md-dialog h3 { margin: 0; } .md-model { display: grid; gap: .5rem; margin: 0; padding: .75rem; border: 1px solid var(--line); border-radius: var(--r); } .md-model details .stack { margin-top: .5rem; } .modal .md-model label.row { display: flex; }
 @media (max-width: 640px) { .model-steps > * { grid-template-columns: minmax(0, 1fr); } }
+
+/* A slider with its value over it and what its ends mean under it. */
+.slider label { display: grid; gap: .375rem; font-size: var(--t-sm); color: var(--ink-2); } .slider b { color: var(--ink); }
+.slider input { width: 100%; margin: 0; min-height: 1.5rem; accent-color: var(--blue); }
+.slider .ends { display: flex; justify-content: space-between; }
+
+/* How a search finds and orders things, on Search and on Ask. */
+.tune { display: grid; gap: .625rem; min-width: 0; align-content: start; } .tune details > * + * { margin-top: .625rem; } .tune summary { cursor: pointer; font-size: var(--t-sm); color: var(--ink-2); } .tune p { margin: 0; }
+.tune > label, .tune details > label { display: flex; align-items: center; justify-content: space-between; gap: .75rem; font-size: var(--t-sm); color: var(--ink-2); } .tune select.field { width: 11rem; flex: none; }
+.tune > .slider { margin-top: .25rem; } .tune .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Search. */
+.search-page .find { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: 1rem; } .search-page .find > input { flex: 1 1 18rem; max-width: 44rem; }
+.search-page .cols { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem 2rem; align-items: start; } .search-page aside { position: sticky; top: 4rem; }
+.search-page [aria-busy=true] { opacity: .6; }
+.hits { list-style: none; margin: 0; padding: 0; max-width: 60rem; } .hits li { padding: .5rem 0; border-bottom: 1px solid var(--line-2); } .hits p { margin: .125rem 0; color: var(--ink-2); overflow-wrap: anywhere; } .hits .why { display: block; }
+@media (max-width: 900px) { .search-page .cols { grid-template-columns: minmax(0, 1fr); } .search-page aside { position: static; order: -1; } }

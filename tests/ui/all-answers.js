@@ -280,8 +280,9 @@ async function ask({ page, open, press, field, dialog, says, links, check, rpc }
   await press(/^Options/)
   const opts = page.locator(".ak-opts"), sent = () => page.waitForRequest(r => /AskService\/Ask$/.test(r.url()))
   await opts.locator("fieldset").first().locator("select").first().selectOption("include")
-  await opts.locator("[name=recipe]").selectOption({ index: 1 })
-  await opts.locator("[name=reranker]").selectOption({ index: 1 })
+  await opts.locator("[name=recipe]").selectOption("default")
+  await opts.locator("summary").click()
+  await opts.locator("[name=reranker]").selectOption("near")
   await opts.locator("[name=min_confidence]").fill("0.3")
   await opts.locator("[name=reviewed_only]").check()
   await opts.locator("[name=reviewed_only]").uncheck()
@@ -290,7 +291,7 @@ async function ask({ page, open, press, field, dialog, says, links, check, rpc }
   const { include, ranking } = (await request).postDataJSON()
   await check("the options go along", include.min_confidence === 0.3 && include.facts && !!ranking.recipe && !!ranking.reranker && !("reviewed_only" in include), JSON.stringify(include))
   await press(/^Options/)
-  await press("Back to the standard", opts)
+  await press("Forget all options", opts)
   await press(/^Options/)
 
   // another day, and every screen at that day

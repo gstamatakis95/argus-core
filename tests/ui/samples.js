@@ -69,7 +69,7 @@ async function main() {
     "Ask by date": /Artemis IV's launch date is 2028/, "Ask what is not in there": /Nothing on record is called “Apollo 11”/,
     "See a mission as a timeline": /Jun 1, 2024[^]*September 2026/, "See who led NASA, and when": /Jim Bridenstine[^]*Bill Nelson[^]*Jared Isaacman/,
     "See how two flights connect": /Neighbourhood of\s*Artemis II\b[^]*Artemis III[^]*Andre Douglas/, "See who builds what": /9 entities[^]*Blue Moon/,
-    "Walk through the graph": /Most connected[^]*Artemis II/, "Read a page that writes itself": /Artemis III, as planned today[^]*Up to date/,
+    "Search along the links": /1 link from Christina/, "Walk through the graph": /Most connected[^]*Artemis II/, "Read a page that writes itself": /Artemis III, as planned today[^]*Up to date/,
     "Get what nobody wrote down": /Launch Pad 39B is part of NASA[^]*Kennedy Space Center/,
     "Take it with you": /Export/, "Look at the files": /nasa-photos\.jsonl[^]*nasa-facilities\.csv/,
     "Read a release with its facts": /NASA Names Astronauts[^]*Commander Reid Wiseman/,

@@ -23,6 +23,7 @@ import (
 	askv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1/askv1connect"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search/searchtest"
@@ -549,7 +550,9 @@ func TestOptionsRefused(t *testing.T) {
 	for want, o := range map[string]ask.Options{"goes up to 500": {MaxFacts: 501},
 		"groups goes up to 24": {Groups: 25}, "goes up to 20": {Rounds: 21},
 		"between 0 and 1": {MinConfidence: 2}, "to rest on": {Facts: &off, Passages: &off},
-		"unknown search recipe": {Recipe: "x"}, "x": {Reranker: "x"}} {
+		"unknown search recipe": {Ranking: &settingsv1.Ranking{Recipe: new("x")}},
+		"search.reranker":       {Ranking: &settingsv1.Ranking{Reranker: new("x")}},
+		"search.max_hops":       {Ranking: &settingsv1.Ranking{MaxHops: new(int32(7))}}} {
 		_, err := a.Ask(env.Ctx, ask.Request{Question: planQ, Today: today, Options: o})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", want, err)
@@ -801,7 +804,7 @@ func checkReflect(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 	off := false
 	st, err := c.Follow(env.Ctx, connect.NewRequest(&askv1.AskRequest{Question: planQ, Today: "2026-12-17",
 		Mode: "reflect", Include: &askv1.Include{Inferred: &off},
-		Limits: &askv1.Limits{Facts: 5, Rounds: 3}, Ranking: &askv1.Ranking{Recipe: "diverse"}}))
+		Limits: &askv1.Limits{Facts: 5, Rounds: 3}, Ranking: &settingsv1.Ranking{Recipe: new("diverse")}}))
 	if err != nil {
 		t.Fatal(err)
 	}

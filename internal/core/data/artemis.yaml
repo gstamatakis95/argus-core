@@ -542,6 +542,11 @@ tour:
     open: {view: timeline, things: [NASA]}
     shows: [Time travel]
   - part: Find answers
+    title: Search along the links
+    text: Facts about Christina Koch, then what is one link away, each with the reason why it is there. Press Options to follow more links or fewer.
+    open: {view: search, query: {q: Christina Koch, kind: fact}}
+    shows: [Search]
+  - part: Find answers
     title: Walk through the graph
     text: Missions, crews, rockets and companies, and how they connect. Click one to see its neighbours.
     open: {view: graph, look_at: Graph and details}

@@ -11,6 +11,7 @@ package argus.answertests.v1;
 
 import "argus/ask/v1/ask.proto";
 import "argus/common/v1/common.proto";
+import "argus/settings/v1/settings.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1;answertestsv1";
@@ -139,7 +140,7 @@ message AskOptions {
   argus.ask.v1.AnswerMode mode = 1;
   argus.ask.v1.Include include = 2;
   argus.ask.v1.Limits limits = 3;  // without a budget_usd, which the run has
-  argus.ask.v1.Ranking ranking = 4;
+  argus.settings.v1.Ranking ranking = 4;
   string today = 5;  // the day (YYYY-MM-DD) that counts as today, for old documents. Empty is the day of the run
 }
 

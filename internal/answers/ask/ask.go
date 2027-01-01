@@ -36,6 +36,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1/askv1connect"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/agentloop"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
@@ -127,6 +128,7 @@ type run struct {
 	timeline *Timeline
 	more     *More
 	overview *Overview
+	vectors  map[string][]float32 // of what was found for an overview, by id
 	first    string
 	interp   Interpretation
 	scope    string
@@ -2321,8 +2323,8 @@ func (a *Asker) Standing(ctx context.Context, req Request, cited []Mark) ([]Mark
 func (a *Asker) study(ctx context.Context, req Request, p Part) (*run, *evidence, error) {
 	off := false
 	req.Question, req.Reflect, req.Documents = p.question(), true, &off
-	if req.Reranker == "" {
-		req.Reranker = "words"
+	if req.Ranking == nil {
+		req.Ranking = &settingsv1.Ranking{Reranker: new("words")}
 	}
 	r, err := a.start(ctx, req)
 	if err != nil {
@@ -3025,7 +3027,7 @@ const withoutSearch = "Search does not answer right now, so the texts of the sou
 // search runs one hybrid search with the ranking of the question, and records it under a name.
 func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
 	q.Mode, q.Trace, q.ForAsk, q.Models = "hybrid", true, true, r.req.Models
-	q.Recipe, q.Reranker, q.RunID = r.recipe(), r.req.Reranker, r.req.RunID
+	q.Ranking, q.RunID, q.Vectors = r.req.Ranking, r.req.RunID, r.vectors != nil
 	if q.RunID != "" {
 		q.BudgetUSD = r.req.BudgetUSD
 	}
@@ -3041,7 +3043,13 @@ func (r *run) search(q search.Request, name string) ([]map[string]any, error) {
 		return nil, err
 	}
 	rs, _ := res["results"].([]map[string]any)
-	r.rd.note(Read{"step": "hybrid search", "kind": name, "found": len(rs),
+	if r.vectors != nil {
+		for _, x := range rs {
+			r.vectors[basic.String(x["id"])], _ = x["vector"].([]float32)
+		}
+	}
+	r.rd.note(Read{"step": "hybrid search", "kind": name, "found": len(rs), "from": res["anchors"],
+		"ranking":    m(res["trace"])["ranking"],
 		"retrievers": m(res["trace"])["retrievers"], "query": q.Q})
 	return rs, nil
 }
@@ -3633,11 +3641,11 @@ func DayOf(today string) (time.Time, error) {
 }
 
 // OptionsOf reads the options of a question.
-func OptionsOf(in *askv1.Include, l *askv1.Limits, k *askv1.Ranking) Options {
+func OptionsOf(in *askv1.Include, l *askv1.Limits, k *settingsv1.Ranking) Options {
 	o := Included(in)
 	o.MaxFacts, o.MaxPassages, o.Rounds = int(l.GetFacts()), int(l.GetPassages()), int(l.GetRounds())
 	o.EvidenceTokens, o.Tokens, o.Groups = int(l.GetEvidenceTokens()), int(l.GetTokens()), int(l.GetGroups())
-	o.Recipe, o.Reranker = k.GetRecipe(), k.GetReranker()
+	o.Ranking = k
 	return o
 }
 
@@ -3731,7 +3739,6 @@ func (h *Handler) Suggest(ctx context.Context, m *askv1.SuggestRequest) (*askv1.
 	if err != nil {
 		return nil, err
 	}
-	res.Recipes, res.Rerankers = search.Rankings()
 	if why := kset.WhyOff(ctx, "answer"); why != "" {
 		res.Writer = &askv1.Writer{Why: why + " Answers are written by rules from the facts, at no cost."}
 	} else {
@@ -4897,12 +4904,11 @@ type Options struct {
 	MinConfidence  float64 // only facts with at least this confidence
 	MaxFacts       int
 	MaxPassages    int
-	Tokens         int // the most tokens the model may use for the question, read and written
-	EvidenceTokens int // the most text a model is given as evidence
-	Rounds         int // how often a model may search before it has to answer
-	Groups         int // the groups of an overview
-	Recipe         string
-	Reranker       string
+	Tokens         int                 // the most tokens the model may use for the question, read and written
+	EvidenceTokens int                 // the most text a model is given as evidence
+	Rounds         int                 // how often a model may search before it has to answer
+	Groups         int                 // the groups of an overview
+	Ranking        *settingsv1.Ranking // how its searches find and order things
 }
 
 // Check refuses options that make no sense.
@@ -4927,7 +4933,7 @@ func (o Options) Check() error {
 		return fault.Invalid("an answer needs something to rest on: facts, passages, summaries, inferred facts or " +
 			"documents")
 	}
-	return search.CheckRanking(o.Recipe, o.Reranker)
+	return search.CheckRanking(o.Ranking)
 }
 
 // yes is a choice, or the standard when it was not made.
@@ -5305,7 +5311,7 @@ func (f finding) ends() []Name {
 
 // overviewOf answers with an overview.
 func (r *run) overviewOf() (*Answer, error) {
-	r.shown = true
+	r.shown, r.vectors = true, map[string][]float32{}
 	found, more, err := r.survey()
 	if err != nil {
 		return nil, err
@@ -5349,7 +5355,7 @@ func (r *run) survey() ([]finding, bool, error) {
 		}
 		for i := range fs {
 			facts = append(facts, finding{fact: &fs[i], Hit: Hit{Text: boldRe.ReplaceAllString(sentence(fs[i], false),
-				"")}})
+				""), Vector: r.vectors[fs[i].ID]}})
 		}
 		more = len(fs) >= n
 	}
@@ -5360,7 +5366,8 @@ func (r *run) survey() ([]finding, bool, error) {
 			return nil, false, err
 		}
 		for _, x := range rows {
-			passages = append(passages, finding{row: x, Hit: Hit{Text: basic.String(x["text"])}})
+			passages = append(passages, finding{row: x, Hit: Hit{Text: basic.String(x["text"]),
+				Vector: r.vectors[basic.String(x["id"])]}})
 		}
 		more = more || len(rows) >= n
 	}
@@ -6658,6 +6665,19 @@ func (a args) flag(k string) bool {
 	return v
 }
 
+// ranking reads how a search is tuned, nil when it is not.
+func (a args) ranking() (*settingsv1.Ranking, error) {
+	if a["ranking"] == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(a["ranking"])
+	if err != nil {
+		return nil, err
+	}
+	k := &settingsv1.Ranking{}
+	return k, fault.As(fault.ErrInvalid, rpc.Read(b, k))
+}
+
 // strs reads a list of strings.
 func (a args) strs(k string) []string {
 	xs, _ := a[k].([]any)
@@ -6710,6 +6730,10 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 	}
 	if in.flag("overview") {
 		q.Mode, q.MaxFacts, q.MaxPassages = overviewMode, toolOverview, toolOverview
+	}
+	var err error
+	if q.Ranking, err = in.ranking(); err != nil {
+		return nil, err
 	}
 	r, err := a.Ask(ctx, q)
 	if err != nil {
@@ -6779,9 +6803,14 @@ type toolQuote struct {
 
 // searchTool is hybrid search over every kind.
 func (a *Asker) searchTool(ctx context.Context, in args, models *commonv1.Models) (any, error) {
-	return a.B.Search(ctx, search.Request{Q: in.str("query"), Kinds: in.strs("kinds"), Mode: orStr(in.str("mode"),
-		"hybrid"), Limit: clamp(in.num("limit", 10), 1, 50), BudgetTokens: in.num("budget_tokens", 0),
-		When: search.When{ValidAt: in.str("valid_at"), TxAt: in.str("tx_at")}, Trace: in.flag("trace"),
+	k, err := in.ranking()
+	if err != nil {
+		return nil, err
+	}
+	return a.B.Search(ctx, search.Request{Q: in.str("query"), Ranking: k, Kinds: in.strs("kinds"),
+		Mode: orStr(in.str("mode"), "hybrid"), Limit: clamp(in.num("limit", 10), 1, 50),
+		BudgetTokens: in.num("budget_tokens", 0),
+		When:         search.When{ValidAt: in.str("valid_at"), TxAt: in.str("tx_at")}, Trace: in.flag("trace"),
 		Models: models})
 }
 
@@ -6800,7 +6829,11 @@ func (a *Asker) searchFacts(ctx context.Context, in args, models *commonv1.Model
 	if e := in.str("entity_id"); e != "" {
 		f["facts"]["ends"] = e
 	}
-	return a.B.Search(ctx, search.Request{Q: in.str("query"), Kinds: []string{"facts"}, Mode: "hybrid",
+	k, err := in.ranking()
+	if err != nil {
+		return nil, err
+	}
+	return a.B.Search(ctx, search.Request{Q: in.str("query"), Ranking: k, Kinds: []string{"facts"}, Mode: "hybrid",
 		Limit: clamp(in.num("limit", 15), 1, 50), Filters: f, When: search.When{ValidAt: in.str("valid_at")},
 		BudgetTokens: in.num("budget_tokens", 0), Trace: in.flag("trace"), Models: models})
 }
@@ -7068,11 +7101,8 @@ func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (an
 	if err != nil {
 		return nil, err
 	}
-	depth := 1
-	if in.num("depth", 1) >= 2 {
-		depth = 2
-	}
-	nodes, edges, err := a.B.K.Neighbours(ctx, in.str("entity_id"), depth, clamp(in.num("limit", 40), 2, 200))
+	nodes, edges, err := a.B.K.Neighbours(ctx, in.str("entity_id"), in.num("depth", 1),
+		clamp(in.num("limit", 40), 2, 200))
 	if err != nil {
 		return nil, err
 	}
@@ -8268,17 +8298,6 @@ func factWords(f Fact) map[string]bool {
 
 // longestAnswer is the most tokens the model may use, its thinking included.
 const longestAnswer = 6000
-
-// recipe is the search recipe ask retrieves with.
-func (r *run) recipe() string {
-	if r.req.Recipe != "" {
-		return r.req.Recipe
-	}
-	if v := kset.Effective(r.ctx).GetAsk().GetRecipe(); v != "" {
-		return v
-	}
-	return "ask"
-}
 
 // wantsModel tells whether a model should write this answer: asked for by the request or the settings.
 func (r *run) wantsModel() bool {

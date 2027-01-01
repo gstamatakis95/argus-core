@@ -89,7 +89,7 @@ async function main() {
   // the options: nothing is set at first, and Reflect without a model is one look at every kind of source
   const button = name => page.locator(".composer .ak-bar button", { hasText: name })
   await button("Options").click()
-  ok(await page.locator(".ak-opts select").evaluateAll(xs => xs.length === 8 && xs.every(x => x.value === "")), "every option starts at its standard")
+  ok(await page.locator(".ak-opts select").evaluateAll(xs => xs.length === 9 && xs.every(x => x.value === "")), "every option starts at its standard")
   await page.fill(".ak-opts input[name=max_facts]", "2")
   t = await ask("What do we know about Juniper Retail?")
   ok(await t.locator(".evs .ev").count() === 2, "two facts at most, as asked")
@@ -107,7 +107,7 @@ async function main() {
   await ask("Which plan is Juniper Retail on?")
   ok((await asked).postDataJSON().guidance.text === "Answer in Greek.", "a question takes along how its answer should read")
   await button("Options (2)").click()
-  await page.locator(".ak-opts button").click()
+  await page.locator(".ak-opts button", { hasText: "Forget all options" }).click()
   await button("Options").click()
   await button("Rules").click()
 

@@ -101,7 +101,7 @@
 .ask .composer .ak-bar { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
 .ask .ak-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem 1.75rem; padding: .75rem .25rem; margin-bottom: .625rem; border-block: 1px solid var(--line-2); max-height: 45vh; overflow: auto; }
 .ask .ak-opts fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .375rem; align-content: start; min-width: 0; } .ask .ak-opts legend { font-size: var(--t-sm); font-weight: 600; margin-bottom: .375rem; padding: 0; }
-.ask .ak-opts label { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 1.875rem; font-size: var(--t-sm); color: var(--ink-2); } .ask .ak-opts .field { width: 7rem; flex: none; }
+.ask .ak-opts label:not(.slider label) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 1.875rem; font-size: var(--t-sm); color: var(--ink-2); } .ask .ak-opts .field { width: 7rem; flex: none; } .ask .ak-opts .tune .field { width: 11rem; }
 .ask .seg.sm button { padding: 2px .625rem; font-size: var(--t-sm); } .ask .seg button.off { color: var(--ink-3); }
 @media (max-width: 1100px) { .ask .ak-cols, .ask .ak-cols.solo { grid-template-columns: minmax(0, 1fr); } .ask:not(.start) .composer { width: 100%; } }
 .ask .composer .model-pick ~ .ak-hint { order: 1; flex-basis: 100%; } .ask .composer .model-pick .field { max-width: 16rem; }
