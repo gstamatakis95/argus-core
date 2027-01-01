@@ -42,7 +42,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink);font-kerning:
 <rect class="fill source" x="115.3" y="308" width="0" height="16"/>
 <text class="strong" x="12" y="364">Join</text>
 <text class="body" x="12" y="384">by place in each list: 76 facts, 78 passages. The</text>
-<text class="body" x="12" y="404">source is 75th</text>
+<text class="body" x="12" y="404">source is 74th</text>
 <rect class="fill agent" x="12" y="414" width="154" height="16"/>
 <rect class="fill source" x="166" y="414" width="158" height="16"/>
 <text class="strong" x="12" y="458">Rerank</text>

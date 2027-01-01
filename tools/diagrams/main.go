@@ -1093,10 +1093,10 @@ func algorithmSearch() *canvas {
 		draw.Source)
 	c.Stack(given, end, wide, givenFacts, draw.Agent)
 	c.Stack(given, end+givenFacts, wide, givenPassages, draw.Source)
-	c.Thread(source, pt{X: joined + wide/2, Y: mid + joinedFacts + 75}, pt{X: last + wide/2, Y: mid + joinedFacts + 2},
+	c.Thread(source, pt{X: joined + wide/2, Y: mid + joinedFacts + 74}, pt{X: last + wide/2, Y: mid + joinedFacts + 2},
 		pt{X: given + wide/2, Y: end + givenFacts + 2})
 	c.Text(source.X-54, source.Y+5, draw.Strong, "48th")
-	c.Text(joined-8, mid+186, draw.Strong, "75th")
+	c.Text(joined-8, mid+186, draw.Strong, "74th")
 	c.Text(last-4, mid+186, draw.Strong, "2nd")
 	c.Text(given-4, mid+186, draw.Strong, "2nd")
 	c.Text(joined+wide+10, mid+22, draw.Strong, "76 facts")
@@ -1125,7 +1125,7 @@ func algorithmSearchPhone(p *phone) {
 		p.Amount(w.name, text, 154, both(w.facts, w.passages)...)
 	}
 	p.Skip()
-	p.Amount("Join", "by place in each list: 76 facts, 78 passages. The source is 75th", 154,
+	p.Amount("Join", "by place in each list: 76 facts, 78 passages. The source is 74th", 154,
 		both(joinedFacts, joinedPassages)...)
 	p.Amount("Rerank", "by words covered. The source is 2nd", 154, both(joinedFacts, joinedPassages)...)
 	p.Amount("Give", "the best 25. The source is 2nd", 154, both(givenFacts, givenPassages)...)
