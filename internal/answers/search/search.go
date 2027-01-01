@@ -2,8 +2,8 @@
 // runs in this order: anchor in Postgres (ids, names, aliases, trigrams), fall back to
 // the index for anchors only when nothing anchors, expand in Postgres with a bitemporal recursive CTE at the
 // question's point, rank inside the expanded subgraph (BM25, vectors and graph distance, fused by reciprocal
-// rank), put what was found in order with a reranker (ports/rerank), and hydrate from the store. Core keeps the index
-// in process, the platform plugs OpenSearch in behind the Index port. Every result carries why it ranked.
+// rank), put what was found in order with a reranker (ports/rerank), and hydrate from the store. The index is
+// behind a port: in Postgres, or in the process. Every result carries why it ranked.
 package search
 
 import (

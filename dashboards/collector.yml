@@ -1,5 +1,5 @@
-# What the Collector of the dashboards takes in beside its own setting: the numbers and the logs of Postgres and
-# OpenSearch, as docker-compose.yml starts them. While one of them is away, its panels stay empty.
+# What the Collector of the dashboards takes in beside its own setting: the numbers and the logs of Postgres,
+# as docker-compose.yml starts it. While it is away, its panels stay empty.
 receivers:
   postgresql:
     endpoint: postgres:5432
@@ -8,10 +8,6 @@ receivers:
     databases: [argus]
     collection_interval: 15s
     tls: {insecure: true}
-  elasticsearch:
-    endpoint: http://opensearch:9200
-    collection_interval: 15s
-    skip_cluster_metrics: true
   fluent_forward:
     endpoint: 0.0.0.0:24224
 
@@ -26,7 +22,7 @@ processors:
 service:
   pipelines:
     metrics/services:
-      receivers: [postgresql, elasticsearch]
+      receivers: [postgresql]
       processors: [batch]
       exporters: [otlp_http/metrics]
     logs/services:

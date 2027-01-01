@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -49,15 +50,28 @@ type Config struct {
 	SecretsKey string `yaml:"-"`
 }
 
-// The search URLs that need no operator: OpenSearch as docker-compose.yml starts it, and the memory of the process.
+// The search URLs that need no operator: the database of Argus itself, and the memory of the process. Any other one is
+// the address of a Postgres for search alone.
 const (
-	LocalSearch  = "opensearch+http://localhost:9200"
-	MemorySearch = "memory://"
+	DatabaseSearch = "database://"
+	MemorySearch   = "memory://"
 )
 
-// SearchOutside tells whether search documents live outside of the process.
-func (c Config) SearchOutside() bool {
-	return c.SearchURL != "" && c.SearchURL != MemorySearch
+// postgresRe matches the address of a Postgres.
+var postgresRe = regexp.MustCompile(`^postgres(ql)?://`)
+
+// SearchIn is the Postgres that the search documents live in, given the one with the data. It is empty when they live
+// in the memory of the process.
+func (c Config) SearchIn(database string) string {
+	switch {
+	case c.SearchURL == "" || c.SearchURL == MemorySearch:
+		return ""
+	case c.SearchURL == DatabaseSearch && strings.HasPrefix(database, "memory:"):
+		return ""
+	case c.SearchURL == DatabaseSearch:
+		return database
+	}
+	return c.SearchURL
 }
 
 // Settings are the defaults of every namespace. A tenant, a namespace and a request can override them.
@@ -269,6 +283,14 @@ func (c *Config) check() error {
 	if c.SignIn.Open && len(c.SignIn.Plugins) > 0 {
 		return errors.New("sign_in: open says that nobody signs in, and plugins that they do")
 	}
+	switch u := c.SearchURL; {
+	case u == "" || u == DatabaseSearch || u == MemorySearch || postgresRe.MatchString(u):
+	case strings.HasPrefix(u, "opensearch"):
+		return errors.New("search_url names an OpenSearch, which Argus does not use any more. Take the setting away, " +
+			"and search is in the database. The changelog has the steps")
+	default:
+		return errors.New("search_url is database://, memory:// or the address of a Postgres (postgres://...)")
+	}
 	seen := map[string]bool{}
 	for i := range c.Models.Providers {
 		p := &c.Models.Providers[i]
@@ -327,8 +349,8 @@ type Secrets struct {
 	APIToken    string
 }
 
-// Load reads the file and the environment. Without a name it reads File when there is one. Search is in OpenSearch on
-// this machine unless the file says otherwise, or the database is in memory and search with it.
+// Load reads the file and the environment. Without a name it reads File when there is one. Search is in the
+// database unless the file says otherwise, or the database is in memory and search with it.
 func Load(name string, set []string) (Config, Secrets, error) {
 	var c Config
 	if err := Decode(name, set, &c); err != nil {
@@ -336,7 +358,7 @@ func Load(name string, set []string) (Config, Secrets, error) {
 	}
 	s, err := c.Complete()
 	if c.SearchURL == "" && s.DatabaseURL != "" && !strings.HasPrefix(s.DatabaseURL, "memory:") {
-		c.SearchURL = LocalSearch
+		c.SearchURL = DatabaseSearch
 	}
 	return c, s, err
 }

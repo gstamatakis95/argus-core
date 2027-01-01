@@ -1,7 +1,7 @@
 // Index is core's in-process index behind the index port (ports/search), with what both layers need to fill
 // one: an embedder that needs no model and the times of a projected document. It stores projected documents per scope
-// and kind in memory and ranks them by BM25 over their text and by cosine over their vectors. The platform plugs
-// OpenSearch in behind the same interface.
+// and kind in memory and ranks them by BM25 over their text and by cosine over their vectors. The index
+// in Postgres (ports/search/postgres) has the same interface.
 
 package docs
 

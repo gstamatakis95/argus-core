@@ -64,7 +64,7 @@ You need Docker. No API key is required: the demo reads its sample calls and pag
 
 ```bash
 git clone https://github.com/gstamatakis95/argus-knowledge-base && cd argus-knowledge-base
-docker compose up -d            # Postgres, OpenSearch, then the sample data: http://localhost:8080 after a minute
+docker compose up -d            # Postgres, then the sample data: http://localhost:8080 after a minute
 ```
 
 To see what Argus does inside, start it [with its dashboards](docs/pages/telemetry.html#dashboards-on-your-machine).
@@ -77,7 +77,7 @@ With Go 1.26.12 or newer you need nothing else. This keeps everything in memory,
 ARGUS_DATABASE_URL=memory:// go run ./cmd/argus demo     # http://localhost:8080
 ```
 
-To keep what you do, use Postgres and OpenSearch instead, as in [usage](https://argus-docs.argus-wiki.workers.dev/docs/usage/).
+To keep what you do, use Postgres instead, as in [usage](https://argus-docs.argus-wiki.workers.dev/docs/usage/).
 
 The guides are in the program as well: open [http://localhost:8080/docs/](http://localhost:8080/docs/), or "Guides" behind your picture in the workbench. They are the guides of the version you run, and work offline. The [public site](https://argus-docs.argus-wiki.workers.dev/) has them too, with a demo that runs in your browser. `make site site-serve` builds it from this folder.
 
@@ -115,7 +115,7 @@ Each of these is a small Go interface in [`ports/`](ports), handed over when Arg
 | What | Core comes with | Yours goes in |
 | --- | --- | --- |
 | [Model providers](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#a-provider-of-your-own-in-go) | Anthropic, and any server that speaks the OpenAI API | `Options.Models` |
-| Search index | in memory, or OpenSearch with `Config.SearchURL` | `Options.Index` |
+| Search index | Postgres, or in memory, with `Config.SearchURL` | `Options.Index` |
 | [Reranker](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/) | several, most without a model | `Options.Reranker`, with `search.reranker: service` |
 | [Document store](docs/pages/architecture.html#bring-your-own-document-store) | Postgres | `Options.Documents` |
 | [Queues to listen to](docs/pages/streams.html) | Kafka | `Options.Streams` |

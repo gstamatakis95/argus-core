@@ -388,7 +388,7 @@ func Defaults() *settingsv1.Settings {
 			Summaries: proto.String("template")},
 		Search: &settingsv1.Search{Recipe: proto.String("default"), Embedder: proto.String("hash"),
 			VectorWeight: proto.Float64(0.5), Reranker: proto.String("words"), MaxHops: proto.Int32(2),
-			FanOut: proto.Int32(50), Limit: proto.Int32(20), OpensearchFallback: proto.Bool(true)},
+			FanOut: proto.Int32(50), Limit: proto.Int32(20)},
 		Ask: &settingsv1.Ask{Writer: proto.String("rules"), Recipe: proto.String("ask"),
 			Passages: proto.Int32(10)},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},

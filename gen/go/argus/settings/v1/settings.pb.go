@@ -264,17 +264,16 @@ func (x *Knowledge) GetSummaries() string {
 
 // Search: the recipe is a named, typed recipe registered in code, the rest tune it for this namespace.
 type Search struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Recipe             *string                `protobuf:"bytes,1,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`
-	Embedder           *string                `protobuf:"bytes,2,opt,name=embedder,proto3,oneof" json:"embedder,omitempty"`
-	VectorWeight       *float64               `protobuf:"fixed64,3,opt,name=vector_weight,json=vectorWeight,proto3,oneof" json:"vector_weight,omitempty"`
-	Reranker           *string                `protobuf:"bytes,4,opt,name=reranker,proto3,oneof" json:"reranker,omitempty"`
-	MaxHops            *int32                 `protobuf:"varint,5,opt,name=max_hops,json=maxHops,proto3,oneof" json:"max_hops,omitempty"`
-	FanOut             *int32                 `protobuf:"varint,6,opt,name=fan_out,json=fanOut,proto3,oneof" json:"fan_out,omitempty"`
-	Limit              *int32                 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
-	OpensearchFallback *bool                  `protobuf:"varint,8,opt,name=opensearch_fallback,json=opensearchFallback,proto3,oneof" json:"opensearch_fallback,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Recipe        *string                `protobuf:"bytes,1,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`
+	Embedder      *string                `protobuf:"bytes,2,opt,name=embedder,proto3,oneof" json:"embedder,omitempty"`
+	VectorWeight  *float64               `protobuf:"fixed64,3,opt,name=vector_weight,json=vectorWeight,proto3,oneof" json:"vector_weight,omitempty"`
+	Reranker      *string                `protobuf:"bytes,4,opt,name=reranker,proto3,oneof" json:"reranker,omitempty"`
+	MaxHops       *int32                 `protobuf:"varint,5,opt,name=max_hops,json=maxHops,proto3,oneof" json:"max_hops,omitempty"`
+	FanOut        *int32                 `protobuf:"varint,6,opt,name=fan_out,json=fanOut,proto3,oneof" json:"fan_out,omitempty"`
+	Limit         *int32                 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Search) Reset() {
@@ -354,13 +353,6 @@ func (x *Search) GetLimit() int32 {
 		return *x.Limit
 	}
 	return 0
-}
-
-func (x *Search) GetOpensearchFallback() bool {
-	if x != nil && x.OpensearchFallback != nil {
-		return *x.OpensearchFallback
-	}
-	return false
 }
 
 // Ask: writer is rules (cited facts, no model) or model. passages is how many passages of the sources a model that
@@ -1732,7 +1724,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\v_resolutionB\x10\n" +
 	"\x0e_contradictionB\f\n" +
 	"\n" +
-	"_summaries\"\x92\x03\n" +
+	"_summaries\"\xdf\x02\n" +
 	"\x06Search\x12\x1b\n" +
 	"\x06recipe\x18\x01 \x01(\tH\x00R\x06recipe\x88\x01\x01\x12\x1f\n" +
 	"\bembedder\x18\x02 \x01(\tH\x01R\bembedder\x88\x01\x01\x12(\n" +
@@ -1740,8 +1732,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\breranker\x18\x04 \x01(\tH\x03R\breranker\x88\x01\x01\x12\x1e\n" +
 	"\bmax_hops\x18\x05 \x01(\x05H\x04R\amaxHops\x88\x01\x01\x12\x1c\n" +
 	"\afan_out\x18\x06 \x01(\x05H\x05R\x06fanOut\x88\x01\x01\x12\x19\n" +
-	"\x05limit\x18\a \x01(\x05H\x06R\x05limit\x88\x01\x01\x124\n" +
-	"\x13opensearch_fallback\x18\b \x01(\bH\aR\x12opensearchFallback\x88\x01\x01B\t\n" +
+	"\x05limit\x18\a \x01(\x05H\x06R\x05limit\x88\x01\x01B\t\n" +
 	"\a_recipeB\v\n" +
 	"\t_embedderB\x10\n" +
 	"\x0e_vector_weightB\v\n" +
@@ -1749,8 +1740,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\t_max_hopsB\n" +
 	"\n" +
 	"\b_fan_outB\b\n" +
-	"\x06_limitB\x16\n" +
-	"\x14_opensearch_fallback\"\x83\x01\n" +
+	"\x06_limitJ\x04\b\b\x10\tR\x13opensearch_fallback\"\x83\x01\n" +
 	"\x03Ask\x12\x1b\n" +
 	"\x06writer\x18\x01 \x01(\tH\x00R\x06writer\x88\x01\x01\x12\x1b\n" +
 	"\x06recipe\x18\x02 \x01(\tH\x01R\x06recipe\x88\x01\x01\x12\x1f\n" +
