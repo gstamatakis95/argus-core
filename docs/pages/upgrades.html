@@ -1,7 +1,7 @@
 <h1>Upgrades</h1>
 <p>A new version of Argus brings its database up to date when it starts. It does all of it or nothing, and you can ask it first what it would do. Every release since v0.3.0 can go straight to the newest one.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-way-phone.svg">
-<img src="../diagrams/upgrade-way.svg" alt="Read the notes, check, back up, stop the old version and start the new one, and look at /readyz. The way back is the backup, or only the old version when the upgrade just added something."></picture>
+<img src="../diagrams/upgrade-way.svg" alt="Read the notes, check, back up, stop the old version and start the new one, and look at /readyz"></picture>
 
 <h2 id="upgrade-step-by-step">Upgrade, step by step</h2>
 <ol>
@@ -27,16 +27,16 @@
 <tr><td><code>true</code></td><td>Restore the backup into an empty database, then start the old version. What was added since the upgrade is lost</td></tr>
 </tbody>
 </table>
-<p>After you restored a backup, delete the search documents too, because they know of things that the backup does not. Argus builds them again from the database.</p>
+<p>A backup of the whole database has the search index in it, so the two fit together. When <code>search_url</code> names <a href="configuration.html#where-search-lives">another Postgres</a>, delete the index there too, because it knows of things that the backup does not. Argus builds it again from the database.</p>
 <pre><code class="language-bash">createdb argus-restored
 psql argus-restored < before-the-upgrade.sql
-curl -X DELETE "http://localhost:9200/argus-*"
+psql postgres://search-host/argus -c 'DROP SCHEMA search_index_f2 CASCADE'
 </code></pre>
 
 <h2 id="what-happens-to-the-database">What happens to the database</h2>
-<p>Each part of Argus has numbered files that make its tables. The database notes which ones ran, when, and by which version. An upgrade runs the ones that are missing.</p>
+<p>Each part of Argus has numbered files that make its tables. The database notes which ones ran, when, and by which version. An upgrade runs the ones that are missing, in one transaction for the whole database.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/upgrade-phone.svg">
-<img src="../diagrams/upgrade.svg" alt="In one transaction for the whole database Argus compares the files, runs those that are missing and notes them. When a step fails, everything is as before."></picture>
+<img src="../diagrams/upgrade.svg" alt="Argus compares the files, runs those that are missing, and notes them"></picture>
 <ul>
 <li>When any file fails, nothing of the upgrade stays, and the error names the file.</li>
 <li>Several processes may start at once. One upgrades, and the others wait for it.</li>

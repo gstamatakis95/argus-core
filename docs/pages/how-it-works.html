@@ -1,7 +1,7 @@
 <h1>How it works</h1>
 <p>Argus reads what customers say and write, and turns it into a graph of facts that a team can use and correct. This page follows one call from start to finish.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/overview-phone.svg">
-<img src="../diagrams/overview.svg" alt="One sentence of a call becomes three facts. People correct them, and everyone can use them right away."></picture>
+<img src="../diagrams/overview.svg" alt="One sentence of a call becomes two facts: Globex used Slack until May, and uses Teams since then."></picture>
 <p>Three ideas hold everywhere:</p>
 <ul>
 <li><strong>Every fact has a receipt.</strong> It keeps the exact words it came from, who said them and where. Without a quote there is no fact.</li>
@@ -17,7 +17,8 @@
 
 <h2 id="the-four-stages">The four stages</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/pipeline-phone.svg">
-<img src="../diagrams/pipeline.svg" alt="Read, learn the ontology, write the facts, keep it tidy. Each stage saves its result to Postgres."></picture>
+<img src="../diagrams/pipeline.svg" alt="Read, learn the ontology, write the facts, keep it tidy"></picture>
+<p>Each stage saves its result in Postgres, with every earlier version, so results count as soon as a stage ends. The screen <a href="pipeline.html">Pipeline</a> shows all steps in detail.</p>
 
 <h3 id="1-read">1. Read</h3>
 <p>Files become plain passages that remember their place in the source, so a fact can point back to the exact words. Email addresses, card numbers, social security numbers and phone numbers are replaced with stand-ins before a model sees the text.</p>
@@ -45,9 +46,9 @@
 
 <h3 id="4-keep-it-tidy">4. Keep it tidy</h3>
 <p>Sources overlap and disagree, so three passes run after every batch.</p>
-<p><strong>Duplicates are joined.</strong> Two entities are compared on more than their names.</p>
+<p><strong>Duplicates are joined.</strong> Two entities are compared on more than their names: a key such as an account number, a suffix or a spelling, the facts they share, and what speaks against it, such as two different owners.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/same-thing-phone.svg">
-<img src="../diagrams/same-thing.svg" alt="Key, name, shared facts and counter-evidence decide whether to join, ask a person or leave apart."></picture>
+<img src="../diagrams/same-thing.svg" alt="Two names are joined when much speaks for it, shown to a person when it is close, and left apart when little does"></picture>
 <p>After each join the rest is compared again, so two entities that must stay apart cannot meet in a third one. A join can be undone: both entities get their own facts and evidence back, and what people changed since then stays.</p>
 <p><strong>Old facts are ended.</strong> When a newer source says "we moved from Slack to Teams", the Slack fact gets an end date. It is not deleted. If the dates are unclear, or a person confirmed the older fact, a person is asked instead.</p>
 <p><strong>Entities are summarised.</strong> Each sentence of a summary cites its facts. A sentence that cites nothing is dropped.</p>
@@ -55,8 +56,13 @@
 <h2 id="many-documents-in-order">Many documents in order</h2>
 <p>Facts are about things. Often you also want to know what a large pile of documents holds. Argus has three ways to sort them, and none needs a model.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/sorting-ways-phone.svg">
-<img src="../diagrams/sorting-ways.svg" alt="Clusters put documents that are alike together, taxonomies file them under subjects that stay, and records sort JSON by its fields. Each can bring something to the graph"></picture>
-<p>Read more about <a href="clusters.html">clusters</a>, <a href="taxonomies.html">taxonomies</a> and <a href="records.html">records</a>.</p>
+<img src="../diagrams/sorting-ways.svg" alt="Your documents can be sorted by clusters, taxonomies and records, each with an example"></picture>
+<ul>
+<li><strong>Clusters</strong> put together what is alike right now. They change with the settings and with new documents.</li>
+<li><strong>Taxonomies</strong> say what each document is about. Subjects stay, and one that you touched changes only when you say so.</li>
+<li><strong>Records</strong> sort JSON by any of its fields.</li>
+</ul>
+<p>Each can bring something to the graph, when you want that. Read more about <a href="clusters.html">clusters</a>, <a href="taxonomies.html">taxonomies</a> and <a href="records.html">records</a>.</p>
 
 <h2 id="with-or-without-a-model">With or without a model</h2>
 <p>Every step has a version made of rules that runs offline and costs nothing. A model does the reading better, and the rules are always there to fall back on. You choose for the whole service, for one namespace or for a single request. <a href="without-a-model.html">Without a model</a> shows what stands in for it at each step.</p>
