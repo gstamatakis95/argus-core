@@ -482,12 +482,13 @@ func TestARankingTunesTheWalk(t *testing.T) {
 }
 
 // TestAskedForAllTheWorkStaysTheSame gives a number of candidates and a high limit: the limit shows more of what was
-// looked at, and does not look at more.
+// looked at, and does not look at more. It asks for a name of its own, since which entity is first depends on the
+// store, and that one may have no more than two facts.
 func TestAskedForAllTheWorkStaysTheSame(t *testing.T) {
-	b, ctx, name := ranked(t)
+	b, ctx, _ := ranked(t)
 	hits := func(k *settingsv1.Ranking) (most int) {
 		t.Helper()
-		res, err := b.Search(ctx, search.Request{Q: name, Kinds: []string{"facts"},
+		res, err := b.Search(ctx, search.Request{Q: "Juniper Labs", Kinds: []string{"facts"},
 			Limit: 200, Trace: true, Ranking: k})
 		if err != nil {
 			t.Fatal(err)
