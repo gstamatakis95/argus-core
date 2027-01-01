@@ -10,7 +10,7 @@ import (
 //
 //go:embed pages/*.html site.json diagrams/*.svg
 //go:embed img/active/03-queue.png img/active/04-suggestions.png img/automations/form.png img/automations/why.png
-//go:embed img/drop/02-progress.png img/drop/spreadsheet.png
+//go:embed img/drop/02-progress.png img/drop/spreadsheet.png img/drop/add-text.png
 //go:embed img/timeline/timeline-world.png img/timeline/changelog.png
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
 //go:embed img/workbench/checkup.png img/workbench/phase-out.png img/workbench/fresh-look.png

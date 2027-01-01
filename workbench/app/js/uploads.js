@@ -1,7 +1,7 @@
-// Adding sources by hand: drop files anywhere on the window (or choose them), watch them being read.
+// Adding sources by hand: drop files anywhere on the window (or choose them), or paste a text. Watch them being read.
 // Nothing here waits for a person: a file is sent, read and extracted in the background, and what comes out
 // is live as soon as it exists. The tray only reports what stage each file is at.
-import { named, html, useState, useEffect, useRef, bus, href, plural, toast, timeView, baseHeaders, noticeGone, when, can, sourceCall, ModelPick } from "./ui.js"
+import { named, html, useState, useEffect, useRef, bus, href, plural, toast, timeView, baseHeaders, noticeGone, when, can, sourceCall, short, ModelPick, Modal, PAST, af } from "./ui.js"
 
 const FALLBACK = ["pdf", "docx", "pptx", "xlsx", "xlsm", "csv", "tsv", "md", "markdown", "txt", "text", "html", "htm", "xhtml", "vtt", "srt", "json", "jsonl", "ndjson"]
 const KIND = { pdf: "PDF", docx: "Word", pptx: "Slides", xlsx: "Excel", xlsm: "Excel", csv: "CSV", tsv: "TSV", md: "Markdown", markdown: "Markdown", txt: "Text", text: "Text", html: "Web page", htm: "Web page", xhtml: "Web page", vtt: "Subtitles", srt: "Subtitles", json: "JSON", jsonl: "JSON", ndjson: "JSON" }
@@ -17,6 +17,9 @@ const changed = () => {
   bus.emit("uploads")
 }
 const busy = i => i.phase === "sending" || i.phase === "waiting" || (i.u && (i.u.status === "queued" || i.u.status === "running"))
+// What a list of things being added is called.
+const nounOf = items => items.every(i => i.text) ? "text" : items.some(i => i.text) ? "source" : "file"
+const nameOf = u => u.text && u.title || u.name
 function useUploads() {
   const [, bump] = useState(0)
   useEffect(() => bus.on("uploads", () => bump(n => n + 1)), [])
@@ -66,7 +69,7 @@ function finished() {
   const bad = mine.length - done.length
   const sum = key => fresh.reduce((a, i) => a + (i.u[key] || 0), 0), facts = sum("facts"), records = sum("records")
   const parts = []
-  if (fresh.length) parts.push(`${plural(fresh.length, "file")} read: ${records ? `${plural(records, "record")}${facts ? ` and ${plural(facts, "fact")}` : ""}` : plural(facts, "fact")} added`)
+  if (fresh.length) parts.push(`${plural(fresh.length, nounOf(fresh))} read: ${records ? `${plural(records, "record")}${facts ? ` and ${plural(facts, "fact")}` : ""}` : plural(facts, "fact")} added`)
   if (dup) parts.push(`${dup} already here`)
   if (held) parts.push(`${held} stored until there is an ontology`)
   if (bad) parts.push(`${bad} could not be read`)
@@ -77,11 +80,11 @@ function finished() {
 function send(it, file) {
   return new Promise(done => {
     const x = new XMLHttpRequest()
-    const q = new URLSearchParams({ name: file.name })
+    const q = new URLSearchParams(it.text || { name: file.name })
     if (file.lastModified) q.set("modified", new Date(file.lastModified).toISOString().slice(0, 10))
     x.open("POST", "/ui/uploads?" + q)
     for (const [k, v] of Object.entries(baseHeaders())) x.setRequestHeader(k, v)
-    x.setRequestHeader("content-type", "application/octet-stream")
+    x.setRequestHeader("content-type", it.text ? "text/plain" : "application/octet-stream")
     x.upload.onprogress = e => {
       if (e.lengthComputable) {
         it.pct = Math.round(100 * e.loaded / e.total)
@@ -100,7 +103,7 @@ function send(it, file) {
       }
       else {
         it.phase = "refused"
-        it.error = (data && typeof data.detail === "string" && data.detail) || `The service refused this file (${x.status}).`
+        it.error = (data && typeof data.detail === "string" && data.detail) || `The service refused this ${nounOf([it])} (${x.status}).`
         if (x.status === 401) bus.emit("auth")
         noticeGone(it.error)
         bus.emit("uploads")
@@ -119,12 +122,13 @@ function send(it, file) {
 
 async function pump() {
   while (sending < 3 && waiting.length) {
-    const [it, file] = waiting.shift()
+    const [it, file, sent] = waiting.shift()
     sending++
     it.phase = "sending"
     bus.emit("uploads")
     send(it, file).then(() => {
       sending--
+      if (sent) sent()
       pump()
       if (!sending && !waiting.length && !polling) finished()
     })
@@ -134,7 +138,7 @@ async function pump() {
 function addFiles(files, { quietSkips = 0 } = {}) {
   files = [...files]
   if (!files.length && !quietSkips) return
-  if (timeView.active()) return toast("You are looking at another point in time. Go back to now (the clock in the top bar) to add sources.", true)
+  if (timeView.active()) return toast(PAST, true)
   for (const f of files) {
     const it = { key: Math.random().toString(36).slice(2), name: f.name, size: f.size, phase: "waiting", pct: 0, id: null, u: null, error: null }
     if (!S.accepts.includes(ext(f.name))) {
@@ -159,6 +163,29 @@ function addFiles(files, { quietSkips = 0 } = {}) {
   pump()
 }
 
+// Sends a text that somebody wrote or pasted. Gives the reason when the service does not take it, so that the dialog
+// stays open and the words are not lost.
+function addText({ title, day, words }) {
+  const file = new Blob([words]), named = title.trim()
+  const it = { key: Math.random().toString(36).slice(2), name: named || short(words.trim().split("\n")[0], 80), text: { title: named, ...(day ? { modified: day } : {}) }, size: file.size, phase: "waiting", pct: 0, id: null, u: null, error: null }
+  return new Promise(answer => {
+    waiting.push([it, file, () => {
+      const refused = it.phase === "refused" && it.error
+      if (refused) {
+        S.items = S.items.filter(i => i !== it)
+        batch = batch.filter(i => i !== it)
+      }
+      bus.emit("uploads")
+      answer(refused)
+    }])
+    S.items.push(it)
+    batch.push(it)
+    S.open = true
+    bus.emit("uploads")
+    pump()
+  })
+}
+
 function clearFinished() {
   S.items = S.items.filter(busy)
   changed()
@@ -175,7 +202,7 @@ export async function restoreUploads() {
     S.backend = res.backend
     if (ids.length) {
       const known = new Set(S.items.map(i => i.id))
-      const back = res.items.filter(u => !known.has(u.id)).reverse().map(u => ({ key: u.id, name: u.name, size: u.size, phase: "server", pct: 100, id: u.id, u, error: null }))
+      const back = res.items.filter(u => !known.has(u.id)).reverse().map(u => ({ key: u.id, name: nameOf(u), text: u.text, size: u.size, phase: "server", pct: 100, id: u.id, u, error: null }))
       S.items = [...back.filter(i => busy(i)), ...S.items]  // only what is still being worked on, finished work is on the Sources page
       if (S.items.some(busy)) poll()
     }
@@ -275,14 +302,14 @@ function line(it) {
   if (u.status === "done" && u.records) return `${plural(u.records, "record")}. Every field can be searched and filtered.`
   if (u.status === "done") return u.pending ? "Stored. Waiting for an ontology to read it against." : u.duplicate ? `Already here, nothing new to read. ${plural(u.facts || 0, "fact")} came from it.`
     : `${plural(u.facts || 0, "fact")} about ${plural(u.entities || 0, "entity", "entities")}${u.revision > 1 ? `, revision ${u.revision}` : ""}`
-  return { queued: "Waiting for its turn", reading: "Reading the file", schema: "Looking for new classes and properties", facts: "Extracting facts", linking: "Facts are in. Finishing the batch" }[u.stage] || "Working"
+  return { queued: "Waiting for its turn", reading: `Reading the ${nounOf([it])}`, schema: "Looking for new classes and properties", facts: "Extracting facts", linking: "Facts are in. Finishing the batch" }[u.stage] || "Working"
 }
 const toneOf = it => it.phase === "refused" || (it.u && it.u.status === "failed") ? "bad" : it.u && it.u.status === "done" ? (it.u.pending ? "wait" : "ok") : "run"
 
 function UploadRow({ it }) {
   const step = stepOf(it), tone = toneOf(it), u = it.u
   return html`<li class="up ${tone}" data-upload=${it.id || ""} data-state=${tone}>
-    <span class="kind">${fileKind(it.name)}</span>
+    <span class="kind">${it.text ? "Text" : fileKind(it.name)}</span>
     <div class="what"><div class="name" title=${it.name}>${u && u.doc_id && u.status === "done" ? html`<a href=${href("sources", u.doc_id)}>${it.name}</a>` : it.name}</div>
       <div class="msg">${line(it)}</div>
       ${tone === "run" && html`<div class="steps" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow=${step} aria-label="Progress of ${it.name}">
@@ -296,8 +323,8 @@ export function UploadTray() {
   const s = useUploads()
   if (!s.items.length) return null
   const active = s.items.filter(busy).length, bad = s.items.filter(i => toneOf(i) === "bad").length
-  const title = active ? `Adding ${plural(active, "file")}` : bad === s.items.length ? `${plural(bad, "file")} not added` : `${plural(s.items.length - bad, "file")} added${bad ? `, ${bad} not` : ""}`
-  return html`<section class="tray" aria-label="Files being added" aria-live="polite">
+  const title = active ? `Adding ${plural(active, nounOf(s.items))}` : bad === s.items.length ? `${plural(bad, nounOf(s.items))} not added` : `${plural(s.items.length - bad, nounOf(s.items))} added${bad ? `, ${bad} not` : ""}`
+  return html`<section class="tray" aria-label="Sources being added" aria-live="polite">
     <header><b class="grow">${title}</b>
       ${!active && html`<button class="btn sm quiet" onClick=${clearFinished}>Clear</button>`}
       <button class="btn sm quiet" aria-expanded=${s.open} onClick=${() => {
@@ -322,6 +349,38 @@ export function AddFiles({ label = "Add files", cls = "btn primary" }) {
     <button class=${cls} onClick=${() => input.current.click()}>${label}</button></span>`
 }
 
+// What was typed stays when the dialog closes before it was sent.
+const BLANK = { title: "", day: "", words: "" }
+let draft = BLANK
+
+function TextDialog({ onClose }) {
+  const [f, setF] = useState(draft), [busy, setBusy] = useState(false), [error, setError] = useState("")
+  const on = name => e => setF(draft = { ...draft, [name]: e.target.value })
+  const save = async e => {
+    e.preventDefault()
+    setBusy(true)
+    const refused = await addText(f)
+    setBusy(false)
+    if (refused) return setError(refused)
+    draft = BLANK
+    onClose()
+  }
+  return html`<${Modal} title="Add a text" onClose=${onClose}><form class="editor tform add-text" onSubmit=${save}>
+    <label>Text<textarea class="field" name="words" rows="12" ref=${af} required placeholder="Write or paste notes, an email, a page or a call" value=${f.words} onInput=${on("words")}></textarea>
+      <span class="help">Markdown headings, lists and tables are understood. Two people taking turns in lines such as “Dana: hello” are read as a call.</span></label>
+    <div class="cols"><label>Title<input class="field" name="title" maxlength="200" placeholder="The first line, when left empty" value=${f.title} onInput=${on("title")}/></label>
+      <label>The day it is from<input class="field" type="date" name="day" value=${f.day} onInput=${on("day")}/><span class="help">Today, when left empty.</span></label></div>
+    ${error && html`<p class="err" role="alert">${error}</p>`}
+    <div class="row end"><button type="button" class="btn" onClick=${onClose}>Cancel</button><button class="btn primary" disabled=${busy || !f.words.trim()}>Add the text</button></div></form><//>`
+}
+
+// A button that opens the dialog for a text, for who has no file.
+export function AddText() {
+  const [open, setOpen] = useState(false)
+  if (!can("sources.upload")) return null
+  return html`<button class="btn" onClick=${() => timeView.active() ? toast(PAST, true) : setOpen(true)}>Add text</button>${open && html`<${TextDialog} onClose=${() => setOpen(false)}/>`}`
+}
+
 // What the whole team added lately, from the service (the tray only knows this browser tab).
 export function RecentUploads() {
   const [res, setRes] = useState(null)
@@ -341,12 +400,12 @@ export function RecentUploads() {
   if (!res || !res.items.length) return null
   return html`<div class="panel recent-uploads mb3"><header><h3 class="grow">Added by hand lately</h3><span class="small dim">newest first</span></header>
     <table class="list"><tbody>${res.items.map(u => {
-      const it = { name: u.name, size: u.size, phase: "server", id: u.id, u }
+      const it = { name: nameOf(u), text: u.text, size: u.size, phase: "server", id: u.id, u }
       const tone = toneOf(it)
       const read = u.doc_id && u.status === "done"
       return html`<tr key=${u.id}><td style="width:1%"><span class="tag">${fileKind(u.name)}</span></td>
-        <td>${read ? html`<a class="name" href=${href("sources", u.doc_id)}>${u.title || u.name}</a>` : u.records && u.status === "done" ? html`<a class="name" href=${href("records")}>${u.name}</a>` : html`<span class="name">${u.name}</span>`}
-          ${read && u.title && u.title !== u.name && html`${" "}<span class="dim small">${u.name}</span>`}</td>
+        <td>${read ? html`<a class="name" href=${href("sources", u.doc_id)}>${u.title || u.name}</a>` : u.records && u.status === "done" ? html`<a class="name" href=${href("records")}>${u.name}</a>` : html`<span class="name">${it.name}</span>`}
+          ${read && !u.text && u.title && u.title !== u.name && html`${" "}<span class="dim small">${u.name}</span>`}</td>
         <td class="upstate ${tone}">${line(it)}</td><td class="dim small nowrap">${named(u.by)}, ${when(u.at)}</td></tr>`
     })}</tbody></table></div>`
 }

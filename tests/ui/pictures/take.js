@@ -173,6 +173,14 @@ const SCENES = {
     await calm()
     return page.locator(".guide-body")
   },
+  "drop/add-text": async ({ page, open }) => {
+    await open("sources")
+    await page.getByRole("button", { name: "Add text" }).click()
+    const dialog = page.locator(".modal")
+    await dialog.locator("[name=words]").fill("# Visit to Michoud\n\nThe core stage of Artemis III is built at the Michoud Assembly Facility in New Orleans.\n\n- Boeing builds the core stage.\n- Northrop Grumman builds the boosters.\n")
+    await dialog.locator("[name=title]").fill("Notes from the visit to Michoud")
+    await dialog.locator("[name=day]").fill("2026-12-03")
+  },
   "drop/spreadsheet": async ({ open, call }) => open("sources/" + (await call("SourcesService/ListSources")).items.find(d => d.title === "nasa facilities").id),
   "livedocs/01-a-document": async ({ page, open, calm }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })

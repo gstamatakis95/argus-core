@@ -581,7 +581,7 @@ tour:
 
   - part: Bring it in
     title: Look at the files
-    text: 28 press releases, a spreadsheet and the records of 121 photos. Drop a file of your own on any screen to add it here.
+    text: 28 press releases, a spreadsheet and the records of 121 photos. Drop a file of your own on any screen to add it here, or press Add text and paste one.
     open: {view: sources}
     shows: [Drop files]
   - part: Bring it in
