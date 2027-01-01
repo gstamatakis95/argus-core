@@ -105,5 +105,5 @@ pg_dump "$ARGUS_DATABASE_URL" > before-the-upgrade.sql
 
 <h2 id="running-with-a-model">Running with a model</h2>
 <p>Nothing here is needed to use Argus. <a href="without-a-model.html">Without a model</a> shows what runs instead.</p>
-<p>Set <code>extraction.backend</code> to <code>model</code>, in the settings of a namespace or for the whole process with <code>--set settings.extraction.backend=model</code>, and give one provider its credentials, for example <code>ANTHROPIC_API_KEY</code>. <a href="llm-gateway.html">The LLM Gateway</a> shows how to register providers and how to pick a model.</p>
+<p>Set <code>extraction.backend</code> to <code>model</code>, in the settings of a namespace or for the whole process with <code>--set settings.extraction.backend=model</code>, and add a provider with its key on the screen <strong>Models</strong>. <a href="llm-gateway.html">The LLM Gateway</a> shows how to register providers and how to pick a model.</p>
 <p>A call is refused once spend has reached <code>models.budget_usd</code>, which is 10 dollars unless you change it.</p>

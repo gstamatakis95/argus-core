@@ -326,7 +326,7 @@ export function PeopleView() {
       <span class="grow"></span>${d && html`<span class="faint small">Workspace ${d.here.name || d.tenant}</span>`}</div>
     <${Loading} state=${state}>${() => html`<div>${tab === "teams" ? html`<${Teams} d=${d} open=${open}/>` : tab === "roles" ? html`<${Roles} d=${d} open=${open}/>` : tab === "invites" ? html`<${Invites} d=${d}/>`
       : tab === "log" ? html`<${Log} d=${d}/>` : tab === "workspaces" ? html`<${Workspaces} d=${d} open=${open}/>` : html`<${People} d=${d} open=${open}/>`}
-      ${tab === "people" && d.me.open && html`<p class="help mt2 lede">Nobody signs in here: people choose who they are at the top right, and whoever has chosen nobody may do everything. Start Argus with an <code>ARGUS_API_TOKEN</code>, and each needs the token they were given.</p>`}</div>`}<//>
+      ${tab === "people" && d.me.open && html`<p class="help mt2 lede">Nobody signs in here: people choose who they are at the top right, and whoever has chosen nobody may do everything. Start Argus with an <code>api_token_file</code>, and each needs the token they were given.</p>`}</div>`}<//>
     ${dialog && d && (dialog.kind === "person" ? html`<${AddPerson} d=${d} onClose=${close} onToken=${setToken}/>`
       : dialog.kind === "give" ? html`<${GiveRole} d=${d} kind="user" who=${x} onClose=${close}/>` : dialog.kind === "giveTeam" ? html`<${GiveRole} d=${d} kind="team" who=${x} onClose=${close}/>`
       : dialog.kind === "tokens" ? html`<${Tokens} d=${d} who=${x} onClose=${close} onToken=${setToken}/>` : dialog.kind === "rights" ? html`<${Rights} d=${d} who=${x} onClose=${close}/>`

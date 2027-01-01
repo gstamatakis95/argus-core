@@ -9,7 +9,7 @@ settings:
 models:
   providers:
     - kind: openrouter
-      key_env: OPENROUTER_API_KEY
+      key_file: ~/.argus/openrouter.key
       models:
         - {id: anthropic/claude-haiku-5.5}
   routes:
