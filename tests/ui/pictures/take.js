@@ -113,6 +113,12 @@ const SCENES = {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await open("ask?q=" + encodeURIComponent("What did we believe the launch date of Artemis III was in 2021?"))
   },
+  "ask/search-options": async ({ page, open }) => {
+    await page.setViewportSize({ width: 1440, height: 800 })
+    await open("search?q=Christina%20Koch&kind=fact")
+    await page.getByRole("button", { name: "Options", exact: true }).click()
+    await page.locator(".tune").waitFor()
+  },
   "timeline/timeline-world": async ({ page, open, call }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await open("timeline/" + await thing(call, "Artemis III"))

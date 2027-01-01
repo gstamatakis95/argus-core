@@ -6,6 +6,7 @@ import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
 import { GuideButton } from "./guidance.js"
+import { Tune } from "./search.js"
 
 const DAY = 86400000
 const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
@@ -238,7 +239,7 @@ function Step({ r }) {
   const name = { facts: "Read facts", "hybrid search": "Hybrid search", summaries: "Read summaries", logic: "Worked out by logic", documents: "Read live documents" }[r.step] || "Read versions"
   return html`<li><b>${name}</b>
     ${r.step === "facts" ? ` ${r.entity_id ? "of one entity" : r.property_id ? "of one property" : r.class_id ? "of one class" : "of the whole graph"}, world ${r.valid_at ? day(r.valid_at) : "any day"}, known ${r.tx_at ? day(r.tx_at) : "now"}` : ""}
-    ${r.retrievers ? " " + r.retrievers.map(x => `${x.retriever} ${x.hits}`).join(", ") + ", fused by rank" : ""}: ${r.found} found${took}</li>`
+    ${r.retrievers ? " " + r.retrievers.map(x => `${x.retriever} ${x.hits}`).join(", ") + ", fused by rank" : ""}${r.from?.length && r.ranking ? `, up to ${r.ranking.max_hops || "no"} ${r.ranking.max_hops === 1 ? "link" : "links"} from ${r.from.map(x => x.name).join(", ")}` : ""}: ${r.found} found${took}</li>`
 }
 
 // ---- one question and its answer ---------------------------------------------------------------------------------
@@ -337,9 +338,10 @@ const optionsOf = o => {
   if (o.reviewed_only) include.reviewed_only = true
   if (o.min_confidence) include.min_confidence = +o.min_confidence
   for (const [k] of [...LIMITS, ...REFLECT]) if (o[k]) limits[k.replace("max_", "")] = +o[k]
-  return { include, limits, ranking: { recipe: o.recipe, reranker: o.reranker }, ...o.guidance && { guidance: { text: o.guidance } } }
+  return { include, limits, ranking: o.ranking || {}, ...o.guidance && { guidance: { text: o.guidance } } }
 }
-function Options({ o, set, lists }) {
+const count = ({ ranking = {}, ...o }) => Object.keys(o).length + Object.keys(ranking).length
+function Options({ o, set }) {
   const put = (k, v) => {
     const next = { ...o }
     if (v) next[k] = v
@@ -347,7 +349,6 @@ function Options({ o, set, lists }) {
     set(next)
   }
   const number = ([k, label, min, max]) => html`<label key=${k}><span>${label}</span><input class="field" type="number" name=${k} min=${min} max=${max} step=${k === "budget_usd" ? "0.01" : "1"} placeholder=${k === "max_tokens" || k === "budget_usd" ? "no limit" : "standard"} value=${o[k] || ""} onInput=${e => put(k, e.target.value)}/></label>`
-  const pick = (k, label, names) => html`<label><span>${label}</span><select class="field" name=${k} value=${o[k] || ""} onChange=${e => put(k, e.target.value)}><option value="">standard</option>${(names || []).map(n => html`<option value=${n}>${n}</option>`)}</select></label>`
   return html`<div class="ak-opts" id="ask-options">
     <label class="ak-said" title="Rules word their answers in one way and do not read this"><span>How a model's answers should read</span><textarea class="field" rows="2" name="guidance" maxlength="1000" placeholder="For example: answer in Greek, in one sentence" value=${o.guidance || ""} onInput=${e => put("guidance", e.target.value)}></textarea></label>
     <fieldset><legend>The answer may rest on</legend>
@@ -359,11 +360,9 @@ function Options({ o, set, lists }) {
       <label><span>Lowest confidence, 0 to 1</span><input class="field" type="number" name="min_confidence" min="0" max="1" step="0.05" placeholder="standard" value=${o.min_confidence || ""} onInput=${e => put("min_confidence", e.target.value)}/></label>
       ${LIMITS.map(number)}
     </fieldset>
-    <fieldset><legend>Search and Reflect</legend>
-      ${pick("recipe", "Search recipe", lists && lists.recipes)}
-      ${pick("reranker", "Reranker", lists && lists.rerankers)}
-      ${REFLECT.map(number)}
-      <button type="button" class="btn sm" disabled=${!Object.keys(o).length} onClick=${() => set({})}>Back to the standard</button>
+    <fieldset><legend>How it searches</legend><${Tune} value=${o.ranking || {}} set=${r => put("ranking", Object.keys(r).length && r)} part="ask"/></fieldset>
+    <fieldset><legend>Reflect</legend>${REFLECT.map(number)}
+      <button type="button" class="btn sm" disabled=${!Object.keys(o).length} onClick=${() => set({})}>Forget all options</button>
     </fieldset>
   </div>`
 }
@@ -448,7 +447,7 @@ export function AskView({ query }) {
     }}>
       <textarea ref=${input} rows="1" value=${text} placeholder=${turns.length ? "Ask a follow-up, for example “and in June?”" : "Ask about an entity, a property, a day, or what we believed on a day"} aria-label="Your question"
         onInput=${e => setText(e.target.value)} onKeyDown=${keys}></textarea>
-      ${openOpts && html`<${Options} o=${opts} set=${setOpts} lists=${info.data}/>`}
+      ${openOpts && html`<${Options} o=${opts} set=${setOpts}/>`}
       <div class="ak-bar">
         <div class="seg sm" role="group" aria-label="Who words the answer">
           <button type="button" aria-pressed=${writer === "rules"} onClick=${() => pickWriter("rules")} title="Sentences are assembled from the facts by rules. No model, no cost, the same answer every time.">Rules, free</button>
@@ -457,7 +456,7 @@ export function AskView({ query }) {
           <button type="button" aria-pressed=${writer === "reflect"} onClick=${() => pickWriter("reflect")}
             title=${noModel ? "One look at every kind of source: facts, passages, summaries and what follows by logic. With a model it would search several times." : "A model searches several times, puts together what it finds, and marks what it concluded and what is missing. Slower, and it costs more."}>Reflect</button></div>
         ${!noModel && writer !== "rules" && html`<${ModelPick} bare key=${writer} steps=${[writer === "reflect" ? "reflect" : "answer"]}/>`}
-        <button type="button" class="btn sm" aria-expanded=${openOpts} aria-controls="ask-options" onClick=${() => setOpenOpts(!openOpts)}>Options${Object.keys(opts).length ? ` (${Object.keys(opts).length})` : ""}</button>
+        <button type="button" class="btn sm" aria-expanded=${openOpts} aria-controls="ask-options" onClick=${() => setOpenOpts(!openOpts)}>Options${count(opts) ? ` (${count(opts)})` : ""}</button>
         <span class="faint small ak-hint">${timeView.active() ? "Following the time bar unless your question names a time. " : ""}Enter to ask, Shift+Enter for a new line</span>
         <span class="grow"></span>
         ${turns.length === 0 && html`<${GuideButton} parts=${["answers", "about"]}/>`}

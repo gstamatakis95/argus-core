@@ -273,6 +273,10 @@ type Search struct {
 	FanOut             *int32                 `protobuf:"varint,6,opt,name=fan_out,json=fanOut,proto3,oneof" json:"fan_out,omitempty"`
 	Limit              *int32                 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
 	OpensearchFallback *bool                  `protobuf:"varint,8,opt,name=opensearch_fallback,json=opensearchFallback,proto3,oneof" json:"opensearch_fallback,omitempty"`
+	Anchors            *int32                 `protobuf:"varint,9,opt,name=anchors,proto3,oneof" json:"anchors,omitempty"` // these four as in Ranking
+	GraphWeight        *float64               `protobuf:"fixed64,10,opt,name=graph_weight,json=graphWeight,proto3,oneof" json:"graph_weight,omitempty"`
+	KeepNear           *string                `protobuf:"bytes,11,opt,name=keep_near,json=keepNear,proto3,oneof" json:"keep_near,omitempty"`
+	Candidates         *int32                 `protobuf:"varint,12,opt,name=candidates,proto3,oneof" json:"candidates,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -363,6 +367,144 @@ func (x *Search) GetOpensearchFallback() bool {
 	return false
 }
 
+func (x *Search) GetAnchors() int32 {
+	if x != nil && x.Anchors != nil {
+		return *x.Anchors
+	}
+	return 0
+}
+
+func (x *Search) GetGraphWeight() float64 {
+	if x != nil && x.GraphWeight != nil {
+		return *x.GraphWeight
+	}
+	return 0
+}
+
+func (x *Search) GetKeepNear() string {
+	if x != nil && x.KeepNear != nil {
+		return *x.KeepNear
+	}
+	return ""
+}
+
+func (x *Search) GetCandidates() int32 {
+	if x != nil && x.Candidates != nil {
+		return *x.Candidates
+	}
+	return 0
+}
+
+// Ranking says how one search finds things and puts them in order. What is not set keeps the settings of the
+// namespace, and then the recipe.
+type Ranking struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Recipe        *string                `protobuf:"bytes,1,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`                                   // a way of searching by name, which has a value for everything below
+	Reranker      *string                `protobuf:"bytes,2,opt,name=reranker,proto3,oneof" json:"reranker,omitempty"`                               // what puts the results in their last order, by name
+	MaxHops       *int32                 `protobuf:"varint,3,opt,name=max_hops,json=maxHops,proto3,oneof" json:"max_hops,omitempty"`                 // how many links the walk through the graph follows from what the text names, 0 to 6
+	FanOut        *int32                 `protobuf:"varint,4,opt,name=fan_out,json=fanOut,proto3,oneof" json:"fan_out,omitempty"`                    // how many links it follows out of each entity, 1 to 1000
+	Anchors       *int32                 `protobuf:"varint,5,opt,name=anchors,proto3,oneof" json:"anchors,omitempty"`                                // from how many of the entities that the text names it starts, 0 (no walk) to 20
+	GraphWeight   *float64               `protobuf:"fixed64,6,opt,name=graph_weight,json=graphWeight,proto3,oneof" json:"graph_weight,omitempty"`    // what being close to those counts, beside 1 for words and 1 for meaning, 0 to 2
+	VectorWeight  *float64               `protobuf:"fixed64,7,opt,name=vector_weight,json=vectorWeight,proto3,oneof" json:"vector_weight,omitempty"` // words or meaning: 0 is words alone, 1 meaning alone
+	KeepNear      *string                `protobuf:"bytes,8,opt,name=keep_near,json=keepNear,proto3,oneof" json:"keep_near,omitempty"`               // what is left out when the walk did not reach it: none, entities, or all (facts too)
+	Candidates    *int32                 `protobuf:"varint,9,opt,name=candidates,proto3,oneof" json:"candidates,omitempty"`                          // how many results of each kind every method brings, 1 to 200
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Ranking) Reset() {
+	*x = Ranking{}
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Ranking) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Ranking) ProtoMessage() {}
+
+func (x *Ranking) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Ranking.ProtoReflect.Descriptor instead.
+func (*Ranking) Descriptor() ([]byte, []int) {
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Ranking) GetRecipe() string {
+	if x != nil && x.Recipe != nil {
+		return *x.Recipe
+	}
+	return ""
+}
+
+func (x *Ranking) GetReranker() string {
+	if x != nil && x.Reranker != nil {
+		return *x.Reranker
+	}
+	return ""
+}
+
+func (x *Ranking) GetMaxHops() int32 {
+	if x != nil && x.MaxHops != nil {
+		return *x.MaxHops
+	}
+	return 0
+}
+
+func (x *Ranking) GetFanOut() int32 {
+	if x != nil && x.FanOut != nil {
+		return *x.FanOut
+	}
+	return 0
+}
+
+func (x *Ranking) GetAnchors() int32 {
+	if x != nil && x.Anchors != nil {
+		return *x.Anchors
+	}
+	return 0
+}
+
+func (x *Ranking) GetGraphWeight() float64 {
+	if x != nil && x.GraphWeight != nil {
+		return *x.GraphWeight
+	}
+	return 0
+}
+
+func (x *Ranking) GetVectorWeight() float64 {
+	if x != nil && x.VectorWeight != nil {
+		return *x.VectorWeight
+	}
+	return 0
+}
+
+func (x *Ranking) GetKeepNear() string {
+	if x != nil && x.KeepNear != nil {
+		return *x.KeepNear
+	}
+	return ""
+}
+
+func (x *Ranking) GetCandidates() int32 {
+	if x != nil && x.Candidates != nil {
+		return *x.Candidates
+	}
+	return 0
+}
+
 // Ask: writer is rules (cited facts, no model) or model. passages is how many passages of the sources a model that
 // writes is given beside the facts, best first, 0 for the facts alone.
 type Ask struct {
@@ -376,7 +518,7 @@ type Ask struct {
 
 func (x *Ask) Reset() {
 	*x = Ask{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[4]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +530,7 @@ func (x *Ask) String() string {
 func (*Ask) ProtoMessage() {}
 
 func (x *Ask) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[4]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +543,7 @@ func (x *Ask) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ask.ProtoReflect.Descriptor instead.
 func (*Ask) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{4}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Ask) GetWriter() string {
@@ -436,7 +578,7 @@ type Review struct {
 
 func (x *Review) Reset() {
 	*x = Review{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[5]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -448,7 +590,7 @@ func (x *Review) String() string {
 func (*Review) ProtoMessage() {}
 
 func (x *Review) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[5]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -461,7 +603,7 @@ func (x *Review) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Review.ProtoReflect.Descriptor instead.
 func (*Review) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{5}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Review) GetMode() string {
@@ -488,7 +630,7 @@ type Uploads struct {
 
 func (x *Uploads) Reset() {
 	*x = Uploads{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[6]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +642,7 @@ func (x *Uploads) String() string {
 func (*Uploads) ProtoMessage() {}
 
 func (x *Uploads) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[6]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -513,7 +655,7 @@ func (x *Uploads) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Uploads.ProtoReflect.Descriptor instead.
 func (*Uploads) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{6}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Uploads) GetMaxMb() int32 {
@@ -535,7 +677,7 @@ type Algorithm struct {
 
 func (x *Algorithm) Reset() {
 	*x = Algorithm{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[7]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -547,7 +689,7 @@ func (x *Algorithm) String() string {
 func (*Algorithm) ProtoMessage() {}
 
 func (x *Algorithm) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[7]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -560,7 +702,7 @@ func (x *Algorithm) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Algorithm.ProtoReflect.Descriptor instead.
 func (*Algorithm) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{7}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Algorithm) GetName() string {
@@ -589,7 +731,7 @@ type Guide struct {
 
 func (x *Guide) Reset() {
 	*x = Guide{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[8]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -601,7 +743,7 @@ func (x *Guide) String() string {
 func (*Guide) ProtoMessage() {}
 
 func (x *Guide) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[8]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -614,7 +756,7 @@ func (x *Guide) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Guide.ProtoReflect.Descriptor instead.
 func (*Guide) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{8}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *Guide) GetText() string {
@@ -649,7 +791,7 @@ type Guidance struct {
 
 func (x *Guidance) Reset() {
 	*x = Guidance{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[9]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -661,7 +803,7 @@ func (x *Guidance) String() string {
 func (*Guidance) ProtoMessage() {}
 
 func (x *Guidance) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[9]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -674,7 +816,7 @@ func (x *Guidance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Guidance.ProtoReflect.Descriptor instead.
 func (*Guidance) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{9}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Guidance) GetAbout() *Guide {
@@ -751,7 +893,7 @@ type Settings struct {
 
 func (x *Settings) Reset() {
 	*x = Settings{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[10]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -763,7 +905,7 @@ func (x *Settings) String() string {
 func (*Settings) ProtoMessage() {}
 
 func (x *Settings) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[10]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -776,7 +918,7 @@ func (x *Settings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Settings.ProtoReflect.Descriptor instead.
 func (*Settings) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{10}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Settings) GetLlm() *LLM {
@@ -851,7 +993,7 @@ type GetRequest struct {
 
 func (x *GetRequest) Reset() {
 	*x = GetRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[11]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -863,7 +1005,7 @@ func (x *GetRequest) String() string {
 func (*GetRequest) ProtoMessage() {}
 
 func (x *GetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[11]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -876,7 +1018,7 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
 func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{11}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetRequest) GetScope() *v1.Scope {
@@ -897,7 +1039,7 @@ type GetResponse struct {
 
 func (x *GetResponse) Reset() {
 	*x = GetResponse{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[12]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -909,7 +1051,7 @@ func (x *GetResponse) String() string {
 func (*GetResponse) ProtoMessage() {}
 
 func (x *GetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[12]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -922,7 +1064,7 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
 func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{12}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetResponse) GetSettings() *Settings {
@@ -959,7 +1101,7 @@ type PutRequest struct {
 
 func (x *PutRequest) Reset() {
 	*x = PutRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[13]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -971,7 +1113,7 @@ func (x *PutRequest) String() string {
 func (*PutRequest) ProtoMessage() {}
 
 func (x *PutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[13]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -984,7 +1126,7 @@ func (x *PutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutRequest.ProtoReflect.Descriptor instead.
 func (*PutRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{13}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PutRequest) GetScope() *v1.Scope {
@@ -1025,7 +1167,7 @@ type EffectiveRequest struct {
 
 func (x *EffectiveRequest) Reset() {
 	*x = EffectiveRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[14]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1037,7 +1179,7 @@ func (x *EffectiveRequest) String() string {
 func (*EffectiveRequest) ProtoMessage() {}
 
 func (x *EffectiveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[14]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1050,7 +1192,7 @@ func (x *EffectiveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EffectiveRequest.ProtoReflect.Descriptor instead.
 func (*EffectiveRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{14}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *EffectiveRequest) GetScope() *v1.Scope {
@@ -1079,7 +1221,7 @@ type EffectiveResponse struct {
 
 func (x *EffectiveResponse) Reset() {
 	*x = EffectiveResponse{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[15]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1091,7 +1233,7 @@ func (x *EffectiveResponse) String() string {
 func (*EffectiveResponse) ProtoMessage() {}
 
 func (x *EffectiveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[15]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1104,7 +1246,7 @@ func (x *EffectiveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EffectiveResponse.ProtoReflect.Descriptor instead.
 func (*EffectiveResponse) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{15}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *EffectiveResponse) GetSettings() *Settings {
@@ -1138,7 +1280,7 @@ type HistoryRequest struct {
 
 func (x *HistoryRequest) Reset() {
 	*x = HistoryRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[16]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1150,7 +1292,7 @@ func (x *HistoryRequest) String() string {
 func (*HistoryRequest) ProtoMessage() {}
 
 func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[16]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1163,7 +1305,7 @@ func (x *HistoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryRequest.ProtoReflect.Descriptor instead.
 func (*HistoryRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{16}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *HistoryRequest) GetScope() *v1.Scope {
@@ -1189,7 +1331,7 @@ type HistoryResponse struct {
 
 func (x *HistoryResponse) Reset() {
 	*x = HistoryResponse{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[17]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1201,7 +1343,7 @@ func (x *HistoryResponse) String() string {
 func (*HistoryResponse) ProtoMessage() {}
 
 func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[17]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1214,7 +1356,7 @@ func (x *HistoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistoryResponse.ProtoReflect.Descriptor instead.
 func (*HistoryResponse) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{17}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *HistoryResponse) GetVersions() []*GetResponse {
@@ -1244,7 +1386,7 @@ type GuidancePart struct {
 
 func (x *GuidancePart) Reset() {
 	*x = GuidancePart{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[18]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1256,7 +1398,7 @@ func (x *GuidancePart) String() string {
 func (*GuidancePart) ProtoMessage() {}
 
 func (x *GuidancePart) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[18]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1269,7 +1411,7 @@ func (x *GuidancePart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuidancePart.ProtoReflect.Descriptor instead.
 func (*GuidancePart) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{18}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GuidancePart) GetPart() string {
@@ -1358,7 +1500,7 @@ type GetGuidanceRequest struct {
 
 func (x *GetGuidanceRequest) Reset() {
 	*x = GetGuidanceRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[19]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1370,7 +1512,7 @@ func (x *GetGuidanceRequest) String() string {
 func (*GetGuidanceRequest) ProtoMessage() {}
 
 func (x *GetGuidanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[19]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1383,7 +1525,7 @@ func (x *GetGuidanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGuidanceRequest.ProtoReflect.Descriptor instead.
 func (*GetGuidanceRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{19}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetGuidanceRequest) GetScope() *v1.Scope {
@@ -1402,7 +1544,7 @@ type GetGuidanceResponse struct {
 
 func (x *GetGuidanceResponse) Reset() {
 	*x = GetGuidanceResponse{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[20]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1414,7 +1556,7 @@ func (x *GetGuidanceResponse) String() string {
 func (*GetGuidanceResponse) ProtoMessage() {}
 
 func (x *GetGuidanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[20]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1427,7 +1569,7 @@ func (x *GetGuidanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGuidanceResponse.ProtoReflect.Descriptor instead.
 func (*GetGuidanceResponse) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{20}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetGuidanceResponse) GetParts() []*GuidancePart {
@@ -1451,7 +1593,7 @@ type GuidedPrompt struct {
 
 func (x *GuidedPrompt) Reset() {
 	*x = GuidedPrompt{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[21]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1463,7 +1605,7 @@ func (x *GuidedPrompt) String() string {
 func (*GuidedPrompt) ProtoMessage() {}
 
 func (x *GuidedPrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[21]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1476,7 +1618,7 @@ func (x *GuidedPrompt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuidedPrompt.ProtoReflect.Descriptor instead.
 func (*GuidedPrompt) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{21}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GuidedPrompt) GetStep() string {
@@ -1527,7 +1669,7 @@ type PreviewGuidanceRequest struct {
 
 func (x *PreviewGuidanceRequest) Reset() {
 	*x = PreviewGuidanceRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1539,7 +1681,7 @@ func (x *PreviewGuidanceRequest) String() string {
 func (*PreviewGuidanceRequest) ProtoMessage() {}
 
 func (x *PreviewGuidanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[22]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1552,7 +1694,7 @@ func (x *PreviewGuidanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewGuidanceRequest.ProtoReflect.Descriptor instead.
 func (*PreviewGuidanceRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{22}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PreviewGuidanceRequest) GetScope() *v1.Scope {
@@ -1585,7 +1727,7 @@ type PreviewGuidanceResponse struct {
 
 func (x *PreviewGuidanceResponse) Reset() {
 	*x = PreviewGuidanceResponse{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[23]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1597,7 +1739,7 @@ func (x *PreviewGuidanceResponse) String() string {
 func (*PreviewGuidanceResponse) ProtoMessage() {}
 
 func (x *PreviewGuidanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[23]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1610,7 +1752,7 @@ func (x *PreviewGuidanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewGuidanceResponse.ProtoReflect.Descriptor instead.
 func (*PreviewGuidanceResponse) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{23}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PreviewGuidanceResponse) GetPrompts() []*GuidedPrompt {
@@ -1634,7 +1776,7 @@ type SetGuidanceRequest struct {
 
 func (x *SetGuidanceRequest) Reset() {
 	*x = SetGuidanceRequest{}
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[24]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1646,7 +1788,7 @@ func (x *SetGuidanceRequest) String() string {
 func (*SetGuidanceRequest) ProtoMessage() {}
 
 func (x *SetGuidanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_settings_v1_settings_proto_msgTypes[24]
+	mi := &file_argus_settings_v1_settings_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1659,7 +1801,7 @@ func (x *SetGuidanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGuidanceRequest.ProtoReflect.Descriptor instead.
 func (*SetGuidanceRequest) Descriptor() ([]byte, []int) {
-	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{24}
+	return file_argus_settings_v1_settings_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SetGuidanceRequest) GetScope() *v1.Scope {
@@ -1732,7 +1874,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\v_resolutionB\x10\n" +
 	"\x0e_contradictionB\f\n" +
 	"\n" +
-	"_summaries\"\x92\x03\n" +
+	"_summaries\"\xda\x04\n" +
 	"\x06Search\x12\x1b\n" +
 	"\x06recipe\x18\x01 \x01(\tH\x00R\x06recipe\x88\x01\x01\x12\x1f\n" +
 	"\bembedder\x18\x02 \x01(\tH\x01R\bembedder\x88\x01\x01\x12(\n" +
@@ -1741,7 +1883,15 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\bmax_hops\x18\x05 \x01(\x05H\x04R\amaxHops\x88\x01\x01\x12\x1c\n" +
 	"\afan_out\x18\x06 \x01(\x05H\x05R\x06fanOut\x88\x01\x01\x12\x19\n" +
 	"\x05limit\x18\a \x01(\x05H\x06R\x05limit\x88\x01\x01\x124\n" +
-	"\x13opensearch_fallback\x18\b \x01(\bH\aR\x12opensearchFallback\x88\x01\x01B\t\n" +
+	"\x13opensearch_fallback\x18\b \x01(\bH\aR\x12opensearchFallback\x88\x01\x01\x12\x1d\n" +
+	"\aanchors\x18\t \x01(\x05H\bR\aanchors\x88\x01\x01\x12&\n" +
+	"\fgraph_weight\x18\n" +
+	" \x01(\x01H\tR\vgraphWeight\x88\x01\x01\x12 \n" +
+	"\tkeep_near\x18\v \x01(\tH\n" +
+	"R\bkeepNear\x88\x01\x01\x12#\n" +
+	"\n" +
+	"candidates\x18\f \x01(\x05H\vR\n" +
+	"candidates\x88\x01\x01B\t\n" +
 	"\a_recipeB\v\n" +
 	"\t_embedderB\x10\n" +
 	"\x0e_vector_weightB\v\n" +
@@ -1750,7 +1900,37 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\n" +
 	"\b_fan_outB\b\n" +
 	"\x06_limitB\x16\n" +
-	"\x14_opensearch_fallback\"\x83\x01\n" +
+	"\x14_opensearch_fallbackB\n" +
+	"\n" +
+	"\b_anchorsB\x0f\n" +
+	"\r_graph_weightB\f\n" +
+	"\n" +
+	"_keep_nearB\r\n" +
+	"\v_candidates\"\xba\x03\n" +
+	"\aRanking\x12\x1b\n" +
+	"\x06recipe\x18\x01 \x01(\tH\x00R\x06recipe\x88\x01\x01\x12\x1f\n" +
+	"\breranker\x18\x02 \x01(\tH\x01R\breranker\x88\x01\x01\x12\x1e\n" +
+	"\bmax_hops\x18\x03 \x01(\x05H\x02R\amaxHops\x88\x01\x01\x12\x1c\n" +
+	"\afan_out\x18\x04 \x01(\x05H\x03R\x06fanOut\x88\x01\x01\x12\x1d\n" +
+	"\aanchors\x18\x05 \x01(\x05H\x04R\aanchors\x88\x01\x01\x12&\n" +
+	"\fgraph_weight\x18\x06 \x01(\x01H\x05R\vgraphWeight\x88\x01\x01\x12(\n" +
+	"\rvector_weight\x18\a \x01(\x01H\x06R\fvectorWeight\x88\x01\x01\x12 \n" +
+	"\tkeep_near\x18\b \x01(\tH\aR\bkeepNear\x88\x01\x01\x12#\n" +
+	"\n" +
+	"candidates\x18\t \x01(\x05H\bR\n" +
+	"candidates\x88\x01\x01B\t\n" +
+	"\a_recipeB\v\n" +
+	"\t_rerankerB\v\n" +
+	"\t_max_hopsB\n" +
+	"\n" +
+	"\b_fan_outB\n" +
+	"\n" +
+	"\b_anchorsB\x0f\n" +
+	"\r_graph_weightB\x10\n" +
+	"\x0e_vector_weightB\f\n" +
+	"\n" +
+	"_keep_nearB\r\n" +
+	"\v_candidates\"\x83\x01\n" +
 	"\x03Ask\x12\x1b\n" +
 	"\x06writer\x18\x01 \x01(\tH\x00R\x06writer\x88\x01\x01\x12\x1b\n" +
 	"\x06recipe\x18\x02 \x01(\tH\x01R\x06recipe\x88\x01\x01\x12\x1f\n" +
@@ -1888,96 +2068,97 @@ func file_argus_settings_v1_settings_proto_rawDescGZIP() []byte {
 	return file_argus_settings_v1_settings_proto_rawDescData
 }
 
-var file_argus_settings_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_argus_settings_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_argus_settings_v1_settings_proto_goTypes = []any{
 	(*LLM)(nil),                     // 0: argus.settings.v1.LLM
 	(*Extraction)(nil),              // 1: argus.settings.v1.Extraction
 	(*Knowledge)(nil),               // 2: argus.settings.v1.Knowledge
 	(*Search)(nil),                  // 3: argus.settings.v1.Search
-	(*Ask)(nil),                     // 4: argus.settings.v1.Ask
-	(*Review)(nil),                  // 5: argus.settings.v1.Review
-	(*Uploads)(nil),                 // 6: argus.settings.v1.Uploads
-	(*Algorithm)(nil),               // 7: argus.settings.v1.Algorithm
-	(*Guide)(nil),                   // 8: argus.settings.v1.Guide
-	(*Guidance)(nil),                // 9: argus.settings.v1.Guidance
-	(*Settings)(nil),                // 10: argus.settings.v1.Settings
-	(*GetRequest)(nil),              // 11: argus.settings.v1.GetRequest
-	(*GetResponse)(nil),             // 12: argus.settings.v1.GetResponse
-	(*PutRequest)(nil),              // 13: argus.settings.v1.PutRequest
-	(*EffectiveRequest)(nil),        // 14: argus.settings.v1.EffectiveRequest
-	(*EffectiveResponse)(nil),       // 15: argus.settings.v1.EffectiveResponse
-	(*HistoryRequest)(nil),          // 16: argus.settings.v1.HistoryRequest
-	(*HistoryResponse)(nil),         // 17: argus.settings.v1.HistoryResponse
-	(*GuidancePart)(nil),            // 18: argus.settings.v1.GuidancePart
-	(*GetGuidanceRequest)(nil),      // 19: argus.settings.v1.GetGuidanceRequest
-	(*GetGuidanceResponse)(nil),     // 20: argus.settings.v1.GetGuidanceResponse
-	(*GuidedPrompt)(nil),            // 21: argus.settings.v1.GuidedPrompt
-	(*PreviewGuidanceRequest)(nil),  // 22: argus.settings.v1.PreviewGuidanceRequest
-	(*PreviewGuidanceResponse)(nil), // 23: argus.settings.v1.PreviewGuidanceResponse
-	(*SetGuidanceRequest)(nil),      // 24: argus.settings.v1.SetGuidanceRequest
-	nil,                             // 25: argus.settings.v1.Settings.AlgorithmsEntry
-	nil,                             // 26: argus.settings.v1.EffectiveResponse.SourcesEntry
-	(*v1.Models)(nil),               // 27: argus.common.v1.Models
-	(*structpb.Struct)(nil),         // 28: google.protobuf.Struct
-	(*v1.Scope)(nil),                // 29: argus.common.v1.Scope
-	(*v1.Author)(nil),               // 30: argus.common.v1.Author
+	(*Ranking)(nil),                 // 4: argus.settings.v1.Ranking
+	(*Ask)(nil),                     // 5: argus.settings.v1.Ask
+	(*Review)(nil),                  // 6: argus.settings.v1.Review
+	(*Uploads)(nil),                 // 7: argus.settings.v1.Uploads
+	(*Algorithm)(nil),               // 8: argus.settings.v1.Algorithm
+	(*Guide)(nil),                   // 9: argus.settings.v1.Guide
+	(*Guidance)(nil),                // 10: argus.settings.v1.Guidance
+	(*Settings)(nil),                // 11: argus.settings.v1.Settings
+	(*GetRequest)(nil),              // 12: argus.settings.v1.GetRequest
+	(*GetResponse)(nil),             // 13: argus.settings.v1.GetResponse
+	(*PutRequest)(nil),              // 14: argus.settings.v1.PutRequest
+	(*EffectiveRequest)(nil),        // 15: argus.settings.v1.EffectiveRequest
+	(*EffectiveResponse)(nil),       // 16: argus.settings.v1.EffectiveResponse
+	(*HistoryRequest)(nil),          // 17: argus.settings.v1.HistoryRequest
+	(*HistoryResponse)(nil),         // 18: argus.settings.v1.HistoryResponse
+	(*GuidancePart)(nil),            // 19: argus.settings.v1.GuidancePart
+	(*GetGuidanceRequest)(nil),      // 20: argus.settings.v1.GetGuidanceRequest
+	(*GetGuidanceResponse)(nil),     // 21: argus.settings.v1.GetGuidanceResponse
+	(*GuidedPrompt)(nil),            // 22: argus.settings.v1.GuidedPrompt
+	(*PreviewGuidanceRequest)(nil),  // 23: argus.settings.v1.PreviewGuidanceRequest
+	(*PreviewGuidanceResponse)(nil), // 24: argus.settings.v1.PreviewGuidanceResponse
+	(*SetGuidanceRequest)(nil),      // 25: argus.settings.v1.SetGuidanceRequest
+	nil,                             // 26: argus.settings.v1.Settings.AlgorithmsEntry
+	nil,                             // 27: argus.settings.v1.EffectiveResponse.SourcesEntry
+	(*v1.Models)(nil),               // 28: argus.common.v1.Models
+	(*structpb.Struct)(nil),         // 29: google.protobuf.Struct
+	(*v1.Scope)(nil),                // 30: argus.common.v1.Scope
+	(*v1.Author)(nil),               // 31: argus.common.v1.Author
 }
 var file_argus_settings_v1_settings_proto_depIdxs = []int32{
-	27, // 0: argus.settings.v1.LLM.models:type_name -> argus.common.v1.Models
-	28, // 1: argus.settings.v1.Algorithm.params:type_name -> google.protobuf.Struct
-	8,  // 2: argus.settings.v1.Guidance.about:type_name -> argus.settings.v1.Guide
-	8,  // 3: argus.settings.v1.Guidance.facts:type_name -> argus.settings.v1.Guide
-	8,  // 4: argus.settings.v1.Guidance.entities:type_name -> argus.settings.v1.Guide
-	8,  // 5: argus.settings.v1.Guidance.ontology:type_name -> argus.settings.v1.Guide
-	8,  // 6: argus.settings.v1.Guidance.changes:type_name -> argus.settings.v1.Guide
-	8,  // 7: argus.settings.v1.Guidance.summaries:type_name -> argus.settings.v1.Guide
-	8,  // 8: argus.settings.v1.Guidance.answers:type_name -> argus.settings.v1.Guide
-	8,  // 9: argus.settings.v1.Guidance.documents:type_name -> argus.settings.v1.Guide
+	28, // 0: argus.settings.v1.LLM.models:type_name -> argus.common.v1.Models
+	29, // 1: argus.settings.v1.Algorithm.params:type_name -> google.protobuf.Struct
+	9,  // 2: argus.settings.v1.Guidance.about:type_name -> argus.settings.v1.Guide
+	9,  // 3: argus.settings.v1.Guidance.facts:type_name -> argus.settings.v1.Guide
+	9,  // 4: argus.settings.v1.Guidance.entities:type_name -> argus.settings.v1.Guide
+	9,  // 5: argus.settings.v1.Guidance.ontology:type_name -> argus.settings.v1.Guide
+	9,  // 6: argus.settings.v1.Guidance.changes:type_name -> argus.settings.v1.Guide
+	9,  // 7: argus.settings.v1.Guidance.summaries:type_name -> argus.settings.v1.Guide
+	9,  // 8: argus.settings.v1.Guidance.answers:type_name -> argus.settings.v1.Guide
+	9,  // 9: argus.settings.v1.Guidance.documents:type_name -> argus.settings.v1.Guide
 	0,  // 10: argus.settings.v1.Settings.llm:type_name -> argus.settings.v1.LLM
 	1,  // 11: argus.settings.v1.Settings.extraction:type_name -> argus.settings.v1.Extraction
 	2,  // 12: argus.settings.v1.Settings.knowledge:type_name -> argus.settings.v1.Knowledge
 	3,  // 13: argus.settings.v1.Settings.search:type_name -> argus.settings.v1.Search
-	4,  // 14: argus.settings.v1.Settings.ask:type_name -> argus.settings.v1.Ask
-	5,  // 15: argus.settings.v1.Settings.review:type_name -> argus.settings.v1.Review
-	6,  // 16: argus.settings.v1.Settings.uploads:type_name -> argus.settings.v1.Uploads
-	25, // 17: argus.settings.v1.Settings.algorithms:type_name -> argus.settings.v1.Settings.AlgorithmsEntry
-	9,  // 18: argus.settings.v1.Settings.guidance:type_name -> argus.settings.v1.Guidance
-	29, // 19: argus.settings.v1.GetRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 20: argus.settings.v1.GetResponse.settings:type_name -> argus.settings.v1.Settings
-	30, // 21: argus.settings.v1.GetResponse.updated_by:type_name -> argus.common.v1.Author
-	29, // 22: argus.settings.v1.PutRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 23: argus.settings.v1.PutRequest.settings:type_name -> argus.settings.v1.Settings
-	30, // 24: argus.settings.v1.PutRequest.author:type_name -> argus.common.v1.Author
-	29, // 25: argus.settings.v1.EffectiveRequest.scope:type_name -> argus.common.v1.Scope
-	10, // 26: argus.settings.v1.EffectiveRequest.overrides:type_name -> argus.settings.v1.Settings
-	10, // 27: argus.settings.v1.EffectiveResponse.settings:type_name -> argus.settings.v1.Settings
-	26, // 28: argus.settings.v1.EffectiveResponse.sources:type_name -> argus.settings.v1.EffectiveResponse.SourcesEntry
-	29, // 29: argus.settings.v1.HistoryRequest.scope:type_name -> argus.common.v1.Scope
-	12, // 30: argus.settings.v1.HistoryResponse.versions:type_name -> argus.settings.v1.GetResponse
-	8,  // 31: argus.settings.v1.GuidancePart.own:type_name -> argus.settings.v1.Guide
-	29, // 32: argus.settings.v1.GetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
-	18, // 33: argus.settings.v1.GetGuidanceResponse.parts:type_name -> argus.settings.v1.GuidancePart
-	29, // 34: argus.settings.v1.PreviewGuidanceRequest.scope:type_name -> argus.common.v1.Scope
-	8,  // 35: argus.settings.v1.PreviewGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
-	21, // 36: argus.settings.v1.PreviewGuidanceResponse.prompts:type_name -> argus.settings.v1.GuidedPrompt
-	29, // 37: argus.settings.v1.SetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
-	8,  // 38: argus.settings.v1.SetGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
-	30, // 39: argus.settings.v1.SetGuidanceRequest.author:type_name -> argus.common.v1.Author
-	7,  // 40: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
-	11, // 41: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
-	13, // 42: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
-	14, // 43: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
-	16, // 44: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
-	19, // 45: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
-	22, // 46: argus.settings.v1.SettingsService.PreviewGuidance:input_type -> argus.settings.v1.PreviewGuidanceRequest
-	24, // 47: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
-	12, // 48: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
-	12, // 49: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
-	15, // 50: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
-	17, // 51: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
-	20, // 52: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
-	23, // 53: argus.settings.v1.SettingsService.PreviewGuidance:output_type -> argus.settings.v1.PreviewGuidanceResponse
-	20, // 54: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	5,  // 14: argus.settings.v1.Settings.ask:type_name -> argus.settings.v1.Ask
+	6,  // 15: argus.settings.v1.Settings.review:type_name -> argus.settings.v1.Review
+	7,  // 16: argus.settings.v1.Settings.uploads:type_name -> argus.settings.v1.Uploads
+	26, // 17: argus.settings.v1.Settings.algorithms:type_name -> argus.settings.v1.Settings.AlgorithmsEntry
+	10, // 18: argus.settings.v1.Settings.guidance:type_name -> argus.settings.v1.Guidance
+	30, // 19: argus.settings.v1.GetRequest.scope:type_name -> argus.common.v1.Scope
+	11, // 20: argus.settings.v1.GetResponse.settings:type_name -> argus.settings.v1.Settings
+	31, // 21: argus.settings.v1.GetResponse.updated_by:type_name -> argus.common.v1.Author
+	30, // 22: argus.settings.v1.PutRequest.scope:type_name -> argus.common.v1.Scope
+	11, // 23: argus.settings.v1.PutRequest.settings:type_name -> argus.settings.v1.Settings
+	31, // 24: argus.settings.v1.PutRequest.author:type_name -> argus.common.v1.Author
+	30, // 25: argus.settings.v1.EffectiveRequest.scope:type_name -> argus.common.v1.Scope
+	11, // 26: argus.settings.v1.EffectiveRequest.overrides:type_name -> argus.settings.v1.Settings
+	11, // 27: argus.settings.v1.EffectiveResponse.settings:type_name -> argus.settings.v1.Settings
+	27, // 28: argus.settings.v1.EffectiveResponse.sources:type_name -> argus.settings.v1.EffectiveResponse.SourcesEntry
+	30, // 29: argus.settings.v1.HistoryRequest.scope:type_name -> argus.common.v1.Scope
+	13, // 30: argus.settings.v1.HistoryResponse.versions:type_name -> argus.settings.v1.GetResponse
+	9,  // 31: argus.settings.v1.GuidancePart.own:type_name -> argus.settings.v1.Guide
+	30, // 32: argus.settings.v1.GetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	19, // 33: argus.settings.v1.GetGuidanceResponse.parts:type_name -> argus.settings.v1.GuidancePart
+	30, // 34: argus.settings.v1.PreviewGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	9,  // 35: argus.settings.v1.PreviewGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
+	22, // 36: argus.settings.v1.PreviewGuidanceResponse.prompts:type_name -> argus.settings.v1.GuidedPrompt
+	30, // 37: argus.settings.v1.SetGuidanceRequest.scope:type_name -> argus.common.v1.Scope
+	9,  // 38: argus.settings.v1.SetGuidanceRequest.guide:type_name -> argus.settings.v1.Guide
+	31, // 39: argus.settings.v1.SetGuidanceRequest.author:type_name -> argus.common.v1.Author
+	8,  // 40: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
+	12, // 41: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
+	14, // 42: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
+	15, // 43: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
+	17, // 44: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
+	20, // 45: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
+	23, // 46: argus.settings.v1.SettingsService.PreviewGuidance:input_type -> argus.settings.v1.PreviewGuidanceRequest
+	25, // 47: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
+	13, // 48: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
+	13, // 49: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
+	16, // 50: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
+	18, // 51: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
+	21, // 52: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	24, // 53: argus.settings.v1.SettingsService.PreviewGuidance:output_type -> argus.settings.v1.PreviewGuidanceResponse
+	21, // 54: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
 	48, // [48:55] is the sub-list for method output_type
 	41, // [41:48] is the sub-list for method input_type
 	41, // [41:41] is the sub-list for extension type_name
@@ -1999,13 +2180,14 @@ func file_argus_settings_v1_settings_proto_init() {
 	file_argus_settings_v1_settings_proto_msgTypes[6].OneofWrappers = []any{}
 	file_argus_settings_v1_settings_proto_msgTypes[7].OneofWrappers = []any{}
 	file_argus_settings_v1_settings_proto_msgTypes[8].OneofWrappers = []any{}
+	file_argus_settings_v1_settings_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_settings_v1_settings_proto_rawDesc), len(file_argus_settings_v1_settings_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   27,
+			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

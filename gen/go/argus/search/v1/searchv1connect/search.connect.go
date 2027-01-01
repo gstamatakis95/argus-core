@@ -39,6 +39,8 @@ const (
 const (
 	// SearchServiceSearchProcedure is the fully-qualified name of the SearchService's Search RPC.
 	SearchServiceSearchProcedure = "/argus.search.v1.SearchService/Search"
+	// SearchServiceRankingsProcedure is the fully-qualified name of the SearchService's Rankings RPC.
+	SearchServiceRankingsProcedure = "/argus.search.v1.SearchService/Rankings"
 	// SearchServiceSimilarProcedure is the fully-qualified name of the SearchService's Similar RPC.
 	SearchServiceSimilarProcedure = "/argus.search.v1.SearchService/Similar"
 	// SearchServiceStatusProcedure is the fully-qualified name of the SearchService's Status RPC.
@@ -52,6 +54,7 @@ const (
 // SearchServiceClient is a client for the argus.search.v1.SearchService service.
 type SearchServiceClient interface {
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
+	Rankings(context.Context, *connect.Request[v1.RankingsRequest]) (*connect.Response[v1.RankingsResponse], error)
 	Similar(context.Context, *connect.Request[v1.SimilarRequest]) (*connect.Response[v1.SearchResponse], error)
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
 	Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.ReindexResponse], error)
@@ -73,6 +76,12 @@ func NewSearchServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+SearchServiceSearchProcedure,
 			connect.WithSchema(searchServiceMethods.ByName("Search")),
+			connect.WithClientOptions(opts...),
+		),
+		rankings: connect.NewClient[v1.RankingsRequest, v1.RankingsResponse](
+			httpClient,
+			baseURL+SearchServiceRankingsProcedure,
+			connect.WithSchema(searchServiceMethods.ByName("Rankings")),
 			connect.WithClientOptions(opts...),
 		),
 		similar: connect.NewClient[v1.SimilarRequest, v1.SearchResponse](
@@ -104,16 +113,22 @@ func NewSearchServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // searchServiceClient implements SearchServiceClient.
 type searchServiceClient struct {
-	search  *connect.Client[v1.SearchRequest, v1.SearchResponse]
-	similar *connect.Client[v1.SimilarRequest, v1.SearchResponse]
-	status  *connect.Client[v1.StatusRequest, v1.StatusResponse]
-	reindex *connect.Client[v1.ReindexRequest, v1.ReindexResponse]
-	embed   *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
+	search   *connect.Client[v1.SearchRequest, v1.SearchResponse]
+	rankings *connect.Client[v1.RankingsRequest, v1.RankingsResponse]
+	similar  *connect.Client[v1.SimilarRequest, v1.SearchResponse]
+	status   *connect.Client[v1.StatusRequest, v1.StatusResponse]
+	reindex  *connect.Client[v1.ReindexRequest, v1.ReindexResponse]
+	embed    *connect.Client[v1.EmbedRequest, v1.EmbedResponse]
 }
 
 // Search calls argus.search.v1.SearchService.Search.
 func (c *searchServiceClient) Search(ctx context.Context, req *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {
 	return c.search.CallUnary(ctx, req)
+}
+
+// Rankings calls argus.search.v1.SearchService.Rankings.
+func (c *searchServiceClient) Rankings(ctx context.Context, req *connect.Request[v1.RankingsRequest]) (*connect.Response[v1.RankingsResponse], error) {
+	return c.rankings.CallUnary(ctx, req)
 }
 
 // Similar calls argus.search.v1.SearchService.Similar.
@@ -139,6 +154,7 @@ func (c *searchServiceClient) Embed(ctx context.Context, req *connect.Request[v1
 // SearchServiceHandler is an implementation of the argus.search.v1.SearchService service.
 type SearchServiceHandler interface {
 	Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error)
+	Rankings(context.Context, *connect.Request[v1.RankingsRequest]) (*connect.Response[v1.RankingsResponse], error)
 	Similar(context.Context, *connect.Request[v1.SimilarRequest]) (*connect.Response[v1.SearchResponse], error)
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
 	Reindex(context.Context, *connect.Request[v1.ReindexRequest]) (*connect.Response[v1.ReindexResponse], error)
@@ -156,6 +172,12 @@ func NewSearchServiceHandler(svc SearchServiceHandler, opts ...connect.HandlerOp
 		SearchServiceSearchProcedure,
 		svc.Search,
 		connect.WithSchema(searchServiceMethods.ByName("Search")),
+		connect.WithHandlerOptions(opts...),
+	)
+	searchServiceRankingsHandler := connect.NewUnaryHandler(
+		SearchServiceRankingsProcedure,
+		svc.Rankings,
+		connect.WithSchema(searchServiceMethods.ByName("Rankings")),
 		connect.WithHandlerOptions(opts...),
 	)
 	searchServiceSimilarHandler := connect.NewUnaryHandler(
@@ -186,6 +208,8 @@ func NewSearchServiceHandler(svc SearchServiceHandler, opts ...connect.HandlerOp
 		switch r.URL.Path {
 		case SearchServiceSearchProcedure:
 			searchServiceSearchHandler.ServeHTTP(w, r)
+		case SearchServiceRankingsProcedure:
+			searchServiceRankingsHandler.ServeHTTP(w, r)
 		case SearchServiceSimilarProcedure:
 			searchServiceSimilarHandler.ServeHTTP(w, r)
 		case SearchServiceStatusProcedure:
@@ -205,6 +229,10 @@ type UnimplementedSearchServiceHandler struct{}
 
 func (UnimplementedSearchServiceHandler) Search(context.Context, *connect.Request[v1.SearchRequest]) (*connect.Response[v1.SearchResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.search.v1.SearchService.Search is not implemented"))
+}
+
+func (UnimplementedSearchServiceHandler) Rankings(context.Context, *connect.Request[v1.RankingsRequest]) (*connect.Response[v1.RankingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.search.v1.SearchService.Rankings is not implemented"))
 }
 
 func (UnimplementedSearchServiceHandler) Similar(context.Context, *connect.Request[v1.SimilarRequest]) (*connect.Response[v1.SearchResponse], error) {
