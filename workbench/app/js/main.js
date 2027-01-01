@@ -40,6 +40,7 @@ import { RecordsView } from "./records.js"
 import { AutomationsView } from "./automations.js"
 import { PipelineView, StepsView } from "./pipeline.js"
 import { ExplainView, WalkView, ReadingView, FormedView } from "./explain.js"
+import { GroupsView, LevelsView, WordingView, SubjectsView, SameView } from "./grouping.js"
 import { NamespacePicker, tellGone } from "./namespace.js"
 import { Tour, SamplesDialog } from "./samples.js"
 
@@ -211,6 +212,11 @@ const VIEWS = {
   walk: ({ query }) => html`<${WalkView} query=${query}/>`,
   reading: ({ id }) => html`<${ReadingView} id=${id}/>`,
   formed: ({ query }) => html`<${FormedView} query=${query}/>`,
+  grouping: ({ query }) => html`<${GroupsView} query=${query}/>`,
+  levels: ({ query }) => html`<${LevelsView} query=${query}/>`,
+  wording: ({ id, query }) => html`<${WordingView} id=${id} query=${query}/>`,
+  subjects: ({ id }) => html`<${SubjectsView} id=${id}/>`,
+  same: ({ query }) => html`<${SameView} query=${query}/>`,
   steps: ({ query }) => html`<${StepsView} query=${query}/>`,
   parts: () => html`<${PartsView}/>`,
 }

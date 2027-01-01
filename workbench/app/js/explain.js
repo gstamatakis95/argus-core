@@ -62,7 +62,7 @@ export function Funnel({ rows, inA, label, heads }) {
     const w = Math.max(5, Math.sqrt(r.a + r.b) / top * 100), x = (100 - w) / 2, m = x + w * (r.a + r.b ? r.a / (r.a + r.b) : 0)
     return { x, m, e: x + w, dot: r.at == null ? null : inA ? x + (m - x) * r.at : m + (x + w - m) * r.at }
   })
-  const slowest = Math.max(1, ...rows.map(r => r.time || 0)), side = { l: g => ({ left: `${g.x + 1.5}%` }), m: g => ({ left: `${g.m + 1.5}%` }), out: g => ({ left: `${g.e + 2}%` }), before: g => ({ right: `${100 - g.x + 2}%` }), dot: g => ({ left: `${g.dot + 3}%` }) }
+  const slowest = Math.max(1, ...rows.map(r => r.time || 0)), side = { l: g => ({ left: `${g.x + 1.5}%` }), m: g => g.dot != null && g.dot > g.m && g.dot < (g.m + g.e) / 2 ? { right: `${100 - g.e + 1.5}%` } : { left: `${g.m + 1.5}%` }, out: g => ({ left: `${g.e + 2}%` }), before: g => ({ right: `${100 - g.x + 2}%` }), dot: g => ({ left: `${g.dot + 3}%` }) }
   return html`<div class="pl-scroll"><div class="pl-funnel" role="table" aria-label=${label}><div class="pl-level pl-heads" role="row">${heads.map(h => html`<div role="columnheader">${h}</div>`)}</div>
     ${rows.map((r, i) => {
       const g = all[i], n = all[i + 1], p = all[i - 1]

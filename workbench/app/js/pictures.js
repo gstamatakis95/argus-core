@@ -191,20 +191,21 @@ function flowLayout(columns, flows, width, height, names) {
 
 // Columns of groups with bands between them. A band is as thick as what the two groups share, and stronger the more of
 // the group at its end it makes up. `columns` are lists of { name, total }, `flows` are { level, from, to, n }.
-export function Flow({ columns, flows, heads, on, onPick, noun = "document" }) {
+export function Flow({ columns, flows, heads, on, onPick, group, onGroup, noun = "document" }) {
   const [ref, width] = useWidth(), [tip, box] = useTip(), [near, setNear] = useState(null)
   const height = Math.max(300, Math.min(760, Math.max(...columns.map(c => c.length)) * 22)), names = Math.min(230, width * .24)
   const f = width > 0 && flowLayout(columns, flows, width, height, names), curve = b => {
     const m = (b.x0 + b.x1) / 2
     return `M${b.x0},${b.y0}C${m},${b.y0} ${m},${b.y1} ${b.x1},${b.y1}V${b.y1 + b.h}C${m},${b.y1 + b.h} ${m},${b.y0 + b.h} ${b.x0},${b.y0 + b.h}Z`
   }
+  const held = b => group && (group[0] === b.level && group[1] === b.from || group[0] === b.level + 1 && group[1] === b.to)
   const lit = b => !near || near[0] === b.level && near[1] === b.from || near[0] === b.level + 1 && near[1] === b.to
   return html`<div class="pic" ref=${ref}>${f && html`<div class="pic-heads">${heads.map((h, l) => html`<button type="button" class="link" aria-pressed=${on === l} style=${{ left: `${l * f.step}px` }} onClick=${() => onPick(l)}>${h}</button>`)}</div>
     <svg width=${width} height=${height + 2}>
-      ${f.bands.map(b => html`<path class="pic-band" d=${curve(b)} style=${{ opacity: lit(b) ? .12 + .5 * b.share : .05 }} ...${tip(plural(b.n, noun), `${columns[b.level][b.from].name} (${heads[b.level]})`, `${columns[b.level + 1][b.to].name} (${heads[b.level + 1]})`)}/>`)}
+      ${f.bands.map(b => html`<path class=${`pic-band ${held(b) ? "held" : ""}`} d=${curve(b)} style=${{ opacity: lit(b) ? .12 + .5 * b.share : .05 }} ...${tip(plural(b.n, noun), `${columns[b.level][b.from].name} (${heads[b.level]})`, `${columns[b.level + 1][b.to].name} (${heads[b.level + 1]})`)}/>`)}
       ${f.bars.map((c, l) => c.map((b, i) => {
         const g = columns[l][i], t = tip(g.name, plural(g.total, noun)), wide = l === columns.length - 1 ? names : f.step - f.bar - 14
-        return html`<g onPointerEnter=${() => setNear([l, i])} onPointerLeave=${() => setNear(null)}><rect class=${`pic-bar ${on === l ? "" : "pale"}`} x=${b.x} y=${b.y} width=${f.bar} height=${b.h} rx="2" ...${t}/>
+        return html`<g class=${group?.[0] === l && group[1] === i ? "pic-held" : ""} ...${onGroup ? pressed(`${g.name}, ${heads[l]}`, () => onGroup([l, i])) : {}} onPointerEnter=${() => setNear([l, i])} onPointerLeave=${() => setNear(null)}><rect class=${`pic-bar ${on === l ? "" : "pale"}`} x=${b.x} y=${b.y} width=${f.bar} height=${b.h} rx="2" ...${t}/>
           ${b.h >= 13 && html`<text class="pic-name halo" x=${b.x + f.bar + 6} y=${b.y + b.h / 2 + 4.5}>${fit(g.name, wide)}</text>`}</g>`
       }))}</svg>`}${box}</div>`
 }
