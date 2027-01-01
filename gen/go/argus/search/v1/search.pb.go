@@ -49,6 +49,7 @@ type SearchRequest struct {
 	ValidTo       string                 `protobuf:"bytes,20,opt,name=valid_to,json=validTo,proto3" json:"valid_to,omitempty"`                 // only facts that held at some time before
 	Trace         bool                   `protobuf:"varint,21,opt,name=trace,proto3" json:"trace,omitempty"`                                   // say how each result was found
 	Ranking       *v11.Ranking           `protobuf:"bytes,22,opt,name=ranking,proto3" json:"ranking,omitempty"`                                // how far to walk the graph, what counts how much, and the order
+	TimeoutMs     int32                  `protobuf:"varint,23,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`          // the most milliseconds it may take, up to 600000. The setting search.timeout_ms when it is 0
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -214,6 +215,13 @@ func (x *SearchRequest) GetRanking() *v11.Ranking {
 		return x.Ranking
 	}
 	return nil
+}
+
+func (x *SearchRequest) GetTimeoutMs() int32 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
 }
 
 type SearchResponse struct {
@@ -423,13 +431,15 @@ func (x *RankingsRequest) GetScope() *v1.Scope {
 }
 
 type RankingsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Recipes       []*v11.Ranking         `protobuf:"bytes,1,rep,name=recipes,proto3" json:"recipes,omitempty"` // each recipe with the values it has in this namespace
-	Rerankers     []string               `protobuf:"bytes,2,rep,name=rerankers,proto3" json:"rerankers,omitempty"`
-	Search        string                 `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"` // the recipe of a search that names none
-	Ask           string                 `protobuf:"bytes,4,opt,name=ask,proto3" json:"ask,omitempty"`       // the recipe of a question that names none
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Recipes         []*v11.Ranking         `protobuf:"bytes,1,rep,name=recipes,proto3" json:"recipes,omitempty"` // each recipe with the values it has in this namespace
+	Rerankers       []string               `protobuf:"bytes,2,rep,name=rerankers,proto3" json:"rerankers,omitempty"`
+	Search          string                 `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"`                                             // the recipe of a search that names none
+	Ask             string                 `protobuf:"bytes,4,opt,name=ask,proto3" json:"ask,omitempty"`                                                   // the recipe of a question that names none
+	SearchTimeoutMs int32                  `protobuf:"varint,5,opt,name=search_timeout_ms,json=searchTimeoutMs,proto3" json:"search_timeout_ms,omitempty"` // the time limit of a search that names none
+	AskTimeoutMs    int32                  `protobuf:"varint,6,opt,name=ask_timeout_ms,json=askTimeoutMs,proto3" json:"ask_timeout_ms,omitempty"`          // the same of a question
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RankingsResponse) Reset() {
@@ -490,12 +500,27 @@ func (x *RankingsResponse) GetAsk() string {
 	return ""
 }
 
+func (x *RankingsResponse) GetSearchTimeoutMs() int32 {
+	if x != nil {
+		return x.SearchTimeoutMs
+	}
+	return 0
+}
+
+func (x *RankingsResponse) GetAskTimeoutMs() int32 {
+	if x != nil {
+		return x.AskTimeoutMs
+	}
+	return 0
+}
+
 type SimilarRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	EntityId      string                 `protobuf:"bytes,2,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
 	Limit         int32                  `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	Models        *v1.Models             `protobuf:"bytes,4,opt,name=models,proto3" json:"models,omitempty"`
+	TimeoutMs     int32                  `protobuf:"varint,5,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"` // as in SearchRequest
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -556,6 +581,13 @@ func (x *SimilarRequest) GetModels() *v1.Models {
 		return x.Models
 	}
 	return nil
+}
+
+func (x *SimilarRequest) GetTimeoutMs() int32 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
 }
 
 type StatusRequest struct {
@@ -926,7 +958,7 @@ var File_argus_search_v1_search_proto protoreflect.FileDescriptor
 
 const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xd1\x04\n" +
+	"\x1cargus/search/v1/search.proto\x12\x0fargus.search.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xf0\x04\n" +
 	"\rSearchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
@@ -948,7 +980,9 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"valid_from\x18\x13 \x01(\tR\tvalidFrom\x12\x19\n" +
 	"\bvalid_to\x18\x14 \x01(\tR\avalidTo\x12\x14\n" +
 	"\x05trace\x18\x15 \x01(\bR\x05trace\x124\n" +
-	"\aranking\x18\x16 \x01(\v2\x1a.argus.settings.v1.RankingR\arankingJ\x04\b\x05\x10\x06J\x04\b\a\x10\bJ\x04\b\n" +
+	"\aranking\x18\x16 \x01(\v2\x1a.argus.settings.v1.RankingR\aranking\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x17 \x01(\x05R\ttimeoutMsJ\x04\b\x05\x10\x06J\x04\b\a\x10\bJ\x04\b\n" +
 	"\x10\v\"\x90\x02\n" +
 	"\x0eSearchResponse\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x121\n" +
@@ -964,17 +998,21 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\x05score\x18\x03 \x01(\x01R\x05score\x12\x10\n" +
 	"\x03via\x18\x04 \x01(\tR\x03via\"?\n" +
 	"\x0fRankingsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\x90\x01\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\xe2\x01\n" +
 	"\x10RankingsResponse\x124\n" +
 	"\arecipes\x18\x01 \x03(\v2\x1a.argus.settings.v1.RankingR\arecipes\x12\x1c\n" +
 	"\trerankers\x18\x02 \x03(\tR\trerankers\x12\x16\n" +
 	"\x06search\x18\x03 \x01(\tR\x06search\x12\x10\n" +
-	"\x03ask\x18\x04 \x01(\tR\x03ask\"\xa2\x01\n" +
+	"\x03ask\x18\x04 \x01(\tR\x03ask\x12*\n" +
+	"\x11search_timeout_ms\x18\x05 \x01(\x05R\x0fsearchTimeoutMs\x12$\n" +
+	"\x0eask_timeout_ms\x18\x06 \x01(\x05R\faskTimeoutMs\"\xc1\x01\n" +
 	"\x0eSimilarRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
 	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12/\n" +
-	"\x06models\x18\x04 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"=\n" +
+	"\x06models\x18\x04 \x01(\v2\x17.argus.common.v1.ModelsR\x06models\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x05 \x01(\x05R\ttimeoutMs\"=\n" +
 	"\rStatusRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\x87\x02\n" +
 	"\x0eStatusResponse\x12\x16\n" +

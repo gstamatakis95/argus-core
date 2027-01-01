@@ -106,6 +106,11 @@ async function late({ page, open, press, field, calm, check, rpc }) {
   await calm()
   await check("the answer to an earlier search is dropped", async () => /Northwind/.test(await hits.innerText()) && !/Juniper/.test(await hits.innerText()))
   await page.unroute("**/*.WorkbenchService/SearchAll")
+  await page.route("**/*.WorkbenchService/SearchAll", route => route.fulfill({ status: 504, json: { code: "deadline_exceeded", message: "The search was stopped, because it took longer than 10 seconds." } }))
+  await search.fill("Juniper")
+  await check("a search that took too long says so", () => hits.getByText("took longer than 10 seconds").isVisible())
+  await page.unroute("**/*.WorkbenchService/SearchAll")
+  await page.keyboard.press("Escape")
 
   const docs = await rpc("SourcesService/ListSources"), [a, b] = docs.items || docs
   go = await held(page, "**/*.SourcesService/GetSource", m => m.id === a.id)
@@ -161,6 +166,27 @@ async function asking({ page, open, pretend, press, check }) {
   await page.waitForTimeout(200)
   await open("ask")
   await check("the answer arrived while the reader was away", async () => !await writing.count() && await page.locator(".ak-thread").getByText("Who works at Northwind Health?").first().isVisible())
+  await page.unroute("**/argus.ask.v1.AskService/Ask")
+
+  // somebody who does not want to wait, for the model and then for any answer
+  const ask = async q => {
+    await page.locator(".composer textarea").fill(q)
+    await page.keyboard.press("Enter")
+  }
+  await page.route("**/argus.ask.v1.AskService/Ask", route => route.request().postDataJSON().mode ? null : route.fulfill({ json: plain }))
+  await ask("Who works there?")
+  await writing.waitFor()
+  await press("Stop")
+  await check("the answer by rules stays when the model is stopped", async () => !await writing.count() && !await page.locator(".ak-turn").last().getByText("Stopped").count())
+  await page.unroute("**/argus.ask.v1.AskService/Ask")
+  await page.route("**/argus.ask.v1.AskService/Ask", () => {})
+  await ask("Who else?")
+  await press("Stop")
+  await check("a question that is stopped says so", () => page.locator(".ak-turn").last().getByText("Stopped", { exact: true }).isVisible())
+  await page.unroute("**/argus.ask.v1.AskService/Ask")
+  await page.route("**/argus.ask.v1.AskService/Ask", route => route.fulfill({ status: 504, json: { code: "deadline_exceeded", message: "The question was stopped, because it took longer than 2 minutes." } }))
+  await ask("And who left?")
+  await check("the end of the time is said", () => page.locator(".ak-turn").last().getByText("Time ran out").isVisible())
   await page.unroute("**/argus.ask.v1.AskService/Ask")
   await end()
   await page.evaluate(() => localStorage.removeItem("argus.ask.writer"))

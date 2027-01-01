@@ -1387,9 +1387,15 @@ func (g *Ingest) search(ctx context.Context, m *ingestv1.SearchRequest) (*ingest
 	if ids := m.GetDocumentIds(); len(ids) > 0 {
 		q.DocIDs = ids
 	}
-	hits, err := g.Library().Search(ctx, g.st.Scope(), q)
+	most, err := kset.SearchTimeout(ctx, m.GetTimeoutMs())
 	if err != nil {
 		return nil, err
+	}
+	ctx, stop := fault.Within(ctx, most, "The search")
+	defer stop()
+	hits, err := g.Library().Search(ctx, g.st.Scope(), q)
+	if err != nil {
+		return nil, fault.InTime(ctx, err)
 	}
 	out := &ingestv1.SearchResponse{}
 	for _, x := range hits {

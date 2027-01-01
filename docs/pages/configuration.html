@@ -68,9 +68,11 @@ settings:
     recipe: default
     embedder: hash          # hash needs no model and compares words, llm asks an embedding model and finds by meaning
     reranker: words         # words, none, diverse, near, model or service
+    timeout_ms: 10000       # the most milliseconds a search may take, up to 600000
   ask:
     writer: rules           # rules or model
     passages: 10            # passages of the documents that the model reads beside the facts, 0 for none
+    timeout_ms: 120000      # the most milliseconds an answer may take, with all that a model does for it
   review:
     mode: incremental       # incremental (nothing waits for a person) or gated
     commit_threshold: 0.75  # from here on a change is applied without a flag
