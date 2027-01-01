@@ -1,4 +1,173 @@
-<h1>Swapping an algorithm</h1>
+<h1>The algorithms</h1>
+<p>This page names every algorithm Argus runs, in the order the work happens: what it does, the numbers it starts with and why. Nearly all of them are well known and need no language model. Where a model can help, it gives an opinion, and a rule or a count decides what becomes of it.</p>
+<p>The numbers are the standard ones. You can change them, or put <a href="#swap-one">another algorithm in the place of one</a>.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-map-phone.svg">
+<img src="../diagrams/algorithm-map.svg" alt="Six kinds of work, from reading texts to keeping the graph right, and the algorithms of each"></picture>
+
+<h2 id="fact-extraction">Fact extraction</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-facts-phone.svg">
+<img src="../diagrams/algorithm-facts.svg" alt="A text is cut, read, checked against its words, fitted to the ontology and given a confidence"></picture>
+<ol>
+<li><strong>Cut the text by its structure.</strong> A chunk holds at most 4,800 characters, about 1,200 tokens. A call is cut between speaker turns, and each chunk repeats the last turn of the one before, so that an answer keeps its question. A page is cut at its headings.</li>
+<li><strong>Read each chunk.</strong> Without a model this is rules: <strong>Hearst patterns</strong> ("plans such as Pro and Team"), <strong>open relation extraction</strong> (a name, the words between, another name), the columns of tables, and word lists for what is denied, asked for or only possible. It reads up to 3 times, because each round teaches it words for kinds of things (<strong>bootstrapping</strong>). "We" and "it" go to the nearest thing that fits.</li>
+<li><strong>Or have a model read it.</strong> The model answers in a fixed form and is asked once more for what it missed (<strong>gleaning</strong>). It reads everything 3 times, and a majority decides which kinds and properties are real (<strong>self-consistency</strong>). One reading alone finds other kinds each time. A second call checks every fact.</li>
+<li><strong>Hold each fact against its text.</strong> The quote has to be in the source, letter for letter or after a <strong>word by word alignment</strong> that forgives only case, spaces and punctuation. It must also name the value. A fact that fails is dropped and counted, which is what stops invented facts.</li>
+<li><strong>Fit it to the ontology.</strong> The class is found by name, by other names, then by <strong>cosine similarity</strong> of at least 0.8 between word vectors. The property is found by its <strong>stemmed</strong> words and by the classes at both ends.</li>
+<li><strong>Say how sure it is.</strong> A fixed rule starts with the confidence of the reader, lowers it for each thing that was guessed and raises it for each further source. After 15 reviewed facts a <strong>logistic regression</strong> on the decisions of your reviewers takes over, so the number means how often people agree. Below 0.75 a fact is usable and marked for review.</li>
+</ol>
+<p>A random sample goes to people whatever its confidence: 25% at first, 2% once the regression runs. The sample is drawn with a hash of the id, so it is the same each time.</p>
+
+<h2 id="building-the-ontology">Building the ontology</h2>
+<p>Nobody has to write a schema first. Argus reads openly, then groups the words that were used, then decides what is a class. The order follows an idea known as <strong>extract, define, canonicalize</strong>.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-ontology-phone.svg">
+<img src="../diagrams/algorithm-ontology.svg" alt="Words are counted, joined, put into a tree and connected, and three readings vote"></picture>
+<ol>
+<li><strong>Count the support.</strong> A class needs 2 examples in 2 documents, or a table with 3 rows, or a definition in the text. A property needs 3 pairs in 2 documents. One mention is often a slip, and two sources rarely make the same one.</li>
+<li><strong>Join words for the same kind</strong> with <strong>union-find</strong>. "Client" and "customer" become one when a text says so, when 80% of the examples of one are examples of the other, or when their word vectors have a cosine of 0.7 and a check agrees. What a person kept apart stays apart.</li>
+<li><strong>Build the tree.</strong> Each possible parent has a weight: 1.0 when a text says "is a kind of", 0.9 from a model, 0.75 when the name ends with it ("enterprise plan" is a plan), 0.7 from a definition, and up to 0.8 when a word covers most examples of several classes. The strongest are taken first, and one that would close a circle is refused.</li>
+<li><strong>Join properties by what they connect.</strong> "Works at" and "employed by" are one when at least half of their pairs are the same, also when one is the other backwards. The classes at the ends are the <strong>lowest common ancestor</strong> of what was seen there, without the kinds that make up less than 10%.</li>
+<li><strong>Read off the rules.</strong> A property has one value when 95% of its subjects have one. It is a list when it has at most 8 values that keep coming back. It is a key when each value is a code that only one thing has.</li>
+<li><strong>Vote.</strong> With a model there are 3 readings. Their classes are lined up by name and by shared examples (<strong>Jaccard similarity</strong> of 0.5), and what most readings have stays.</li>
+</ol>
+<p>The result is one change that you can look at and take back as a whole.</p>
+
+<h3 id="keeping-the-ontology-right">Keeping the ontology right</h3>
+<ul>
+<li><strong>The checkup</strong> counts where facts and ontology disagree. It finds a class that is really two with <strong>connected components</strong>: properties that the same things have are linked, and two islands mean two kinds. A pattern has to hold for 95% of the facts, and for 90% among both the older and the newer half, so that a habit that changed is not taken for a rule. See <a href="ontology.html#the-checkup">the guide</a>.</li>
+<li><strong>Merging two ontologies</strong> matches classes by id, by name and by other names, parents first. Names that are spelled 84% alike are shown to you and never joined alone.</li>
+<li><strong>Versions</strong> are an <strong>append-only log</strong> of changes with full copies in between, so any older state opens without replaying everything. Undo writes the opposite changes, the newest first.</li>
+</ul>
+
+<h2 id="entity-resolution">Entity resolution</h2>
+<p>Is "ACME Corp." the same as "Acme"? Comparing every pair would take far too long, and comparing names alone would join two people called Kim.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-merge-phone.svg">
+<img src="../diagrams/algorithm-merge.svg" alt="Two names get a score for the name and one for what they share, and the scores decide whether they merge, are asked about or stay apart"></picture>
+<ol>
+<li><strong>Blocking.</strong> Only entities that share a word, an acronym or a key are compared. A word that more than 40 entities share is skipped, since it says nothing.</li>
+<li><strong>Compare the names.</strong> The same name without "Inc" or "GmbH" gives 0.97, an acronym 0.85, a name within the other 0.8. Anything else gets the share of letters in common runs (the <strong>Ratcliff and Obershelp</strong> ratio, also known from Python's difflib).</li>
+<li><strong>Compare what they share.</strong> Two entities that are linked to the same things, or named in the same documents, are likely one. A neighbour counts for less the more entities have it, as in the <strong>Adamic-Adar</strong> index: sharing a customer means more than sharing a country.</li>
+<li><strong>Decide.</strong> The score is 0.6 times the name and 0.4 times what they share. Argus merges when the name has 0.85 and the shared part 0.5, or when a key is equal. It asks a person from a score of 0.55.</li>
+<li><strong>Veto.</strong> Different keys, different numbers in the names, two values where only one is allowed, or a fact that links the two: each of these stops a merge.</li>
+</ol>
+<p>Merges run in rounds, because one merge gives the next pair more in common. Each can be undone, and a pair that somebody took apart is never merged again.</p>
+
+<h2 id="facts-that-repeat-or-change">Facts that repeat or change</h2>
+<ul>
+<li><strong>Repeats.</strong> Two facts are one when they say the same about the same thing at the same time, apart from case, punctuation and one typo (an <strong>edit distance</strong> of 1, in words of 8 letters or more, never in digits). The fact that stays keeps the sources of both.</li>
+<li><strong>Contradictions.</strong> A later denial ends an earlier claim. For a property with one value the facts are sorted by date, and each ends where the next begins. For the others Argus looks for wording such as "moved from" or "no longer uses". A model is asked only when such a word is there and the rules cannot tell. Two claims for the same day go to a person.</li>
+<li><strong>Time.</strong> The store is <strong>bitemporal</strong>: each fact knows from when to when it was true, and from when to when Argus believed it. Nothing is overwritten. When several sources speak for one fact, their periods are joined with an <strong>interval union</strong>. See <a href="time.html">Time</a>.</li>
+<li><strong>Summaries.</strong> At most 12 sentences for an entity, each with its facts. A sentence without a source is dropped. A <strong>hash</strong> of the facts tells when a summary is out of date.</li>
+</ul>
+
+<h2 id="search-and-ranking">Search and ranking</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-search-phone.svg">
+<img src="../diagrams/algorithm-search.svg" alt="Words, vectors and the graph each make a list, the lists are fused by rank, and a reranker puts the best on top"></picture>
+<ol>
+<li><strong>Find the anchors.</strong> These are the entities that the question names: by exact name, by another name, by the start of a name, or by <strong>trigram similarity</strong> of 0.45 or more, which finds typos.</li>
+<li><strong>Search by words</strong> with <strong>BM25</strong>. Rare words count for more, and names more than running text.</li>
+<li><strong>Search by vectors</strong>, the nearest by <strong>cosine</strong>. A large index finds them with an <strong>HNSW</strong> graph, and the one in memory compares them all. Without an embedding model the vectors come from <strong>feature hashing</strong>: words, pairs of words and pieces of 3 and 4 letters go to 256 places. These vectors know spelling, not meaning.</li>
+<li><strong>Measure the way from the anchors</strong> in the graph. Ask uses this as a third list.</li>
+<li><strong>Join the lists</strong> with <strong>Reciprocal Rank Fusion</strong>: a result gets its weight divided by 60 plus its place, summed over the lists. It looks at places only, because the scores of BM25 and cosine cannot be compared. 60 is the usual value, and keeps one first place from deciding alone. Confirmed facts get up to 10% more, and what a person wrote 5%.</li>
+<li><strong>Rerank.</strong> The standard looks at how much of the question a result covers, rare words first (40%), how much of it is in the title (30%), the score of the search (20%) and how close together the words stand (10%). Others avoid repeats with <strong>Maximal Marginal Relevance</strong>, put what is near in the graph first, or ask a <strong>cross-encoder</strong> or a language model. See <a href="ask-and-search.html#the-reranker">The reranker</a>.</li>
+</ol>
+
+<h2 id="graph-traversal">Graph traversal</h2>
+<p>The graph is in Postgres, in the table of facts. There is no graph database. A walk is a <strong>breadth-first search</strong>, written as one <strong>recursive query</strong>.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-walk-phone.svg">
+<img src="../diagrams/algorithm-walk.svg" alt="From the entity in the question the walk goes two links out in both directions, and never back to where it was"></picture>
+<table>
+<thead><tr><th>Walk</th><th>Used by</th><th>How far</th></tr></thead>
+<tbody>
+<tr><td>Around the anchors</td><td>Search and Ask</td><td>2 links for a search, 3 for Ask, at most 50 links out of each entity and 20,000 steps in all</td></tr>
+<tr><td>Neighbours of an entity</td><td>The graph on the screen, agents</td><td>1 to 3 links, at most 200 entities</td></tr>
+<tr><td>Shortest paths between two entities</td><td>"How are these connected?"</td><td>4 links unless you say more, 6 at most. All ways of the shortest length are found, and 3 are shown</td></tr>
+</tbody>
+</table>
+<ul>
+<li>Links are followed both ways, and a walk never comes back to an entity it has been at.</li>
+<li>The walk of a search takes a day on both time axes, so it can go through the graph as it was in March, or as you knew it then.</li>
+<li>A search keeps entities to what the walk reached. So a question about Acme finds a person two links away, and not a person of the same name elsewhere. Each result says which links led to it.</li>
+<li>For patterns of your own there is <a href="query-and-export.html">SPARQL</a>.</li>
+</ul>
+<p>This is the local half of what is called <strong>GraphRAG</strong>: start at what the question names and collect what is around it, with its texts. The other half, dividing the whole graph into communities and writing a summary of each, is not there. For questions about everything at once, use <a href="#clusters">clusters</a> of the documents.</p>
+
+<h2 id="answering-a-question">Answering a question</h2>
+<ol>
+<li><strong>Understand it by rules.</strong> Argus looks up the names, properties and classes of the question, forgives typos in names, and reads dates such as "last March". A word it cannot place makes the answer a partial one, and it says so.</li>
+<li><strong>Score the facts.</strong> A named entity counts 3, a named property 2, shared words up to 1, and confidence and review up to 0.3 each. Waiting and denied facts lose a little. The weights make a fact about the right thing win over one with the right words.</li>
+<li><strong>Write.</strong> Rules put the facts into sentences with their sources. A model may write them instead. If it cites a number it was not given, its text is thrown away.</li>
+<li><strong>Or search on.</strong> <a href="ask-and-search.html#reflect">Reflect</a> is an <strong>agent loop</strong>: a model searches, reads and searches again, 6 rounds at most.</li>
+</ol>
+
+<h2 id="clusters">Clusters</h2>
+<p><a href="clusters.html">Clusters</a> are made in two steps. Patterns have the same wording, topics the same meaning.</p>
+
+<h3 id="patterns">Patterns</h3>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-patterns-phone.svg">
+<img src="../diagrams/algorithm-patterns.svg" alt="Two error reports lose their numbers, find each other by signature, and are joined when they are close enough"></picture>
+<ol>
+<li><strong>Blank out what varies.</strong> Numbers, ids and codes go. Texts that are equal after that are kept once, which is why a million events can become a few thousand wordings. The first 500 words are read.</li>
+<li><strong>Find likely partners</strong> with <strong>MinHash</strong> and <strong>locality-sensitive hashing</strong>. Each wording gets a signature of 64 numbers from its pairs of words. 16 pieces of 2 numbers serve as keys, and only wordings with a key in common are looked at. Two that share half of their pairs meet in 99 of 100 cases.</li>
+<li><strong>Join a family.</strong> A wording joins when it shares at least half of its pairs with the first of the family (<strong>Jaccard similarity</strong>). It is compared with the first only. Otherwise a chain of small steps would join errors that have nothing in common.</li>
+<li><strong>Learn more blanks.</strong> A place where a family has 5 different words between the same neighbours is a blank too, such as the name of a user.</li>
+<li><strong>Measure the distance</strong> by the runs of 3 words that two texts share, where rare runs count for more (a <strong>weighted Jaccard distance</strong>). The counts are in a table of fixed size, as in a <strong>count-min sketch</strong>, so memory does not grow with the texts.</li>
+<li><strong>Build the tree</strong> with <strong>average linkage</strong>: the two groups whose texts are the closest on average are joined, then the next two. It uses a <strong>nearest-neighbour chain</strong>, which needs no second look at all pairs. The tree is cut at a distance of 0.4. The slider on the screen moves only the cut, so it costs nothing.</li>
+</ol>
+
+<h3 id="topics">Topics</h3>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-topics-phone.svg">
+<img src="../diagrams/algorithm-topics.svg" alt="Four small groups are made for each topic, and the closest are merged until the number is right"></picture>
+<ol>
+<li><strong>Make a vector of each pattern</strong> with your embedding model. Without one, it is made of words by <strong>TF-IDF</strong>, and topics are then about shared words.</li>
+<li><strong>Choose how many.</strong> Unless you say a number, Argus tries 2 to 40 on a sample of 1,200 and takes the one whose topics stand apart the clearest. The measure is a <strong>silhouette</strong> that looks at the mean distance to each group.</li>
+<li><strong>Group</strong> with <strong>spherical k-means</strong>, which compares directions and not lengths. The first centres are drawn far from each other (<strong>k-means++</strong>). It makes 4 small groups for each topic.</li>
+<li><strong>Merge the small groups</strong> by <strong>Ward's criterion</strong>: always the two that lose the least by it. Small groups are nearly always right, while a few badly placed centres spoil a topic.</li>
+<li><strong>Settle.</strong> The centres move up to 25 times. All of it runs twice from other starts, and the better result counts. At most 4,000 texts move the centres, and then every text goes to the nearest one.</li>
+</ol>
+<p>A thousand equal events count as about 8 and not as a thousand, so that one noisy machine does not make all the topics. New documents move the old centres, so a topic stays the same topic.</p>
+
+<h3 id="around-the-clusters">Around the clusters</h3>
+<ul>
+<li><strong>Names</strong> are the words that are common in a cluster and rare elsewhere, by the share here times the logarithm of the share here over the share everywhere.</li>
+<li><strong>The map</strong> is <strong>multidimensional scaling</strong>. It starts with the two directions in which the clusters differ most and then moves them 60 times (<strong>SMACOF</strong>), so that distances in the picture are close to the real ones.</li>
+<li><strong>Misfits</strong> are documents more than 2.5 <strong>standard deviations</strong> further from the centre than usual. A topic is suggested for a split when two halves of it stand apart by 0.25, and two topics for a merge when they are closer to each other than half of their own width.</li>
+<li><strong>News</strong> compares a week with the week before. Growing means twice as many, and at least 3.</li>
+<li><strong>Fields of a pattern</strong> come from lining up the texts and naming each gap by the words around it and the shape of its values.</li>
+</ul>
+
+<h2 id="taxonomies">Taxonomies</h2>
+<p>A <a href="taxonomies.html">taxonomy</a> is a tree of subjects that documents are filed under.</p>
+<ol>
+<li><strong>Draft the tree.</strong> The grouping of topics runs on all documents, then again inside each group of 60 or more. Groups with like words go under a broader subject, by <strong>average linkage</strong> at a cosine of 0.15. A subject needs 8 documents, and has at most 12 others under it.</li>
+<li><strong>Or from the top down</strong> with a model, after the idea of <a href="https://arxiv.org/abs/2506.10737">TaxoAdapt</a>: it reads 800 documents, says what each is about, makes subjects of that, and divides every subject with 40 or more again. The cost does not grow with your documents.</li>
+<li><strong>Name the subjects</strong> by phrases of up to 3 words that are common here and rare beside it, without the words of the subject above.</li>
+<li><strong>File the documents.</strong> Each subject has a profile of its 300 most telling words, weighted by <strong>TF-IDF</strong>. This is a <strong>nearest centroid classifier</strong> that walks down the tree: on each level the document follows the best subject, and others that reach 90% of its score, 3 at most. A document below the floor stays unfiled. The floor is set where nearly all documents of the draft pass.</li>
+<li><strong>Keep it up.</strong> Argus counts and suggests: new subjects once 5% fit nowhere, narrower ones from 80 documents on, a merge when two share 60% of their documents or are 85% alike in words, and removal of what is empty. A new group has to hold together: each half of it must fit what the other half says.</li>
+</ol>
+
+<h2 id="what-to-review-first">What to review first</h2>
+<p>People have little time, so the queue is <strong>active learning</strong>. A <strong>Bayesian logistic regression</strong> learns from every decision how likely a fact is right. It is fitted with <strong>Newton steps</strong>, and its <strong>Laplace approximation</strong> says how sure it is of itself. So three rejections of one wording lower every other fact with it.</p>
+<p>The place in the queue is 70% how likely the fact is wrong and how much hangs on it, 20% how much your answer would teach about the others, and 10% known trouble. The first page is picked <strong>greedily</strong>, each pick counted as answered, so that it does not ask the same thing 15 times. Every fifth fact is a random one, because a queue of suspects alone would never learn how good the rest is.</p>
+
+<h2 id="the-reasoner">The reasoner</h2>
+<ul>
+<li><strong>Classes</strong> follow the completion rules of <strong>OWL 2 EL</strong>. New conclusions go into a queue until there are none left (<strong>saturation</strong>).</li>
+<li><strong>Single things</strong> follow <strong>OWL 2 RL</strong> by <strong>forward chaining</strong>, in the same way.</li>
+<li><strong>Proofs.</strong> Each conclusion keeps the rule and the statements it came from. The smallest sets of statements that lead to it are found with a <strong>hitting set tree</strong>: leave one statement out, and see if it still follows.</li>
+<li><strong>Checks</strong> of data against the ontology use <strong>SHACL</strong>.</li>
+</ul>
+<p>See <a href="reasoner.html">The reasoner</a>.</p>
+
+<h2 id="records-and-the-rest">Records and the rest</h2>
+<ul>
+<li><strong>Kinds of records.</strong> JSON records are of one kind when they share half of their fields (a <strong>weighted Jaccard similarity</strong>, where a rare field counts little). Three like each other make a kind.</li>
+<li><strong>Links between records.</strong> A field leads to another kind when its values are found among the ids there, at least 3 of them when the names say nothing.</li>
+<li><strong>Live documents and summaries</strong> keep a mark of each source they were written from. Only a section whose marks changed is written again.</li>
+<li><strong>Alerts</strong> read the log of versions from where they stopped, and compare each new version with the one before.</li>
+<li><strong>The work queue</strong> is a Postgres table. Workers take jobs with <code>FOR UPDATE SKIP LOCKED</code>, so no two take the same one.</li>
+</ul>
+
+<h2 id="swap-one">Swap one</h2>
 <p>Argus finds and maintains the graph in eight steps. Ten more, from <code>patterns</code> to <code>cluster_news</code>, group <a href="clusters.html">documents that belong together</a> and say what is in the groups, the four that start with <code>taxonomy_</code> make and keep <a href="taxonomies.html">taxonomies</a>, and the <code>reranker</code> orders what a search finds. Each step is one Go interface with one or more algorithms behind it. You pick an algorithm, or change its numbers, by name. Nothing else in the code changes.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-steps-phone.svg">
 <img src="../diagrams/algorithm-steps.svg" alt="Twenty-three steps, and the algorithms that can fill each one"></picture>
