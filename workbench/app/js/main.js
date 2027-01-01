@@ -38,6 +38,8 @@ import { SamePatterns } from "./clusterhelp.js"
 import { TaxonomiesView } from "./taxonomies.js"
 import { RecordsView } from "./records.js"
 import { AutomationsView } from "./automations.js"
+import { PipelineView, StepsView } from "./pipeline.js"
+import { ExplainView, WalkView, ReadingView, FormedView } from "./explain.js"
 import { NamespacePicker, tellGone } from "./namespace.js"
 import { Tour, SamplesDialog } from "./samples.js"
 
@@ -199,6 +201,12 @@ const VIEWS = {
   connect: () => html`<${ConnectView}/>`,
   guidance: () => html`<${GuidanceView}/>`,
   models: () => html`<${ModelsView}/>`,
+  pipeline: ({ query }) => html`<${PipelineView} query=${query}/>`,
+  explain: ({ query }) => html`<${ExplainView} query=${query}/>`,
+  walk: ({ query }) => html`<${WalkView} query=${query}/>`,
+  reading: ({ id }) => html`<${ReadingView} id=${id}/>`,
+  formed: ({ query }) => html`<${FormedView} query=${query}/>`,
+  steps: ({ query }) => html`<${StepsView} query=${query}/>`,
   parts: () => html`<${PartsView}/>`,
 }
 
