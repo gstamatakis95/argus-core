@@ -398,19 +398,8 @@ func system(d *drawer) board {
 					`topk(8, sum by (postgresql_table_name) (postgresql_table_size_bytes))`,
 					"{{postgresql_table_name}}")).sized(6, 8),
 			}},
-			{"OpenSearch, as it sees itself", []panel{
-				lines("Work per minute", "short", "", plain(`60 * sum by (operation) (rate(`+
-					`elasticsearch_node_operations_completed_total{operation=~"index|delete|query|fetch|get"}`+
-					`[$__rate_interval]))`, "{{operation}}")).sized(6, 8),
-				lines("Memory of Java", "bytes", "", plain(`sum(jvm_memory_heap_used_bytes)`, "used"),
-					plain(`sum(jvm_memory_heap_max_bytes)`, "the most it may use")).sized(6, 8),
-				lines("Size of the indexes", "bytes", "",
-					plain(`sum(elasticsearch_node_shards_size_bytes)`, "all")).sized(6, 8),
-				lines("Tasks that wait", "short", "", plain(
-					`sum(elasticsearch_node_thread_pool_tasks_queued)`, "all")).sized(6, 8),
-			}},
-			{"What they write to their logs", []panel{
-				logLines("Postgres and OpenSearch", "", `{service_name=~"postgres|opensearch"}`),
+			{"What Postgres writes to its log", []panel{
+				logLines("Postgres", "", `{service_name="postgres"}`),
 			}},
 			{"The process", []panel{
 				lines("CPU", "short", "Cores in use", plain(

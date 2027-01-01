@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
-# Argus for one machine: the argus binary with the workbench built in. It needs Postgres and OpenSearch
-# (docker-compose.yml starts both). Sign in as admin with the password admin.
+# Argus for one machine: the argus binary with the workbench built in. It needs Postgres with the
+# extension pgvector (docker-compose.yml starts it). Sign in as admin with the password admin.
 #
 #   docker build -t argus-knowledge-base .
 # Behind a TLS-intercepting proxy, pass its CA as a build secret, no layer keeps it:

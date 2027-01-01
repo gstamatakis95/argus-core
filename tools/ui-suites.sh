@@ -7,7 +7,7 @@
 #   UI_PG_URL=memory:// tools/ui-suites.sh                                                         # no server
 #
 # UI_PG_URL (else ARGUS_TEST_DATABASE_URL) names a database the script can connect to with psql and create others
-# from. UI_OS_URL (opensearch+http://localhost:59201) is the OpenSearch they search in, without it the program decides.
+# from, with the extension pgvector (make db has it).
 # Each suite's database has the same URL with another name. ARGUS_BIN uses a built binary instead of
 # building ./cmd/argus. UI_JOBS suites run side by side (4). After every suite has passed, tools/uicover lists the
 # controls that none of them used, and the run fails when there are any. Needs Go, psql, Node 18+ and Playwright
@@ -29,7 +29,6 @@ then
   echo "set UI_PG_URL to a Postgres URL (postgres://user:pass@host:port/db?...) the suites' databases are made from" >&2
   exit 1
 fi
-os=${UI_OS_URL:-}
 work=$(mktemp -d)
 shots=${UI_SHOTS:-/tmp/ui-shots}
 export NODE_PATH=${NODE_PATH:-/opt/node-tools/node_modules}
@@ -76,7 +75,6 @@ run_one() {
         {id: large, stands_for: [strong, judge], input_usd: 5, output_usd: 25},
         {id: medium, input_usd: 3, output_usd: 15}]}]")
   fi
-  [ -z "$os" ] || flags+=(--set "search_url=$os?prefix=$db")
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" -c "CREATE DATABASE $db" >"$work/$s.db.log" 2>&1 || {
     echo "cannot create database $db:"
     cat "$work/$s.db.log"
@@ -98,7 +96,6 @@ run_one() {
   kill "$pid" $plugin 2>/dev/null
   wait "$pid" 2>/dev/null
   [[ $base == memory:* ]] || psql "$base" -qc "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1
-  [ -z "$os" ] || curl -s -X DELETE "${os#*+}/$db-*" >/dev/null
   return $rc
 }
 

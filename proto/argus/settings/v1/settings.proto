@@ -73,7 +73,8 @@ message Search {
   optional int32 max_hops = 5;
   optional int32 fan_out = 6;
   optional int32 limit = 7;
-  optional bool opensearch_fallback = 8;
+  reserved 8;
+  reserved "opensearch_fallback";
   optional int32 anchors = 9;  // these four as in Ranking
   optional double graph_weight = 10;
   optional string keep_near = 11;

@@ -1,5 +1,5 @@
 <h1>Configuration</h1>
-<p>Argus runs with one setting: the address of its database. Everything else has a default. It searches in OpenSearch on the same machine unless <code>search_url</code> says otherwise.</p>
+<p>Argus runs with one setting: the address of its database. Everything else has a default. It searches in the same database unless <code>search_url</code> says otherwise.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/settings-phone.svg">
 <img src="../diagrams/settings.svg" alt="Request, namespace, tenant, deployment, built in. The highest layer that sets a value wins."></picture>
 <p>The narrowest layer that sets a value wins:</p>
@@ -43,7 +43,7 @@ prompts: /etc/argus/prompts # a folder with your own version of any prompt, see 
 sync_folders: [/srv/documents] # folders of this machine that sync_source may read, see below (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
 no_sample: false            # true: a new installation and a new workspace start without the sample, see samples.html
-search_url: opensearch+http://localhost:9200 # OpenSearch, or memory:// to search inside the process
+search_url: database://     # in the database, or another Postgres (postgres://...), or memory:// for this process
 telemetry: none             # none, log, otlp (OpenTelemetry), or a sink of the host, see telemetry.html
 
 # What every namespace starts with. A tenant, a namespace and a request can override each value.
@@ -180,9 +180,15 @@ streams:                    # queues whose messages come in as entries, see stre
 <p>A Confluence site has to be on the public internet with <code>https://</code>, unless <code>automations.private_hosts</code> is true.</p>
 
 <h3 id="where-search-lives">Where search lives</h3>
-<p><code>search_url</code> is <code>opensearch+http://host:9200</code> or <code>opensearch+https://user:password@host</code>. Without it Argus looks for OpenSearch on this machine, where <code>docker compose up -d opensearch</code> starts it. With <code>ARGUS_DATABASE_URL=memory://</code> search is in memory too.</p>
-<p>OpenSearch holds copies only. Postgres keeps everything, and Argus builds the copies again when they are gone. Each database has indexes of its own, so several can use one OpenSearch. <code>?prefix=</code> at the end of the address names them by hand. Do that when you copy a database and use both.</p>
-<p><code>memory://</code> needs no OpenSearch, also beside Postgres. Then every start builds the search index again, and all of it has to fit in memory.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/search-lives-phone.svg">
+<img src="../diagrams/search-lives.svg" alt="Three places for the search index: in the database of Argus, in another Postgres, or in the memory of the process."></picture>
+<p>Search needs two extensions of Postgres: <code>vector</code> (<a href="https://github.com/pgvector/pgvector">pgvector</a>, 0.8 or later) and <code>fuzzystrmatch</code>, which comes with Postgres. Amazon RDS and most other rented databases have both, and so does the image in <code>docker-compose.yml</code>. Argus turns them on at its first start when its user is an administrator of Postgres, as in <code>docker-compose.yml</code>. Otherwise let an administrator run this once:</p>
+<pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
+</code></pre>
+<p>The index is a copy in a schema of its own, <code>search_index_f2</code>. Argus builds it again when it is gone, so a backup can leave it out (<code>pg_dump --exclude-schema='search_index_*'</code>). Embeddings that a model made are then made again.</p>
+<p><code>search_url: postgres://...</code> puts the index into another Postgres, for example when yours cannot have the extensions or search should have a machine of its own. Several databases of Argus can share it, and each has a schema there. Keep the password out of the file, in <code>~/.pgpass</code> or <code>PGPASSWORD</code>.</p>
+<p><code>memory://</code> needs no extension. Then every start builds the index again, and all of it has to fit in memory. With <code>ARGUS_DATABASE_URL=memory://</code> search is in memory too.</p>
 
 <h3 id="one-value-for-one-run">One value for one run</h3>
 <p><code>--set path=value</code> puts one value on top of the file. The value can be a list or a map too:</p>
@@ -208,6 +214,5 @@ argus serve --set 'models.routes={generate: [team, local]}'
 <thead><tr><th>Variable</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>ARGUS_TEST_DATABASE_URL</code></td><td>A Postgres server where each test makes and drops its own schema. Without it the tests run in memory, and the few that check Postgres itself are skipped.</td></tr>
-<tr><td><code>ARGUS_TEST_OS_URL</code></td><td>An OpenSearch for the tests of search, such as <code>opensearch+http://localhost:59201</code> (<code>make search</code>). Without it they are skipped.</td></tr>
 </tbody>
 </table>
