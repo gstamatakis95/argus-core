@@ -110,7 +110,7 @@ Each part of the work has a standard text that people add to or replace, for a n
 | [report_tool](automations/report_tool.txt), [report_now](automations/report_now.txt) | How that agent hands in its report, and the reminder to do so |
 | [decide](llmgateway/decide.txt), [message](llmgateway/decide_message.txt) | Chooses one of several options, for a call to `Decide` |
 
-The agent tools have their descriptions in files too, next to the code that answers them: [ask](../internal/answers/ask/tools.json), [Reflect](../internal/answers/ask/reflect_tools.json), [review](../internal/knowledge/review/tools.json), [reasoner](../internal/ontology/reasoner/tools.json), [the rest](../internal/rest/agenttools.json) and [operations](../internal/operations/tools.json). The skill for Claude Code is in [plugins/argus](../plugins/argus).
+The agent tools have their descriptions in files too, next to the code that answers them: [ask](../internal/answers/ask/tools.json), [Reflect](../internal/answers/ask/reflect_tools.json), [review](../internal/knowledge/review/tools.json), [reasoner](../internal/ontology/reasoner/tools.json), [the rest](../internal/rest/agenttools.json) and [operations](../internal/operations/tools.json). The skill for Claude Code is in [plugins/argus-knowledge-base](../plugins/argus-knowledge-base).
 
 ## Benchmarks
 

@@ -8,5 +8,5 @@ import (
 
 // Skill is how an agent works with Argus, in the words of the plugin's SKILL.md. The agent test runs with it.
 //
-//go:embed argus/skills/argus/SKILL.md
+//go:embed argus-knowledge-base/skills/argus/SKILL.md
 var Skill string
