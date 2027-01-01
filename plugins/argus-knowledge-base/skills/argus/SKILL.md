@@ -10,9 +10,9 @@ Argus holds facts that were read from calls, tickets and documents. Each fact ha
 ## Answer a question
 
 1. **Start with `ask_graph`.** Give it the question in plain words. It answers with numbered facts, their ids and quotes, and most questions end here.
-2. **Never count search results.** For "how many", "which has the most", "the highest", "the latest" or "how many per customer", put the question to `ask_graph` in those words: it counts every fact on record. If the question names one thing as well, use `sparql`.
+2. **Never count search results.** `count` counts every fact on record. Customers per product is `of: customer` with `by: product`, complaints per month `of: complaint` with `every: month`, and the most common plan `by: value` with the property in `property_ids`. Look up the names in `get_ontology`. For "the highest" or "the latest" put the question to `ask_graph` in those words. If a count needs more conditions, use `sparql`.
 3. **If the question is about everything, ask for an overview.** "What do customers complain about" names nothing to look up. Set `overview: true` on `ask_graph`: it returns many more facts and passages in groups, at no cost. No model judged them, so read them, leave out what does not fit, and say how much was read. If the question is about how things hang together, set `themes: true` instead: it answers from groups of closely linked entities. `read_operation` with `list_themes` and `get_theme` shows them one by one. With a model set up and a person who accepts the cost, the operation `ask_question` with `judge: true` and the mode `overview` or `themes` scores every group and writes one answer.
-4. **If the answer is broad or not what was asked, narrow it.** `search_entities` finds the id of a thing by a part of its name. `facts_as_of` with that `subject_id` lists what is known about it. `get_ontology` lists the kinds and properties, so you know what can be asked.
+4. **If the answer is broad or not what was asked, narrow it.** `search_entities` finds the id of a thing by a part of its name. `facts_as_of` with that `subject_id` lists what is known about it. `neighbours` follows its links: only some of them with `property_ids`, one way with `direction`, and on a day or in a period. `find_paths` says how two things are connected. `get_ontology` lists the kinds and properties, so you know what can be asked.
 5. **If it takes several searches or a conclusion, ask with Reflect.** Run `read_operation` with the operation `ask_question` and `mode` as `reflect`. It is slower and may cost money, so use it when the plain answer falls short. Statements marked `concluded` were worked out by a model, so say that.
 6. **If somebody asks for a brief, look for a live document first.** `read_operation` with `list_live_documents`, then `get_live_document`. If its state says stale, say that it is out of date. When people will need the same page again, offer to describe one with `save_live_document`.
 7. **For words in a source, use `search`** with `kinds: ["chunks"]` and a small `limit`. `detail: "full"` adds scores and ids, which you rarely need.
@@ -29,6 +29,7 @@ Look at the review status before you rely on a fact. `ACCEPTED` and `REVIEWED` w
 | What was true on a day? | `valid_at`, the day in the world |
 | What did we know or believe on a day? | `tx_at`, the day of our knowledge |
 | What was corrected, by whom and why? | `fact_history` with the id of the fact |
+| What was linked to it in March? | `neighbours` with `valid_from` `2026-03-01` and `valid_to` `2026-04-01` |
 | How did a value change over time? | `entity_timeline` with the id of the entity |
 | What is new since I last looked? | `what_changed` with your name as `agent`, the same one each time |
 | What is new since a day? | `what_changed` with `since` |
@@ -54,7 +55,7 @@ This is for what you notice while you do something else. Suggest it. A suggestio
 Do this when the user wants the graph built or filled. Work through it without asking about each fact.
 
 1. **Know what matters here.** `read_operation` with `get_guidance` holds what the people of this namespace want noted, left out and how to name things. Follow it. Then `get_ontology` lists the classes and properties. When one is missing that many facts need, add it with the operation `edit_ontology`. Do not add one for a single fact.
-2. **Have the document.** `find_operations` with `names: ["add_document", "get_document"]` shows both. Add a page that is not there with `format: "text"`, and read it back with `get_document`, because quotes are looked up in that text.
+2. **Have the document.** `find_operations` with `names: ["add_document", "get_document"]` shows both. Add a page that is not there with `format: "text"`, several at once with `add_documents`, and read it back with `get_document`, because quotes are looked up in that text.
 3. **Look things up first.** `search_entities` finds what the graph already calls a thing. Use that name.
 4. **Hand in what you read with `add_facts`,** many at once. Each fact needs the words that say it, copied exactly, and the `doc_id`. Give the class of the subject and the object when they may be new, and `valid_from` or `valid_to` when the text says when.
 5. **Read the answer.** Correct what was `refused` and send only those again. `similar` names an entity that may be the same: look, and use its name if it is. Leave what is `waiting` to a person.

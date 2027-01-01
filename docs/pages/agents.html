@@ -52,6 +52,18 @@
 claude plugin marketplace remove argus
 </code></pre>
 
+<h3 id="commands-in-claude-code">Commands in Claude Code</h3>
+<p>The plugin also brings three commands, so you do not have to know any tool. Type one and say what it is about:</p>
+<table>
+<thead><tr><th>Command</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td><code>/argus-load notes/</code></td><td>The text files of a folder become documents in Argus, and their facts go into the graph. Run it again after a change, and only new revisions are added. It names the files to drop on <a href="workbench.html#adding-files">Sources</a> instead, such as PDF and Excel</td></tr>
+<tr><td><code>/argus-brief Globex</code></td><td>One page on a customer, a product or anything else: where things stand, what changed, what is open, each with its source. Add a day, and it is as of then</td></tr>
+<tr><td><code>/argus-news</code></td><td>What changed since you last asked, or since a day</td></tr>
+</tbody>
+</table>
+<p>If another plugin has a command of that name, type the whole one: <code>/argus-knowledge-base:argus-load</code>.</p>
+
 <h3 id="connect-another-agent">Connect another agent</h3>
 <p>Any program that speaks MCP can connect to <code>/mcp</code>. Leave the namespace out when you use <code>default</code>, and the token only when your Argus lets everybody in (<code>sign_in.open</code>).</p>
 <p><strong>Cursor</strong>, in <code>.cursor/mcp.json</code>:</p>
