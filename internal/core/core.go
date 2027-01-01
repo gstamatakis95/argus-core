@@ -1093,8 +1093,8 @@ func (t testSearcher) Find(ctx context.Context, text, asOf, kind string) ([]*ans
 		return nil, err
 	}
 	kinds := map[string]string{"fact": "facts", "passage": "chunks"}
-	got, err := b.Search(store.Live(ctx), search.Request{Q: text, Kinds: []string{kinds[kind]}, Limit: 200, ForAsk: true,
-		When: search.When{ValidAt: asOf}})
+	got, err := b.Search(store.Live(ctx), search.Request{Q: text, Kinds: []string{kinds[kind]}, Limit: 200,
+		ForAsk: true, When: search.When{ValidAt: asOf}})
 	if err != nil {
 		return nil, err
 	}

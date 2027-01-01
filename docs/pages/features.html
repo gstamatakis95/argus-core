@@ -23,12 +23,12 @@
 <table>
 <thead><tr><th>Feature</th><th>What it does for you</th><th>Where</th></tr></thead>
 <tbody>
-<tr><td><a href="ontology.html">An ontology from your texts</a></td><td>Finds the kinds of things you talk about and how they connect, and shows the sentences that say so</td><td>Overview, and Ontology, Map</td></tr>
-<tr><td><a href="how-it-works.html#3-write-the-facts">Facts with receipts</a></td><td>Each fact that Argus reads keeps the words it came from, who said them and where</td><td>Facts</td></tr>
-<tr><td><a href="how-it-works.html#4-keep-it-tidy">Upkeep</a></td><td>Duplicates are joined, old facts are ended, and each thing gets a summary that cites its facts</td><td>Entities</td></tr>
+<tr><td><a href="ontology.html">An ontology from your texts</a></td><td>Finds the kinds of things you talk about and how they connect, and shows the sentences that say so</td><td>Overview, Ontology, Map, and Pipeline, From words to ontology</td></tr>
+<tr><td><a href="how-it-works.html#3-write-the-facts">Facts with receipts</a></td><td>Each fact that Argus reads keeps the words it came from, who said them and where</td><td>Facts, and Pipeline, Explain a document</td></tr>
+<tr><td><a href="how-it-works.html#4-keep-it-tidy">Upkeep</a></td><td>Duplicates are joined, old facts are ended, and each thing gets a summary that cites its facts</td><td>Entities, and Pipeline, Same or different</td></tr>
 <tr><td><a href="entities-and-facts.html#numbers-codes-and-ids">Numbers, codes and ids</a></td><td>Ten thousand tickets become one line that opens, not ten thousand names in your way</td><td>Entities, Graph</td></tr>
-<tr><td><a href="clusters.html">Clusters</a></td><td>Groups documents with the same wording or about the same thing, up to a million and more</td><td>Clusters</td></tr>
-<tr><td><a href="taxonomies.html">Taxonomies</a></td><td>Files every document under a tree of subjects that you own, and says why</td><td>Taxonomies</td></tr>
+<tr><td><a href="clusters.html">Clusters</a></td><td>Groups documents with the same wording or about the same thing, up to a million and more</td><td>Clusters, and Pipeline, Groups of documents, From few to many and Inside a group</td></tr>
+<tr><td><a href="taxonomies.html">Taxonomies</a></td><td>Files every document under a tree of subjects that you own, and says why</td><td>Taxonomies, and Pipeline, Subjects</td></tr>
 </tbody>
 </table>
 
@@ -39,7 +39,7 @@
 <tbody>
 <tr><td><a href="ask-and-search.html">Ask</a></td><td>Answers a question in plain words, with the source of each sentence. It says so when it does not know, and when documents are still unread</td><td>Ask</td></tr>
 <tr><td><a href="ask-and-search.html#tune-the-search">Search</a></td><td>Finds by words, by meaning and along the links of the graph, and says why each result is there. You choose how many links it follows and what counts how much</td><td>Search</td></tr>
-<tr><td><a href="pipeline.html#explain-a-question">Explain</a></td><td>Shows what a search found at each step, how long it took, and where the source of the right answer got lost</td><td>Pipeline, Explain a question</td></tr>
+<tr><td><a href="pipeline.html#explain-a-question">Explain</a></td><td>Shows what a search found at each step, how long it took, and where the source of the right answer got lost</td><td>Pipeline, Explain a question and Graph walk</td></tr>
 <tr><td><a href="ask-and-search.html#reflect">Reflect</a></td><td>Looks longer, in several rounds, for questions that one look cannot answer</td><td>Ask</td></tr>
 <tr><td><a href="entities-and-facts.html">Entities, facts and the graph</a></td><td>Lists you can filter, a page for each thing, and a picture you can walk through</td><td>Entities, Facts, Graph</td></tr>
 <tr><td><a href="time.html">Time travel</a></td><td>What was true in March, and what did we believe on 1 April? Each fact knows both dates</td><td>Timeline, and the clock on every screen</td></tr>
@@ -101,8 +101,8 @@
 <tr><td><a href="llm-gateway.html">Any model you like</a></td><td>Claude, OpenAI, OpenRouter, any server that speaks as OpenAI does, or your own. Pick one for each step, under a budget that holds</td></tr>
 <tr><td><a href="llm-gateway.html#registering-a-provider">Many keys and accounts</a></td><td>Under Models, Providers, register one for each key you have, also several of one company, each with its own limits, models and settings</td></tr>
 <tr><td><a href="llm-gateway.html#on-a-screen-of-the-workbench">Choose the model on a screen</a></td><td>Each screen that asks a model lists those on offer with their prices, and says which one answered</td></tr>
-<tr><td><a href="pipeline.html">The pipeline</a></td><td>Every step from a file to an answer on one page, with who does it, how careful it is, and a screen that shows it at work</td></tr>
-<tr><td><a href="pipeline.html#presets">Presets</a></td><td>Keep settings under a name, load them again, and see on your own questions which ones find more</td></tr>
+<tr><td><a href="pipeline.html">The pipeline</a></td><td>Every step from a file to an answer on one page, under Pipeline, All stages, with how careful each is. Models for each step shows who does it</td></tr>
+<tr><td><a href="pipeline.html#presets">Presets</a></td><td>Keep settings under a name, load them again, and see on your own questions which ones find more, under Pipeline, Presets and Compare presets</td></tr>
 <tr><td><a href="algorithms.html">Algorithms to choose from</a></td><td>Read how each step works, swap it by its name, and see at once what that does to the scores</td></tr>
 <tr><td><a href="configuration.html">One settings file</a></td><td>All choices in <code>argus.yaml</code>, and many of them for one namespace or one request as well</td></tr>
 <tr><td><a href="architecture.html#swap-a-part">Parts you can replace</a></td><td>Search, files, queues, secrets, rights and more are small Go interfaces with tests ready for yours</td></tr>

@@ -212,8 +212,8 @@ func TestPlainRecipes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k, p := got.GetRecipes()[0], got.GetPlain()[0]; k.GetRecipe() != "ask" || k.GetMaxHops() != 5 || p.GetMaxHops() != 3 ||
-		p.GetReranker() != "words" {
+	if k, p := got.GetRecipes()[0], got.GetPlain()[0]; k.GetRecipe() != "ask" || k.GetMaxHops() != 5 ||
+		p.GetMaxHops() != 3 || p.GetReranker() != "words" {
 		t.Errorf("as it is %v, plain %v", k, p)
 	}
 }

@@ -625,7 +625,7 @@ func (s *Settings) held(ctx context.Context, m *settingsv1.PutPresetRequest) (*s
 		out := proto.CloneOf(m.Settings)
 		sift(out, in)
 		if !proto.Equal(out, m.Settings) {
-			return nil, fault.Invalid("a preset holds only the settings of its parts, without models, limits and guidance")
+			return nil, fault.Invalid("a preset holds only settings of its parts, and no models, limits or guidance")
 		}
 		if err := kset.Validate(out); err != nil {
 			return nil, fault.As(fault.ErrInvalid, err)

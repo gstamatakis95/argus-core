@@ -978,9 +978,9 @@ func (s *Service) Calls() []rpc.Mount {
 }
 
 // Reading questions from a file. A CSV file has a header row that names its columns: question (needed), answer,
-// statements, facts, source, unknown, as_of, tags and about. Several statements, facts or tags in one cell are on lines of
-// their own. A fact is written "subject | property | value". A JSON file is a list of questions in the shape of the
-// contract, or an object whose field questions is that list.
+// statements, facts, source, unknown, as_of, tags and about. Several statements, facts or tags in one cell are on
+// lines of their own. A fact is written "subject | property | value". A JSON file is a list of questions
+// in the shape of the contract, or an object whose field questions is that list.
 
 // maxFile is the largest file Import reads.
 const maxFile = 5 << 20

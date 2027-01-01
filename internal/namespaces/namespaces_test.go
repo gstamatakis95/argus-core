@@ -640,8 +640,8 @@ func (shelf) in(ns string) *commonv1.Scope { return &commonv1.Scope{Tenant: "acm
 // keep saves the settings of a namespace as a preset.
 func (h shelf) keep(ns, name string, parts ...string) *settingsv1.Preset {
 	h.Helper()
-	p, err := h.s.PutPreset(context.Background(), &settingsv1.PutPresetRequest{Scope: h.in(ns), Name: name, Parts: parts,
-		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}})
+	p, err := h.s.PutPreset(context.Background(), &settingsv1.PutPresetRequest{Scope: h.in(ns), Name: name,
+		Parts: parts, Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}})
 	if err != nil {
 		h.Fatal(err)
 	}
@@ -688,8 +688,8 @@ func TestAPresetMovesSettings(t *testing.T) {
 		t.Fatalf("it would change %v", got)
 	}
 	got := h.load("kb2", "Far")
-	if got.GetSearch().GetMaxHops() != 4 || got.GetSearch().FanOut != nil || got.GetReview().GetCommitThreshold() != 0.9 ||
-		got.GetLlm() != nil {
+	if got.GetSearch().GetMaxHops() != 4 || got.GetSearch().FanOut != nil ||
+		got.GetReview().GetCommitThreshold() != 0.9 || got.GetLlm() != nil {
 		t.Fatalf("loaded %v", got)
 	}
 	if left := h.listed("kb2", "Far").GetChanges(); len(left) != 0 {
@@ -720,7 +720,8 @@ func TestADraftOfAPreset(t *testing.T) {
 // TestAPresetOfChanges keeps what the namespace has with changes that nobody saved yet, and only those of its parts.
 func TestAPresetOfChanges(t *testing.T) {
 	h := shelf{t, newService(t)}
-	put(t, h.s, "kb1", &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: new(int32(4)), FanOut: new(int32(9))}}, false)
+	search := &settingsv1.Search{MaxHops: new(int32(4)), FanOut: new(int32(9))}
+	put(t, h.s, "kb1", &settingsv1.Settings{Search: search}, false)
 	p, err := h.s.PutPreset(context.Background(), &settingsv1.PutPresetRequest{Scope: h.in("kb1"), Name: "Nearer",
 		Parts: []string{"asking"}, Changes: &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: new(int32(1))},
 			Review: &settingsv1.Review{CommitThreshold: new(0.9)}}})
@@ -751,7 +752,8 @@ func TestWhatIsNoPreset(t *testing.T) {
 	if rpc.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("an unknown one: %v", err)
 	}
-	if _, err := h.s.DeletePreset(ctx, &settingsv1.DeletePresetRequest{Scope: h.in("kb1"), Name: "Near first"}); err == nil {
+	if _, err := h.s.DeletePreset(ctx,
+		&settingsv1.DeletePresetRequest{Scope: h.in("kb1"), Name: "Near first"}); err == nil {
 		t.Error("one that comes with argus was deleted")
 	}
 }

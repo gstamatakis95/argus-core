@@ -646,7 +646,8 @@ func TestPresetsAreCompared(t *testing.T) {
 	leak := &Found{Kind: "passage", Text: "Engineers found a\n  helium leak."}
 	other := &Found{Kind: "passage", Text: "The weather was fine."}
 	l.s.Searcher = shelves{"": {other, leak}, "Near": {leak, other}, "Lost": {other}}
-	id := l.dataset(&pb.Question{Text: "Why the delay?", Checks: &pb.Checks{Source: "a Helium leak"}}, expects("Summit"))
+	id := l.dataset(&pb.Question{Text: "Why the delay?", Checks: &pb.Checks{Source: "a Helium leak"}},
+		expects("Summit"))
 	got := ok[*pb.TryPresetsResponse](l)(l.s.TryPresets(l.ctx,
 		&pb.TryPresetsRequest{DatasetId: id, Presets: []string{"", "Near", "Lost"}}))
 	if len(got.Questions) != 1 || !slices.Equal(got.Questions[0].Places, []int32{2, 1, 0}) || got.WithoutSource != 1 {

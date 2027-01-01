@@ -361,7 +361,8 @@ type population struct {
 // newPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
 func newPopulation(docs Docs, reg *registry.Store, k *knowledge.Knowledge, be Backend, p PopParams) *population {
 	return &population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewLabelEmbedder(1024),
-		stats: map[string]int{}, means: map[[2]string]bool{}, clock: &clock{took: map[string]map[string]time.Duration{}}}
+		stats: map[string]int{}, means: map[[2]string]bool{},
+		clock: &clock{took: map[string]map[string]time.Duration{}}}
 }
 
 // The steps of reading a document whose time is kept, in order.
