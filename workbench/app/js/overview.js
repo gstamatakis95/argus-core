@@ -1,6 +1,7 @@
 // Overview: what exists, how much of it a person has looked at, and what to do next.
 import { SampleCard } from "./samples.js"
 import { PageHead } from "./parts.js"
+import { AddFiles, AddText } from "./uploads.js"
 import { inWords, named, html, useState, act, can, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast, extract, ontologyCall, benchCall, ModelPick, modelOf, stepsOf } from "./ui.js"
 
 function Progress({ label, counts, to }) {
@@ -40,7 +41,7 @@ function Runs({ summary }) {
     ${mayRun && summary.backend === "model" && html`<${ModelPick} steps=${stepsOf("StartPopulation")} label="Model that reads sources"/><${ModelPick} steps=${CLASSES} label="Model that looks for classes"/>`}
     ${mayRun && html`<p class="help">Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}. Whatever you have reviewed or locked is left alone.</p>
     <p class="help">Runs use the “${summary.backend}” backend.</p>`}
-    ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`
+    ${summary.runs.length > 0 && html`<div class="small dim">Last run: ${({ discovery: "discovery", upload: "a file or text was added" }[summary.runs[0].kind] || "extraction")}, ${summary.runs[0].status}, ${when(summary.runs[0].finished_at || summary.runs[0].started_at)}</div>`}</div>`
 }
 
 // The kinds of open items: doubts about one fact, which the queue puts first, and questions that need a choice.
@@ -68,7 +69,7 @@ function Changes({ recent }) {
 }
 
 // Before the first source: how to begin.
-const Begin = () => html`<div><${PageHead} title="Nothing has been read yet" lede="Drop files on this window to begin. PDF, Word, slides, spreadsheets, Markdown, text, web pages and call transcripts are read as soon as they land."/>
+const Begin = () => html`<div><${PageHead} title="Nothing has been read yet" lede="Drop files on this window to begin, or paste a text. PDF, Word, slides, spreadsheets, Markdown, text, web pages and call transcripts are read as soon as they land."><${AddText}/><${AddFiles}/><//>
   <${SampleCard}/></div>`
 
 export function OverviewView() {

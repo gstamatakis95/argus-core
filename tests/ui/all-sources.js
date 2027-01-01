@@ -3,6 +3,8 @@
 //
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-sources.js http://127.0.0.1:8767 [screenshot-dir]
+const fs = require("fs")
+const path = require("path")
 const person = require("./lib/person.js")
 
 // ---- the list ----
@@ -117,6 +119,41 @@ async function files({ page, here, open, press, links, check, rpc }) {
   await check("Clear empties the tray", async () => !await tray.count())
 }
 
+// ---- a text without a file ----
+async function pasted({ page, here, open, press, field, dialog, closes, check, rpc }) {
+  const tray = page.locator(".tray"), words = fs.readFileSync(path.join(__dirname, "../../data/samples/drop/halcyon-freight-call.txt"), "utf8")
+  await open("sources")
+  await closes("adding a text", async () => press("Add text"))
+  await press("Add text")
+  await check("nothing can be added without words", () => dialog.getByRole("button", { name: "Add the text" }).isDisabled())
+  await field("Text", dialog).fill(words)
+  await press("Cancel", dialog)
+  await press("Add text")
+  await check("what was typed is still there", async () => await field("Text", dialog).inputValue() === words)
+  await field("Title", dialog).fill("Call 12/03 with Lee")
+  await field("The day it is from", dialog).fill("2026-12-03")
+  await page.route("**/ui/uploads?*", r => r.fulfill({ status: 413, json: { detail: "This text is larger than 50 MB." } }))
+  await press("Add the text", dialog)
+  await check("a refusal is said in the dialog, and the words stay", async () => /larger than 50 MB/.test(await dialog.innerText()) && await field("Text", dialog).inputValue() === words && !await tray.count())
+  await page.unroute("**/ui/uploads?*")
+  await press("Add the text", dialog)
+  await tray.locator('[data-state="ok"]').waitFor()
+  await check("the dialog closes and the tray names the text", async () => !await dialog.count() && /1 text added/.test(await tray.innerText()) && /Call 12\/03 with Lee/.test(await tray.innerText()))
+  await tray.getByRole("link", { name: "Open" }).click()
+  const doc = await rpc("SourcesService/GetSource", { id: here().split("/")[2] })
+  await check("the text is a call of its day, with its words and facts", () => doc.title === "Call 12/03 with Lee" && doc.meta.date === "2026-12-03" && doc.source_type === "transcript" && /Halcyon Freight/.test(doc.body) && Object.keys(doc.facts).length > 0, JSON.stringify(doc).slice(0, 300))
+  await check("its page says who added it", async () => /Added by .+ as a text/.test(await page.locator(".page-head").innerText()))
+  await press("Clear", tray)
+  await open("sources")
+  await press("Add text")
+  await check("the next text starts empty", async () => await field("Text", dialog).inputValue() === "")
+  await field("Text", dialog).fill("Juniper Retail moved to Oslo.\nMore will follow.")
+  await press("Add the text", dialog)
+  await tray.locator('[data-state="ok"]').waitFor()
+  await check("a text without a title is called by its first line", async () => (await rpc("SourcesService/ListUploads", { limit: 1 })).items[0].title === "Juniper Retail moved to Oslo.")
+  await press("Clear", tray)
+}
+
 // ---- the overview ----
 async function overview({ page, open, press, says, unfold, links, check, rpc }) {
   await links(() => open("overview"))
@@ -142,7 +179,7 @@ async function overview({ page, open, press, says, unfold, links, check, rpc }) 
 }
 
 person(async all => {
-  for (const part of [list, drawer, reading, files, overview]) {
+  for (const part of [list, drawer, reading, files, pasted, overview]) {
     console.log(`     ${part.name}`)
     await part(all)
   }

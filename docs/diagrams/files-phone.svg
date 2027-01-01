@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 699" width="336" height="699" role="img">
-<title>What happens to a file dropped on the workbench</title>
+<title>What happens to a file or text added on the workbench</title>
 <style>
 :root{--sheet:#f7f9f8;--area:#e7ecea;--ink:#13262c;--ink2:#4c5f64;--plain:#fff;--edge:#c6d0cc;--source:#f4e7c8;--agent:#dfe3f8;--store:#d3ebdd;--people:#f6dbe1;--mark:#f8dc7c;--source-s:#a16400;--agent-s:#2a3fcb;--store-s:#17734d;--people-s:#b02a4c}
 @media (prefers-color-scheme:dark){:root{--sheet:#142329;--area:#0e191c;--ink:#e3ebe8;--ink2:#a3b4b3;--plain:#22363d;--edge:#3a525a;--source:#44370f;--agent:#28367a;--store:#17452f;--people:#54213a;--mark:#806a14;--source-s:#e2ad4a;--agent-s:#93a5ff;--store-s:#62c99d;--people-s:#f08aa2}}
@@ -22,8 +22,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 </style>
 <rect class="sheet" width="336" height="699" rx="16"/>
 <rect class="box people" x="12" y="12" width="312" height="65" rx="8"/>
-<text class="strong" x="26" y="38">Drop</text>
-<text class="body" x="26" y="60">PDF, Word, Excel, slides, HTML, calls</text>
+<text class="strong" x="26" y="38">Drop or paste</text>
+<text class="body" x="26" y="60">PDF, Word, Excel, slides, calls, or plain text</text>
 <rect class="box store" x="12" y="105" width="312" height="65" rx="8"/>
 <text class="strong" x="26" y="131">Store</text>
 <text class="body" x="26" y="153">The bytes are safe and a job is waiting</text>

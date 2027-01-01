@@ -201,6 +201,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### Workbench and guides
 
+- **Paste a text as a source.** Add text, beside Add files under Sources and on an empty Overview, takes notes, an email, a page or a call that is in no file, with a title and the day it is from. A program sends plain text without a `name` to `POST /ui/uploads`. [The guide](docs/pages/workbench.html#adding-a-text)
 - **An owner can delete a namespace.** **Delete** under the namespace menu erases any namespace but `default` with all that is in it, after its name is typed. It closes at once, running work in it stops, whoever stands in it lands in `default`, and nothing that comes late brings it back. Over the API it is `NamespacesService/Delete`, for agents `delete_namespace`. See [the guide](docs/pages/workbench.html#delete-a-namespace).
 - **A tab in a namespace that is not there says so.** When a sample was deleted, or the browser remembers a name from another Argus, the workbench goes to `default` with a word about it. It used to show an empty Overview under the old name. A program that wants the same refusal sends `X-Argus-Only-There: 1`.
 - **Ask says "not read yet" in place of only "nothing on record".** An answer that finds nothing, or only a part, names how many documents wait, were never read or failed.
