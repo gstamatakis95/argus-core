@@ -76,13 +76,13 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink);font-kerning:
 <rect class="bar agent" opacity=".4" x="890" y="241" width="16" height="15"/>
 <rect class="fill source" x="890" y="256" width="16" height="10"/>
 <rect class="bar source" opacity=".4" x="890" y="256" width="16" height="10"/>
-<path class="thread under" d="M298 252C418 252 418 331 538 331C623 331 623 258 708 258C803 258 803 258 898 258"/><path class="thread" d="M298 252C418 252 418 331 538 331C623 331 623 258 708 258C803 258 803 258 898 258"/>
+<path class="thread under" d="M298 252C418 252 418 330 538 330C623 330 623 258 708 258C803 258 803 258 898 258"/><path class="thread" d="M298 252C418 252 418 330 538 330C623 330 623 258 708 258C803 258 803 258 898 258"/>
 <circle class="seen" cx="298" cy="252" r="5.5"/>
-<circle class="seen" cx="538" cy="331" r="5.5"/>
+<circle class="seen" cx="538" cy="330" r="5.5"/>
 <circle class="seen" cx="708" cy="258" r="5.5"/>
 <circle class="seen" cx="898" cy="258" r="5.5"/>
 <text class="strong" x="244" y="257">48th</text>
-<text class="strong" x="522" y="366">75th</text>
+<text class="strong" x="522" y="366">74th</text>
 <text class="strong" x="696" y="366">2nd</text>
 <text class="strong" x="886" y="366">2nd</text>
 <text class="strong" x="556" y="202">76 facts</text>
