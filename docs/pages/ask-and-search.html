@@ -218,7 +218,7 @@
 <tr><td>Words or meaning</td><td><code>vector_weight</code></td><td>0 is words alone, 1 is meaning alone</td><td>0.5</td><td>0.5</td></tr>
 <tr><td>Things to start from</td><td><code>anchors</code></td><td>0 (no walk) to 20</td><td>5</td><td>5</td></tr>
 <tr><td>Links out of each thing</td><td><code>fan_out</code></td><td>1 to 1,000</td><td>50</td><td>50</td></tr>
-<tr><td>Results of each method</td><td><code>candidates</code></td><td>1 to 200 of each kind</td><td>50</td><td>50, and three times as many facts</td></tr>
+<tr><td>Results of each method</td><td><code>candidates</code></td><td>1 to 200 of each kind. Without it, a request with a high <code>limit</code> brings more</td><td>50</td><td>50, and three times as many facts</td></tr>
 <tr><td>Leave out when far</td><td><code>keep_near</code></td><td><code>none</code>, <code>entities</code> or <code>all</code>, which is facts too</td><td><code>all</code></td><td><code>entities</code></td></tr>
 <tr><td>Last order by</td><td><code>reranker</code></td><td>see <a href="#the-reranker">the reranker</a></td><td><code>words</code></td><td><code>words</code></td></tr>
 </tbody>

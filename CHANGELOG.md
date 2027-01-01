@@ -4,6 +4,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### A README that shows the product
+
+- The README explains every group of features with screens of the program, and all screenshots are new. The guides begin with **Getting Started**.
+- **Explain a question looks at as much as Ask does again.** It had asked each way of searching for up to 200 results instead of the number in the settings, so a source could look safe that Ask had lost. A request that names `ranking.candidates` now gets that many, whatever its `limit`.
+
 ### See and tune the whole pipeline
 
 - **New place Pipeline**, under Setup. Every step from a file to an answer is on one page, with who does it and how careful it is. Press a step to change it. A change is a draft that the other screens already use, until you save it. [The guide](docs/pages/pipeline.html)

@@ -481,6 +481,30 @@ func TestARankingTunesTheWalk(t *testing.T) {
 	}
 }
 
+// TestAskedForAllTheWorkStaysTheSame gives a number of candidates and a high limit: the limit shows more of what was
+// looked at, and does not look at more.
+func TestAskedForAllTheWorkStaysTheSame(t *testing.T) {
+	b, ctx, name := ranked(t)
+	hits := func(k *settingsv1.Ranking) (most int) {
+		t.Helper()
+		res, err := b.Search(ctx, search.Request{Q: name, Kinds: []string{"facts"},
+			Limit: 200, Trace: true, Ranking: k})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range res["trace"].(map[string]any)["retrievers"].([]map[string]any) {
+			most = max(most, r["hits"].(int))
+		}
+		return most
+	}
+	if few := hits(&settingsv1.Ranking{Candidates: new(int32(2))}); few != 2 {
+		t.Errorf("each method brings %d, asked for 2", few)
+	}
+	if all := hits(nil); all <= 2 {
+		t.Errorf("a limit of 200 is filled with %d", all)
+	}
+}
+
 // TestARankingOutOfRange refuses values that no search can have.
 func TestARankingOutOfRange(t *testing.T) {
 	b, ctx, _ := ranked(t)
