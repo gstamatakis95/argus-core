@@ -27,6 +27,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/docs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
@@ -39,6 +40,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge/review"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/search/postgres"
 )
 
 // idSeed seeds the ids of every world. Ties and samples are settled by id, so the same code gives the same scores.
@@ -51,7 +54,11 @@ const idSeed = 20261222
 type Env struct {
 	Algorithms algo.Choices
 
+	// Index is what the worlds search in: the Postgres that they are on, nil for the memory of the process.
+	Index search.Index
+
 	reg, ing, kn, rv db.DB
+	words            *postgres.Index
 	owned            bool
 }
 
@@ -81,6 +88,14 @@ func OpenEnv(ctx context.Context, url string) (*Env, error) {
 			return nil, err
 		}
 	}
+	if _, ok := e.reg.(*pg.DB); !ok {
+		return e, nil
+	}
+	if e.words, err = postgres.Open(ctx, url, scratchName("search")); err != nil {
+		e.Close()
+		return nil, err
+	}
+	e.Index = e.words
 	return e, nil
 }
 
@@ -91,6 +106,10 @@ func (e *Env) Choose(ctx context.Context) (context.Context, error) {
 
 // Close drops the scratch schemas.
 func (e *Env) Close() {
+	if e.words != nil {
+		_ = e.words.Drop(context.Background())
+		e.words.Close()
+	}
 	for _, d := range []db.DB{e.reg, e.ing, e.kn, e.rv} {
 		if d == nil {
 			continue
@@ -141,7 +160,7 @@ func (e *Env) newWorld(ctx context.Context, modes knowledge.Modes) (*World, erro
 		return nil, err
 	}
 	w := &World{Ctx: ctx, Reg: registry.NewStore(rs)}
-	if w.Ing, err = ingest.Open(ctx, e.ing, sp, ingest.Options{}); err != nil {
+	if w.Ing, err = ingest.Open(ctx, e.ing, sp, ingest.Options{Index: e.Index}); err != nil {
 		return nil, err
 	}
 	w.Library = docs.Reader{Store: w.Ing.Library()}

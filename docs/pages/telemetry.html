@@ -26,9 +26,9 @@ otlp:
 </code></pre>
 <p>When you run Argus yourself, start only the dashboards:</p>
 <pre><code class="language-bash">make dashboards
-make demo PG=1 ARGS="--set telemetry=otlp"    # with a scratch Postgres and OpenSearch, make db-stop ends them
+make demo PG=1 ARGS="--set telemetry=otlp"    # with a scratch Postgres, make db-stop ends it
 </code></pre>
-<p>Without <code>PG=1</code> the demo keeps its data in memory. Then it has no statements, no connections and no search engine to report, and most of the dashboard <strong>Database and process</strong> stays empty. What Postgres and OpenSearch say of themselves is there with the first command only.</p>
+<p>Without <code>PG=1</code> the demo keeps its data in memory. Then it has no statements and no connections to report, and most of the dashboard <strong>Database and process</strong> stays empty. What Postgres says of itself is there with the first command only.</p>
 <img src="../img/telemetry/overview.png" alt="The dashboard Overview: requests, broken requests, failed steps and jobs as numbers, then how many there were each minute, and below them the errors of the log">
 <table>
 <thead><tr><th>Dashboard</th><th>What it answers</th></tr></thead>
@@ -39,7 +39,7 @@ make demo PG=1 ARGS="--set telemetry=otlp"    # with a scratch Postgres and Open
 <tr><td>Documents and knowledge</td><td>What comes in, what is read from it, what waits for a person</td></tr>
 <tr><td>Models</td><td>Which step asks which model, with tokens and cost</td></tr>
 <tr><td>Search and answers</td><td>How fast search and Ask are, and how often there was no answer</td></tr>
-<tr><td>Database and process</td><td>Which statements are slow, whether other services answer, memory and CPU, and what Postgres and OpenSearch say of themselves</td></tr>
+<tr><td>Database and process</td><td>Which statements are slow, whether other services answer, memory and CPU, and what Postgres says of itself</td></tr>
 </tbody>
 </table>
 <img src="../img/telemetry/background.png" alt="The dashboard Background work: the queue, the kinds of jobs, and a table with every step of every feature">
@@ -54,7 +54,7 @@ make demo PG=1 ARGS="--set telemetry=otlp"    # with a scratch Postgres and Open
 <tr><td>a line of the log</td><td>its trace</td><td>Open the line, then <strong>Trace</strong>. Every request has a line</td></tr>
 </tbody>
 </table>
-<p>With the first command, Postgres and OpenSearch report too: their own numbers and logs are on the dashboard Database and process. Docker hands their logs over at port 24224 of this machine.</p>
+<p>With the first command, Postgres reports too: its own numbers and logs are on the dashboard Database and process. Docker hands its logs over at port 24224 of this machine.</p>
 <p>The data stays in a Docker volume. <code>docker compose -f docker-compose.yml -f dashboards/compose.yml down</code> stops everything, and with <code>-v</code> it deletes the data too, that of Argus included.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/dashboards-phone.svg">
 <img src="../diagrams/dashboards.svg" alt="Argus sends OTLP to a Collector. Prometheus keeps metrics, Tempo traces and Loki the log, and Grafana shows them with dashboards that tools/dashboards writes."></picture>
@@ -70,7 +70,7 @@ make demo PG=1 ARGS="--set telemetry=otlp"    # with a scratch Postgres and Open
 <tr><td><code>argus.run</code>, <code>argus.ask</code>, <code>argus.search</code></td><td>reading documents, answering, searching</td><td>the kind of work</td></tr>
 <tr><td><code>argus.</code> with a feature and a step, such as <code>argus.records read</code></td><td>a step of a feature: ingesting, clustering, matching rules and so on</td><td>how it ended</td></tr>
 <tr><td><code>argus.job</code></td><td>a job in the background</td><td>its kind. It is in the trace of whoever asked for it. One that is planned for later, or is one of many, has a trace of its own with a link</td></tr>
-<tr><td><code>argus.outbound</code>, such as <code>argus.outbound opensearch _search</code></td><td>a call to another service, such as the search engine or a web hook</td><td>which service, never the address</td></tr>
+<tr><td><code>argus.outbound</code>, such as <code>argus.outbound model-provider</code></td><td>a call to another service, such as a model provider or a web hook</td><td>which service, never the address</td></tr>
 <tr><td><code>argus.mcp.tool</code></td><td>an agent uses a tool</td><td>the tool or operation</td></tr>
 <tr><td><code>SELECT</code> and the like, with the schema</td><td>SQL inside one of the others</td><td>the statement, with placeholders</td></tr>
 <tr><td><code>chat</code> or <code>embeddings</code>, and the model</td><td>each model call</td><td>provider, tokens, cost, the step it was for</td></tr>

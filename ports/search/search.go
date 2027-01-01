@@ -1,6 +1,6 @@
 // Package search is the port for a search index. Core projects its rows into documents, keeps an index current with
-// the version log and asks it to rank candidates. What stores the documents is behind Index: memory in core,
-// OpenSearch on the platform. An index never decides who may see a document: every call names the scope, and an
+// the version log and asks it to rank candidates. What stores the documents is behind Index: Postgres,
+// or the memory of the process. An index never decides who may see a document: every call names the scope, and an
 // adapter must confine reads, writes and counts to it.
 package search
 
