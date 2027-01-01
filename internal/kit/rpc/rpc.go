@@ -558,6 +558,11 @@ func (codec) Unmarshal(b []byte, v any) error {
 	if !ok {
 		return fmt.Errorf("%T is no message", v)
 	}
+	return Read(b, m)
+}
+
+// Read reads a message from JSON, and refuses a field that the contract lacks.
+func Read(b []byte, m proto.Message) error {
 	return misspelled(m, b, protojson.Unmarshal(b, m))
 }
 

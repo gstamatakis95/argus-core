@@ -618,6 +618,12 @@
      "reads": true
     },
     {
+     "name": "list_rankings",
+     "at": "argus.search.v1.SearchService/Rankings",
+     "does": "What ranking in a search or a question can choose from: each recipe with how far it walks the graph, what counts how much, and the rerankers.",
+     "reads": true
+    },
+    {
      "name": "ask_question",
      "at": "argus.ask.v1.AskService/Ask",
      "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs) or reflect (a model searches several times first, which costs more). Everything else is optional.",

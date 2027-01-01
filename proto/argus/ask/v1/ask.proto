@@ -32,7 +32,7 @@ message AskRequest {
   string today = 8;  // a fixed day for "today" (tests and replays), default the current day
   Include include = 9;
   Limits limits = 10;
-  Ranking ranking = 11;
+  argus.settings.v1.Ranking ranking = 11;  // how its searches find and order things
   argus.settings.v1.Guide guidance = 12;  // how a model answers this question, on top of the guidance of the namespace
   argus.common.v1.Models models = 13;
 }
@@ -69,12 +69,6 @@ message Limits {
                           // caps of the gateway hold as well
   int32 tokens = 6;    // the most tokens the model that answers may use, read and written together, all its calls
                        // counted. No limit when it is not set. When it is too small for an answer, rules write it
-}
-
-// Ranking picks how searches order what they find, by name. Empty keeps the settings of the namespace.
-message Ranking {
-  string recipe = 1;
-  string reranker = 2;
 }
 
 // StatementKind tells what a source says from what was worked out.
@@ -231,8 +225,7 @@ message SuggestResponse {
   repeated Suggestion questions = 1;
   Axes axes = 2;
   Writer writer = 3;
-  repeated string recipes = 4;  // the rankings a question can pick by name
-  repeated string rerankers = 5;
+  reserved 4, 5;
 }
 message Suggestion { string group = 1; string q = 2; }
 

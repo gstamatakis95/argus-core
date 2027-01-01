@@ -27,14 +27,14 @@
    "hard": false,
    "passed": true,
    "threshold": "<= 4000",
-   "value": 350.2143
+   "value": 341.7857
   },
   {
    "gate": "tokens to list the tools",
    "hard": false,
    "passed": true,
    "threshold": "<= 8000",
-   "value": 5994
+   "value": 6139
   }
  ]
 }
