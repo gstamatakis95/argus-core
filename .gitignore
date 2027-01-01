@@ -4,6 +4,8 @@ __pycache__/
 runs/
 # Local state of runs (uploads)
 .argus
+# The key that seals what people enter
+argus.key
 # Test reports (make check REPORT=1)
 junit.xml
 cover.out

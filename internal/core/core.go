@@ -4077,6 +4077,14 @@ func (d *Domains) ruleActions(cs rules.Connections, limits config.Automations) r
 		rules.MCP(cs, client))
 }
 
+// keyFile is the file of the key for secrets. A database in memory needs none, because its secrets end with it.
+func keyFile(o Options) string {
+	if o.Config.SecretsKeyFile == "" && strings.HasPrefix(o.URL, "memory:") {
+		return ""
+	}
+	return cmp.Or(o.Config.SecretsKeyFile, config.KeyFile)
+}
+
 // openRules opens the rules service.
 func (d *Domains) openRules(ctx context.Context, o Options) error {
 	x, err := d.migrated(ctx, o.URL, rules.Schema, rules.Migrations())
@@ -4087,7 +4095,7 @@ func (d *Domains) openRules(ctx context.Context, o Options) error {
 		Actions: func(cs rules.Connections) rules.Source {
 			return d.ruleActions(cs, o.Config.Automations)
 		},
-		SecretsKey: o.Config.SecretsKey, PrivateHosts: o.Config.Automations.PrivateHosts,
+		KeyFile: keyFile(o), PrivateHosts: o.Config.Automations.PrivateHosts,
 		Secrets: o.Secrets, Graphs: func(ctx context.Context, s scope.Scope) (rules.Graph, error) {
 			k, err := d.Knowledge.For(ctx, s)
 			return rulesGraph{k}, err

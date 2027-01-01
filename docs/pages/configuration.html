@@ -15,25 +15,28 @@
 <table>
 <thead><tr><th>What</th><th>Where</th></tr></thead>
 <tbody>
-<tr><td>Secrets, and the address of the database</td><td>the environment</td></tr>
+<tr><td>The address of the database</td><td>the variable <code>ARGUS_DATABASE_URL</code>, the only one there is</td></tr>
+<tr><td>Keys and passwords that people enter, such as those of model providers</td><td>the screens <strong>Models</strong> and <strong>Connections</strong></td></tr>
 <tr><td>Everything else</td><td>an optional file, <code>argus.yaml</code></td></tr>
 <tr><td>What changes from run to run, such as <code>--addr</code></td><td>a flag, see <code>argus &lt;command&gt; -h</code></td></tr>
 </tbody>
 </table>
 <p>Argus reads all of it once, when it starts. A name that does not exist stops the start, so a typo cannot go unnoticed.</p>
 
-<h2 id="the-environment">The environment</h2>
-<table>
-<thead><tr><th>Variable</th><th>What it holds</th></tr></thead>
-<tbody>
-<tr><td><code>ARGUS_DATABASE_URL</code></td><td>Postgres, for example <code>postgres://user@host:5432/argus</code>. Each domain works in its own schema, and <code>argus migrate</code> applies every pending migration. Connect directly or through a pooler in session mode: Argus holds locks for the length of a connection, and a pooler in transaction mode breaks them. <code>memory://</code> runs without a server and forgets everything when the process ends.</td></tr>
-<tr><td><code>ARGUS_API_TOKEN</code></td><td>A token for programs you trust with everything. Every request needs it, a <a href="people-and-access.html#sign-in">password</a> or a <a href="people-and-access.html#tokens">personal token</a>. While <code>admin</code> still has the password <code>admin</code>, a start with this token makes it the password. Only the health checks, the pages of the workbench and the API docs stay open.</td></tr>
-<tr><td><code>ARGUS_SECRETS_KEY</code></td><td>32 bytes in base64 (<code>openssl rand -base64 32</code>). The secrets of connected apps, such as a Slack token, and the keys of model providers that people add are encrypted with it before they are stored. Without it a connection or a provider that needs one is refused.</td></tr>
-<tr><td><code>ANTHROPIC_API_KEY</code></td><td>The key of every provider of kind <code>anthropic</code> that names no other. When the file registers none, it adds one with all current Claude models.</td></tr>
-<tr><td><code>OPENAI_API_KEY</code></td><td>The key of every provider of kind <code>openai</code> that names no other. The provider and its models have to be in the file.</td></tr>
-</tbody>
-</table>
-<p>Any other key has the name you give it in the file, with <code>key_env</code>.</p>
+<h2 id="the-address-of-the-database">The address of the database</h2>
+<p><code>ARGUS_DATABASE_URL</code> names a Postgres, for example <code>postgres://user@host:5432/argus</code>. It is a variable because every command needs it, it can hold a password, and most hosts hand it over that way. Each domain works in its own schema, and <code>argus migrate</code> applies every pending migration. Connect directly or through a pooler in session mode: Argus holds locks for the length of a connection, and a pooler in transaction mode breaks them. <code>memory://</code> runs without a server and forgets everything when the process ends.</p>
+
+<h2 id="keys-and-passwords">Keys and passwords</h2>
+<p><strong>Enter them in the workbench when you can.</strong> The keys of <a href="llm-gateway.html#registering-a-provider">model providers</a> go on the screen <strong>Models</strong>, those of Slack, web hooks and MCP servers under <a href="automations.html">Connections</a>. Argus encrypts them before it stores them and never shows them again.</p>
+<p><strong>Whoever runs Argus can name a file.</strong> Where <code>argus.yaml</code> needs a credential, it takes the name of a file that holds only that, such as <code>key_file: ~/.argus/team.key</code>. A secret that Docker or Kubernetes mounts is such a file. A <code>~</code> at the start is your home folder, and every other name counts from the folder that Argus starts in. A file that is missing or empty stops the start. Keep these files out of your repository and readable for Argus alone.</p>
+<h3 id="the-key-that-encrypts">The key that encrypts</h3>
+<p>Argus writes the key for what people enter to <code>argus.key</code> when it stores the first one. <code>secrets_key_file</code> puts it elsewhere. The Docker image has it on its volume, as <code>/data/argus.key</code>.</p>
+<ul>
+<li><strong>Keep a copy</strong>, apart from the backups of the database. Without this file nobody can read what was entered, and it has to be entered again.</li>
+<li><strong>Several processes on one database need the same file.</strong> One that has another key, or none, says so and stores nothing.</li>
+<li><strong>To bring your own</strong>, put 32 bytes in base64 into the file: <code>openssl rand -base64 32 &gt; argus.key</code>.</li>
+<li>With <code>memory://</code> no file is written, because what was entered is gone with the process.</li>
+</ul>
 
 <h2 id="the-file">The file</h2>
 <p><code>argus.yaml</code> is read from the folder that Argus starts in. <code>--config &lt;file&gt;</code> names another one. This is all of it, so copy only the lines you want to change:</p>
@@ -42,6 +45,8 @@ files: /var/lib/argus/files # where dropped files wait until they are read (a fo
 prompts: /etc/argus/prompts # a folder with your own version of any prompt, see llm-gateway.html (none)
 sync_folders: [/srv/documents] # folders of this machine that sync_source may read, see below (none)
 read_memory_mb: 3000        # about how much memory reading one file may take, 64 to 3000
+secrets_key_file: /var/lib/argus/argus.key # encrypts what people enter, written by Argus (argus.key here)
+api_token_file: /etc/argus/api.token # a token for programs you trust with everything, see below (none)
 no_sample: false            # true: a new installation and a new workspace start without the sample, see samples.html
 search_url: database://     # in the database, or another Postgres (postgres://...), or memory:// for this process
 telemetry: none             # none, log, otlp (OpenTelemetry), or a sink of the host, see telemetry.html
@@ -106,11 +111,11 @@ models:
   providers:                # who can be asked, see llm-gateway.html. As many of one kind as you like, each with its own key
     - name: team            # what routes, settings and requests call it (the kind)
       kind: anthropic       # anthropic, openai, openrouter, http or plugin. Without models it has all current Claude models
-      key_env: TEAM_KEY     # the variable with the key (ANTHROPIC_API_KEY or OPENAI_API_KEY, when there is no url)
+      key_file: /etc/argus/team.key # the file with the key
     - name: batch           # a second account of the same company
       kind: anthropic
       url: https://gateway.example # instead of the official address
-      key_env: BATCH_TOKEN
+      key_file: /etc/argus/batch.key
       bearer: true          # send the key as a bearer token, as some gateways in between want it
       requests_per_minute: 50 # what the account allows, for everybody together. Over it a call goes to the next provider
       tokens_per_minute: 400000
@@ -145,7 +150,7 @@ models:
 rerank:                     # what the reranker service asks. /rerank is added, in the format of Cohere and vLLM
   url: http://localhost:8001
   model: my-reranker
-  key_env: RERANK_TOKEN
+  key_file: /etc/argus/rerank.key
 
 automations:
   budget_usd: 0.5           # the most the model calls of one run may cost
@@ -153,8 +158,8 @@ automations:
 
 otlp:                       # where telemetry goes when it is otlp
   url: http://localhost:4318 # OTLP over HTTP, such as a Collector or your monitoring service
-  headers_env:              # headers to send along, each with the variable that holds its value
-    authorization: OTLP_AUTHORIZATION
+  header_files:             # headers to send along, each with the file that holds its value
+    authorization: /etc/argus/otlp.header
   skip_log: false           # true sends traces and metrics only, and keeps the log on this machine
 
 streams:                    # queues whose messages come in as entries, see streams.html (none)
@@ -166,13 +171,14 @@ streams:                    # queues whose messages come in as entries, see stre
     tls: true
     sasl: scram-sha-512     # plain, scram-sha-256 or scram-sha-512 (nobody signs in)
     user: argus
-    password_env: KAFKA_PASSWORD # the variable with the password
+    password_file: /etc/argus/kafka.password
     map: "{id: .key, text: .note}" # a jq expression that makes an entry of a message (it is one)
     tenant: default         # where the entries go
     namespace: default
 </code></pre>
 <p>Every setting of a namespace can stand under <code>settings</code>, with the names of <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
-<p>A provider with a <code>url</code> gets the key that <code>key_env</code> names and no other. So the key of your Anthropic or OpenAI account never goes to another server by accident.</p>
+<p>A provider gets the key in its own <code>key_file</code> and no other, so the key of one account never goes to another server by accident. Variables such as <code>ANTHROPIC_API_KEY</code> are not read.</p>
+<p><strong>The token for programs.</strong> A request with the token in <code>api_token_file</code> may do everything. People use a <a href="people-and-access.html#sign-in">password</a>, and programs with fewer rights a <a href="people-and-access.html#tokens">personal token</a>. While <code>admin</code> still has the password <code>admin</code>, a start with this token makes it the password.</p>
 
 <p>A workspace can also <a href="llm-gateway.html#registering-a-provider">register providers of its own</a> while Argus runs, on the screen <strong>Models</strong> or with <code>PutProvider</code>.</p>
 

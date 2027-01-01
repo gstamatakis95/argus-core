@@ -27,10 +27,11 @@ func write(t *testing.T, text string) string {
 	return name
 }
 
-// clear empties the variables that Argus reads, whatever the machine has set.
+// clear empties the variables that Argus looks at, whatever the machine has set.
 func clear(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{databaseURL, apiToken, secretsKey, anthropicKey, openaiKey} {
+	t.Setenv(databaseURL, "")
+	for k := range moved {
 		t.Setenv(k, "")
 	}
 }
@@ -44,15 +45,17 @@ func TestRefused(t *testing.T) {
 	for text, says := range map[string]string{
 		"serch: {}":                          "serch",
 		"settings: {search: {rerank: none}}": "rerank",
-		"models: {providers: [{kind: openai, modles: []}]}":             "modles",
-		"models: {providers: [{kind: openai}, {kind: openai}]}":         "two are called",
-		"models: {providers: [{kind: openai, key_env: ARGUS_NOT_SET}]}": "ARGUS_NOT_SET",
-		"otlp: {headers_env: {x-key: ARGUS_NOT_SET}}":                   "ARGUS_NOT_SET",
-		"streams: [{kind: pigeon}]":                                     "is no kind",
-		"streams: [{kind: kafka, topic: t, brokers: [b]}]":              "a group",
-		"streams: [" + topic + "}, " + topic + "}]":                     "two are called",
-		"streams: [" + topic + ", user: ann}]":                          "both sasl and user",
-		"streams: [" + topic + ", password_env: ARGUS_NOT_SET}]":        "ARGUS_NOT_SET",
+		"models: {providers: [{kind: openai, modles: []}]}":            "modles",
+		"models: {providers: [{kind: openai}, {kind: openai}]}":        "two are called",
+		"models: {providers: [{kind: openai, key_file: no-such.key}]}": "no-such.key",
+		"otlp: {header_files: {x-key: no-such.key}}":                   "no-such.key",
+		"rerank: {key_file: /dev/null}":                                "is empty",
+		"api_token_file: no-such.key":                                  "no-such.key",
+		"streams: [{kind: pigeon}]":                                    "is no kind",
+		"streams: [{kind: kafka, topic: t, brokers: [b]}]":             "a group",
+		"streams: [" + topic + "}, " + topic + "}]":                    "two are called",
+		"streams: [" + topic + ", user: ann}]":                         "both sasl and user",
+		"streams: [" + topic + ", password_file: no-such.key}]":        "no-such.key",
 	} {
 		if _, _, err := Load(write(t, text), nil); err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v, want %q", text, err, says)
@@ -68,31 +71,44 @@ func TestRefused(t *testing.T) {
 	}
 }
 
-// TestKeys adds Anthropic when its key is set and nobody registered it. Each of several accounts gets its own key, and
-// none is sent to another address by accident.
+// TestKeys gives each of several accounts the key in its file, and none to one that names no file. A key in the
+// environment registers nothing.
 func TestKeys(t *testing.T) {
 	clear(t)
-	c, _, err := Load("", nil)
-	if err != nil || len(c.Models.Providers) != 0 {
-		t.Fatalf("without a key: %+v %v", c.Models, err)
+	t.Setenv("ANTHROPIC_API_KEY", "k")
+	c, s, err := Load("", nil)
+	if err != nil || len(c.Models.Providers) != 0 || s.APIToken != "" {
+		t.Fatalf("without a file: %+v %v", c.Models, err)
 	}
-	t.Setenv(anthropicKey, "k")
-	t.Setenv("OTHER_KEY", "k2")
-	if c, _, err = Load("", nil); err != nil || len(c.Models.Providers) != 1 || c.Models.Providers[0].Key != "k" {
-		t.Fatalf("with a key: %+v %v", c.Models, err)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "k"), []byte(" k2\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	c, _, err = Load(write(t, `models: {providers: [{kind: anthropic, url: "http://localhost:1"}, {name: usual,
-		kind: anthropic}, {name: other, kind: anthropic, key_env: OTHER_KEY, models: [{id: m, effort: low}]}]}`), nil)
-	if err != nil || len(c.Models.Providers) != 3 {
+	c, s, err = Load(write(t, `{api_token_file: ~/k, secrets_key_file: ~/seal, models: {providers: [{kind: anthropic},
+		{name: other, kind: anthropic, key_file: ~/k, models: [{id: m, effort: low}]}]}}`), nil)
+	if err != nil || len(c.Models.Providers) != 2 {
 		t.Fatalf("several of one kind: %+v %v", c.Models, err)
 	}
-	for i, want := range []string{"", "k", "k2"} {
-		if p := c.Models.Providers[i]; p.Key != want {
-			t.Errorf("%s has the key %q, want %q", p.Name, p.Key, want)
-		}
+	if p := c.Models.Providers; p[0].Key != "" || p[1].Key != "k2" || s.APIToken != "k2" {
+		t.Errorf("keys %q and %q, token %q", p[0].Key, p[1].Key, s.APIToken)
 	}
-	if m := c.Models.Providers[2].Models[0]; m.Id != "m" || m.Effort != "low" {
-		t.Errorf("the model of the third: %v", m)
+	if c.SecretsKeyFile != filepath.Join(home, "seal") {
+		t.Errorf("the key for secrets is in %s", c.SecretsKeyFile)
+	}
+	if m := c.Models.Providers[1].Models[0]; m.Id != "m" || m.Effort != "low" {
+		t.Errorf("the model of the second: %v", m)
+	}
+}
+
+// TestMoved refuses a variable of an earlier version, and names the setting that took its place.
+func TestMoved(t *testing.T) {
+	for name, setting := range moved {
+		clear(t)
+		t.Setenv(name, "x")
+		if _, _, err := Load("", nil); err == nil || !strings.Contains(err.Error(), setting) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
@@ -121,7 +137,7 @@ func TestTheGuideShowsTheWholeFile(t *testing.T) {
 	if err := c.check(); err != nil {
 		t.Error(err)
 	}
-	all := append(names(reflect.TypeFor[Config]()), "key_env", "bearer")
+	all := append(names(reflect.TypeFor[Config]()), "key_file", "bearer")
 	for _, m := range []proto.Message{&gatewayv1.ProviderInfo{}, &gatewayv1.Model{}} {
 		fields := m.ProtoReflect().Descriptor().Fields()
 		for i := range fields.Len() {
@@ -137,10 +153,8 @@ func TestTheGuideShowsTheWholeFile(t *testing.T) {
 			t.Errorf("the example does not show %s", name)
 		}
 	}
-	for _, v := range []string{databaseURL, apiToken, secretsKey, anthropicKey, openaiKey} {
-		if !strings.Contains(doc, "<td><code>"+v+"</code></td>") {
-			t.Errorf("the guide does not list %s", v)
-		}
+	if !strings.Contains(doc, "<code>"+databaseURL+"</code>") {
+		t.Errorf("the guide does not tell of %s", databaseURL)
 	}
 }
 

@@ -38,8 +38,8 @@ async function main() {
       await page.screenshot({ path: `${shots}/${name}.png` })
     }
   }
-  // Writes on a Neo4j store take longer than on SQLite (a bulk accept of 40 facts is about a second): use SETTLE_MS=2000 there.
-  const settle = () => page.waitForTimeout(+process.env.SETTLE_MS || 600)
+  // A slow machine needs longer after a write, such as a bulk accept of 40 facts: --settle 2000 of tools/ui-suites.sh.
+  const settle = () => page.waitForTimeout(+process.argv[4] || 600)
 
   await page.goto(base + "/")
   await page.waitForSelector(".page-title h1")

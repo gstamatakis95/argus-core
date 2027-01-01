@@ -67,7 +67,7 @@ type Options struct {
 	Index search.Index
 	// Documents is the store that facts are read from (core's own, where files dropped on the workbench go).
 	Documents documents.Store
-	// Secrets keeps the secrets of the places rules reach (sealed in the database with Config.SecretsKey).
+	// Secrets keeps the secrets of the places rules reach (sealed in the database, with Config.SecretsKeyFile).
 	Secrets secrets.Store
 	// Reranker is what the reranker "service" asks to put search results in order (the one of Config).
 	Reranker rerank.Reranker
@@ -366,7 +366,7 @@ type Config = config.Config
 // SignIn says how people come in, for a host that decides it in code.
 type SignIn = config.SignIn
 
-// Secrets are what the environment holds besides the keys of model providers.
+// Secrets are the address of the database and the token of programs, which Complete reads.
 type Secrets = config.Secrets
 
 // ReadFile reads a YAML file into v, argus.yaml when name is empty, and puts the path=value pairs of set on top. A
@@ -374,6 +374,12 @@ type Secrets = config.Secrets
 func ReadFile(name string, set []string, v any) error {
 	return config.Decode(name, set, v)
 }
+
+// Credential reads the file that holds a credential of the host, which the setting of names. No file is no credential.
+func Credential(file, of string) (string, error) { return config.Credential(file, of) }
+
+// Moved refuses a variable of an earlier version of the host that is still set, and says which setting took its place.
+func Moved(variable, setting string) error { return config.Moved(variable, setting) }
 
 // The demo: sample data to look around in, and what the browser suites run against.
 

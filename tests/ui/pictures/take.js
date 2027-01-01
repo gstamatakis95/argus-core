@@ -225,15 +225,15 @@ const SCENES = {
 async function fromSuites(browser, names, argus, work) {
   const suites = [...new Set(names.map(name => SUITES[name].from.split("/")[0]))]
   if (!suites.length) return
-  execFileSync("tools/ui-suites.sh", suites, { cwd: ROOT, stdio: "inherit", env: { ...process.env, UI_SHOTS: work, ARGUS_BIN: argus, UI_PG_URL: "memory://" } })
+  execFileSync("tools/ui-suites.sh", ["--db", "memory://", "--argus", argus, "--shots", work, ...suites], { cwd: ROOT, stdio: "inherit" })
   for (const name of names) await save(browser, name, fs.readFileSync(path.join(work, SUITES[name].from + ".png")), SUITES[name].wide)
 }
 
 // Starts an Argus as a new user does, signs in and sets up every scene. Gives back how many did not work out.
 async function fromSample(browser, names, argus) {
   if (!names.length) return 0
-  const base = "http://127.0.0.1:8789", { ANTHROPIC_API_KEY, OPENAI_API_KEY, ...env } = process.env
-  const demo = spawn(argus, ["demo", "--addr", base.slice(7)], { cwd: os.tmpdir(), stdio: "ignore", env: { ...env, ARGUS_DATABASE_URL: "memory://", ARGUS_SECRETS_KEY: Buffer.alloc(32, 7).toString("base64") } })
+  const base = "http://127.0.0.1:8789"
+  const demo = spawn(argus, ["demo", "--addr", base.slice(7)], { cwd: os.tmpdir(), stdio: "ignore", env: { ...process.env, ARGUS_DATABASE_URL: "memory://" } })
   try {
     return await scenes(await visitor(browser, base), browser, names)
   } finally {
