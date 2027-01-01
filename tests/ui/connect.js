@@ -55,6 +55,17 @@ async function main() {
   await page.waitForSelector(".picks")
   check("an agent that builds the graph is what is offered first", (await page.textContent(".picks label.on")).includes("Build the graph"))
   check("no lines before there is an agent", (await page.locator("[data-testid=paste]").count()) === 0)
+  await fetch(`${base}/argus.namespaces.v1.NamespacesService/Create`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "hollow", title: "Hollow" }) })
+  await page.reload()
+  await page.waitForSelector(".picks")
+  const where = page.locator("label:has-text('Where') select"), nothing = page.locator("[data-testid=nothing-there]")
+  await where.selectOption("hollow")
+  await nothing.waitFor()
+  check("it says that a namespace is empty", (await nothing.textContent()).includes("nothing in hollow"))
+  await snap("00-empty")
+  await where.selectOption("default")
+  await nothing.waitFor({ state: "detached" })
+  check("it says nothing about one with facts", (await nothing.count()) === 0)
   await page.fill("input[placeholder='Support bot']", "Hermes")
   await snap("01-choose")
   await page.click("text=Add the agent")
@@ -63,7 +74,7 @@ async function main() {
   // ---- what to paste ----
   const claude = await lines()
   const token = (/token=(argus_\S+)/.exec(claude) || [])[1]
-  check("Claude Code gets the plugin with the address and the token", claude.includes("claude plugin install argus") && claude.includes(`url=${base}`) && !!token, claude)
+  check("Claude Code gets the plugin with the address and the token", claude.includes("claude plugin install argus-knowledge-base ") && claude.includes(`url=${base}`) && !!token, claude)
   await snap("02-paste")
   await program("Cursor")
   const cursor = JSON.parse(await lines()).mcpServers.argus

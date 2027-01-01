@@ -4,6 +4,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### The plugin for Claude Code has the name of the repository
+
+- **The plugin and its marketplace are called `argus-knowledge-base`**, so they no longer clash with another marketplace called `argus`. If you have the old one, run `claude plugin uninstall argus@argus` and `claude plugin marketplace remove argus`, then install the new one with the same token. [The guide](docs/pages/agents.html#connect-claude-code)
+- **Connect an agent** says when the namespace you chose has nothing in it yet.
+
 ### See and tune the whole pipeline
 
 - **New place Pipeline**, under Setup. Every step from a file to an answer is on one page, with who does it and how careful it is. Press a step to change it. A change is a draft that the other screens already use, until you save it. [The guide](docs/pages/pipeline.html)
