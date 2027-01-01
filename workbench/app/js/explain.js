@@ -72,7 +72,7 @@ export function Funnel({ rows, inA, label, heads }) {
             <rect class="a" x=${g.x} y="10" width=${g.m - g.x} height="40"/><rect class="b" x=${g.m} y="10" width=${Math.max(0, g.e - g.m)} height="40"/>
             ${g.dot != null && p?.dot != null && html`<path class="thread under" d=${`M${p.dot} -60C${p.dot} -15 ${g.dot} -5 ${g.dot} 40`}/><path class="thread" d=${`M${p.dot} -60C${p.dot} -15 ${g.dot} -5 ${g.dot} 40`}/>`}</svg>
           ${g.dot != null && html`<i class="pl-dot" style=${{ left: `${g.dot}%` }}></i>`}
-          ${r.labels.filter(Boolean).map(([where, words, low]) => html`<span class=${`pl-label ${low ? "low" : ""}`} style=${side[where](g)}>${words}</span>`)}</div>
+          ${r.labels.filter(Boolean).map(([where, words, low]) => html`<span class=${`pl-label ${low === true ? "low" : low || ""}`} style=${side[where](g)}>${words}</span>`)}</div>
         <div role="cell">${r.time != null && html`<span class="num">${ms(r.time)}</span><i class="pl-time"><i style=${{ width: `${r.time / slowest * 100}%` }}></i></i>`}${r.used && html`<span class="dim small">${r.used}</span>`}</div>
         <div class="pl-set" role="cell">${r.more}</div></div>`
     })}</div></div>`
@@ -83,8 +83,8 @@ const Told = ({ tone = "dim", children }) => html`<p class=${`small ${{ good: "p
 const hitsOf = (d, kind, way) => d.trace.retrievers.find(r => r.kind === kind && r.retriever === way)?.hits || 0
 // How much each way of finding brought, in the colours of the three ways.
 const Ways = ({ d }) => {
-  const rows = [["lexical", "Words", "words"], ["vector", "Meaning", "meaning"], ["graph", "Graph", "walk"]].map(([way, name, tone]) => ({ name, tone, n: hitsOf(d, "facts", way), p: hitsOf(d, "chunks", way) })), most = Math.max(1, ...rows.map(r => r.n + r.p))
-  return html`<dl class="pl-ways small">${rows.map(r => html`<dt>${r.name}</dt><dd><i class=${r.tone} style=${{ width: `${(r.n + r.p) / most * 45}%` }}></i>${plural(r.n, "fact")}, ${r.p ? plural(r.p, "passage") : "no passages"}</dd>`)}</dl>`
+  const rows = [["lexical", "Words", "words"], ["vector", "Meaning", "meaning"], ["graph", "Graph", "graph"]].map(([way, name, tone]) => ({ name, tone, n: hitsOf(d, "facts", way), p: hitsOf(d, "chunks", way) })), most = Math.max(1, ...rows.map(r => r.n + r.p))
+  return html`<dl class="pl-ways small">${rows.map(r => html`<dt>${r.name}</dt><dd><i class=${r.tone} style=${{ width: `${(r.n + r.p) / most * 30}%` }}></i>${plural(r.n, "fact")}, ${r.p || "no"} passages</dd>`)}</dl>`
 }
 
 // Where the source stands after each stage, for its own kind.
@@ -238,21 +238,21 @@ const loadReading = async id => {
 }
 const usable = (facts, from) => facts.filter(f => f.confidence >= from).length
 
-// How sure Argus is of the facts of a document. What is right of the limit can be used at once.
+// How sure Argus is of the facts of a document. What is left of the limit goes to Review.
 function Sure({ facts, from }) {
   const bins = Array.from({ length: 10 }, (_, i) => facts.filter(f => Math.min(9, Math.max(0, Math.floor((f.confidence - .5) * 20 + 1e-6))) === i).length), most = Math.max(1, ...bins)
-  return html`<div class="pl-sure" role="img" aria-label=${`${usable(facts, from)} of ${facts.length} facts are usable at once`}><div>${bins.map((n, i) => html`<i class=${.5 + i * .05 + .001 >= from ? "" : "wait"} style=${{ height: `${n ? Math.max(4, n / most * 100) : 0}%` }} title=${`${plural(n, "fact")}, ${50 + i * 5}% to ${55 + i * 5}% sure`}></i>`)}<s style=${{ left: `${(from - .5) * 200}%` }}></s></div><p class="small dim"><span>50% or less</span><span>100% sure</span></p></div>`
+  return html`<div class="pl-sure" role="img" aria-label=${`${usable(facts, from)} of ${facts.length} facts are sure enough`}><div>${bins.map((n, i) => html`<i class=${.5 + i * .05 + .001 >= from ? "" : "wait"} style=${{ height: `${n ? Math.max(4, n / most * 100) : 0}%` }} title=${`${plural(n, "fact")}, ${50 + i * 5}% to ${55 + i * 5}% sure`}></i>`)}<s style=${{ left: `${(from - .5) * 200}%` }}></s></div><p class="small dim"><span>50% or less</span><span>100% sure</span></p></div>`
 }
 
 function readingLevels(s, r) {
   const t = Object.fromEntries((r.steps || []).map(x => [x.step, x.took_ms])), held = r.read - r.not_in_text, fit = held - r.no_place, fresh = fit - r.known
-  const gone = (n, words, tone) => n > 0 && ["out", html`<span class=${`pl-gone ${tone}`}><b>${n}</b> ${words}</span>`], amount = (n, words) => ["l", html`<b>${n}</b> ${words}`]
+  const gone = (n, words, tone) => n > 0 && ["l", html`<span class=${`pl-gone ${tone}`}><b>${n}</b> ${words}</span>`, "gone"], amount = (n, words) => ["l", html`<b>${n}</b> ${words}`]
   return [
     { id: "extract", sign: "extract", name: "Extract", sub: NAMES[r.reader] || READERS[r.reader] || r.reader, filled: r.reader === "model", a: r.read, b: 0, time: t.read, labels: [amount(r.read, "read")], more: html`<${DoneBy} s=${s} part=${stage("extract").by}/><${Knob} s=${s} path="extraction.readings" slim/>` },
     { id: "verify", sign: "verify", name: "Verify", sub: "Is the quote in the text?", a: held, b: 0, time: t.verify, labels: [amount(held, "hold"), gone(r.not_in_text, "not in the text", "bad")], more: html`<${Told}>A fact without its words in the text goes. This is always on.<//>` },
     { id: "map", sign: "map", name: "Map", sub: "To a class and a property", a: fit, b: 0, time: t.map, labels: [amount(fit, "fit"), gone(r.no_place, "have no class or property", "bad")], more: html`<${Knob} s=${s} path="algorithms.population.params.embed_map" slim/>${r.no_place > 0 && html`<${Told}>The ontology has no place for them yet. <a class="link" href=${href("formed")}>See how it forms</a><//>`}` },
     { id: "tidy", sign: "tidy", name: "Tidy", sub: "What is known already", a: fresh, b: 0, time: t.write, labels: [amount(fresh, "new"), gone(r.known, "known already, now with one more source", "")], more: html`<${Knob} s=${s} path="algorithms.resolution.params.merge_name" slim/>` },
-    { id: "usable", name: "Usable", sub: "What a question can use", a: r.usable, b: 0, labels: [amount(r.usable, "usable"), gone(r.waiting, "wait for a person", "wait"), gone(r.refused, "kept out by a rule", "bad")], more: html`<${Knob} s=${s} path="review.commit_threshold" slim/>${r.flagged > 0 && html`<${Told}>${r.flagged} of them have something to look at. <a class="link" href=${href("review")}>Review</a><//>`}` },
+    { id: "usable", name: "Usable", sub: "What a question can use", a: r.usable, b: 0, labels: [amount(r.usable, "usable"), gone(r.waiting, r.waiting === 1 ? "waits for a person" : "wait for a person", "wait"), gone(r.refused, "kept out by a rule", "bad")], more: html`<${Knob} s=${s} path="review.commit_threshold" slim/>${r.flagged > 0 && html`<${Told}>Argus is less sure of ${r.flagged}. They are used, and a person can look at them. <a class="link" href=${href("review")}>Review</a><//>`}` },
   ]
 }
 
@@ -260,17 +260,17 @@ const STEPS = [.65, .7, .75, .8, .85, .9, .95]
 // What another limit would do to the facts of this document.
 const IfMoved = ({ s, facts }) => {
   const now = s.get("review.commit_threshold"), list = [...new Set([...STEPS.filter(v => Math.abs(v - now) < .11), now])].sort()
-  return html`<table class="pl-table"><tbody>${list.map(v => html`<tr class=${v === now ? "on" : ""}><th scope="row"><button type="button" class="link" onClick=${() => s.put("review.commit_threshold", v)}>${Math.round(v * 100)}%</button>${v === now ? ", as it is" : ""}</th><td>${usable(facts, v)} usable</td><td>${facts.length - usable(facts, v)} to review</td></tr>`)}</tbody></table>`
+  return html`<table class="pl-table"><tbody>${list.map(v => html`<tr class=${v === now ? "on" : ""}><th scope="row"><button type="button" class="link" onClick=${() => s.put("review.commit_threshold", v)}>${Math.round(v * 100)}%</button>${v === now ? ", as it is" : ""}</th><td>${usable(facts, v)} sure enough</td><td>${facts.length - usable(facts, v)} for Review</td></tr>`)}</tbody></table>`
 }
 
 export function ReadingView({ id }) {
   const { state, s } = useSettings(), list = useData(() => sourceCall("ListSources", { limit: 200 }).then(d => d.items), []), first = useData(() => id || !list.data ? Promise.resolve("") : firstRead(list.data), [id, !list.data]), open = id || first.data
   const found = useData(() => open ? loadReading(open) : Promise.resolve(null), [open]), d = found.data, r = d?.reading, title = list.data?.find(x => x.id === open)?.title
   const from = s?.get("review.commit_threshold"), total = r ? (r.steps || []).reduce((n, x) => n + x.took_ms, 0) : 0
-  return html`<${Loading} state=${state}>${() => html`<${Frame} title="Explain a document" lede="What became of everything that was read of one document, from the first look to what a question can use." s=${s} label="Usable" actions=${open && html`<a class="btn primary" href=${href("sources", open)}>Open the document</a>`}
-      side=${d && html`<h2>Usable</h2><p class="dim">How sure Argus is of the ${plural(d.facts.length, "fact")} of this document</p><${Sure} facts=${d.facts} from=${from}/><div class="pl-set"><${Knob} s=${s} path="review.commit_threshold"/></div>
+  return html`<${Loading} state=${state}>${() => html`<${Frame} title="Explain a document" lede="What became of everything that was read of one document, from the first look to what a question can use." s=${s} label="How sure" actions=${open && html`<a class="btn primary" href=${href("sources", open)}>Open the document</a>`}
+      side=${d && html`<h2>How sure</h2><p class="dim">How sure Argus is of the ${plural(d.facts.length, "fact")} of this document</p><${Sure} facts=${d.facts} from=${from}/><div class="pl-set"><${Knob} s=${s} path="review.commit_threshold"/><${Knob} s=${s} path="review.mode"/></div>
         <h3>If you move it</h3><${IfMoved} s=${s} facts=${d.facts}/><p class="small dim">For what is read from then on. Facts that are there keep their state.</p>
-        <h3>Where it comes from</h3><${Ladder} s=${s} path="review.commit_threshold"/><div class="row pl-do"><${ToStandard} s=${s} paths=${["review.commit_threshold"]}/></div>`}>
+        <h3>Where it comes from</h3><${Ladder} s=${s} path="review.commit_threshold"/><div class="row pl-do"><${ToStandard} s=${s} paths=${["review.commit_threshold", "review.mode"]}/></div>`}>
     <label class="pl-ask find"><span class="sr">Document</span><select class="field" name="document" value=${open} onChange=${e => go("reading", e.target.value)}>${(list.data || []).map(x => html`<option value=${x.id}>${cut(x.title || "Untitled", 90)}, ${plural(x.facts, "fact")}</option>`)}</select></label>
     ${list.data && !list.data.length ? html`<${Empty} title="Nothing was read yet"><a class="link" href=${href("sources")}>Add a document</a> to see what Argus makes of it.<//>` : html`<${Loading} state=${found}>${() => d && (r?.read ? html`<${Says} n=${ms(total)} of=${`${plural(r.pieces, "piece")} read ${when(r.at)}`}>${title}. ${plural(r.read, "fact")} ${r.read === 1 ? "was" : "were"} read, ${r.read - r.not_in_text - r.no_place - r.known} of them new. ${r.usable} can be used at once, and ${r.waiting || "none"} ${r.waiting === 1 ? "waits" : "wait"} for a person.<//>
         <${Funnel} label="What became of the facts" inA heads=${["Stage", "What it let through", "Time", "What decides here"]} rows=${readingLevels(s, r)}/>

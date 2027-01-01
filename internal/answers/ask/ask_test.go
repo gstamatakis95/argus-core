@@ -825,3 +825,48 @@ func checkReflect(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 		t.Errorf("final: %v", final)
 	}
 }
+
+// endless is a model that works until its caller gives up.
+type endless struct{}
+
+// Generate waits for the end of the context.
+func (endless) Generate(ctx context.Context, _ *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// TestAModelThatIsTooSlowLeavesTheRules gives the answer by rules when the time is over, and says why, with a model and
+// with Reflect.
+func TestAModelThatIsTooSlowLeavesTheRules(t *testing.T) {
+	env, a := open(t)
+	a.Gen, a.Loop = endless{}, agentloop.Loop{Gen: endless{}}
+	for _, o := range []ask.Options{{}, {Reflect: true}} {
+		o.Timeout = time.Second
+		out, err := a.Ask(env.Ctx, ask.Request{Question: planQ, Mode: "model", Today: today, Options: o})
+		if err != nil {
+			t.Fatalf("reflect %v: %v", o.Reflect, err)
+		}
+		if out.Writer != "rules" || len(out.Citations) == 0 || !strings.Contains(out.WriterNote, "time") ||
+			out.Stats.TookMS < 1000 {
+			t.Errorf("reflect %v: %+v", o.Reflect, out)
+		}
+	}
+}
+
+// TestAQuestionRunsOutOfTime fails in words when there is no answer yet, and a tool refuses a limit out of range.
+func TestAQuestionRunsOutOfTime(t *testing.T) {
+	env, a := open(t)
+	_, err := a.Ask(env.Ctx, ask.Request{Question: planQ, Today: today, Options: ask.Options{Timeout: 1}})
+	if !errors.Is(err, fault.ErrTimeout) {
+		t.Errorf("no time at all: %v", err)
+	}
+	for _, limit := range []string{"-1", "600001"} {
+		for _, tool := range []string{"search", "ask_graph"} {
+			args := `{"query": "Juniper", "question": "Juniper", "timeout_ms": ` + limit + `}`
+			out, err := a.Call(env.Ctx, tool, []byte(args), nil)
+			if said := fmt.Sprint(out); err != nil || !strings.Contains(said, "timeout_ms is between") {
+				t.Errorf("%s with %s: %v %v", tool, limit, out, err)
+			}
+		}
+	}
+}

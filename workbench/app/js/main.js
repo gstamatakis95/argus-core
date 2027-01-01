@@ -1,5 +1,5 @@
 // Shell: the one bar with the menu and the search box, which screen is open, and the messages at the bottom.
-import { html, Caret, render, useState, useEffect, useRef, useData, useLast, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, short, tryAgain, chosenTenant, setTenant, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
+import { html, Caret, render, useState, useEffect, useRef, useData, useLast, useStop, useRoute, useOutside, useEscape, useErrorBoundary, bus, href, forget, short, tryAgain, chosenTenant, setTenant, Empty, Skeleton, Loading, knowledgeCall, ontologyCall, benchCall } from "./ui.js"
 import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys, Drop, About } from "./parts.js"
 import { PartsView } from "./gallery.js"
@@ -58,10 +58,11 @@ const screensFor = q => SCREENS.filter(([, name]) => (" " + name.toLowerCase()).
 
 function Search() {
   const [q, setQ] = useState(""), [res, setRes] = useState(null), [cur, setCur] = useState(0)
-  const ref = useRef(), input = useRef(), timer = useRef(), last = useLast()
+  const ref = useRef(), input = useRef(), timer = useRef(), last = useLast(), [next, stop] = useStop()
   const close = () => {
     clearTimeout(timer.current)
     last()
+    stop()
     setRes(null)
   }
   useOutside(ref, !!res, close)
@@ -79,13 +80,17 @@ function Search() {
     setQ(v)
     clearTimeout(timer.current)
     last()
+    stop()
     if (!v.trim()) return setRes(null)
-    timer.current = setTimeout(() => last(benchCall("SearchAll", { q: v }), r => {
-      setRes({ ...r, screens: screensFor(v), deep: [{ label: "Search by meaning and links", hint: `for “${v.trim()}”` }] })
-      setCur(0)
-    }), 140)
+    timer.current = setTimeout(() => {
+      const show = r => {
+        setRes({ ...r, screens: screensFor(v), deep: [{ label: "Search by meaning and links", hint: `for “${v.trim()}”` }] })
+        setCur(0)
+      }
+      last(benchCall("SearchAll", { q: v }, null, { signal: next() }), show, e => show({ failed: e.message }))
+    }, 140)
   }
-  const flat = res ? Object.keys(SECTION).flatMap(k => res[k].map(x => ({ k, x, to: SECTION[k][1](x, q) }))) : []
+  const flat = res ? Object.keys(SECTION).flatMap(k => (res[k] || []).map(x => ({ k, x, to: SECTION[k][1](x, q) }))) : []
   const pick = to => {
     close()
     setQ("")
@@ -110,7 +115,7 @@ function Search() {
     <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.3 9.3L13 13" stroke="currentColor" stroke-width="1.6"/></svg>
     <input ref=${input} value=${q} placeholder="Search" aria-label="Search everything" onInput=${e => type(e.target.value)} onKeyDown=${keys} onFocus=${() => q && type(q)}/>
     ${!q && html`<kbd>/</kbd>`}
-    ${res && html`<div class="results">${flat[0]?.k === "deep" && html`<${Empty} title=${`Nothing matches “${q}”`} inside cls="tight">This box looks at names, aliases, values and the text of every source.<//>`}${flat.map((r, n) => html`${r.k !== flat[n - 1]?.k && html`<h3>${SECTION[r.k][0]}</h3>`}<a href=${r.to} aria-selected=${n === cur} onMouseEnter=${() => setCur(n)} onClick=${e => {
+    ${res && html`<div class="results">${res.failed ? html`<${Empty} title="No answer" inside cls="tight">${res.failed}<//>` : flat[0]?.k === "deep" && html`<${Empty} title=${`Nothing matches “${q}”`} inside cls="tight">This box looks at names, aliases, values and the text of every source.<//>`}${flat.map((r, n) => html`${r.k !== flat[n - 1]?.k && html`<h3>${SECTION[r.k][0]}</h3>`}<a href=${r.to} aria-selected=${n === cur} onMouseEnter=${() => setCur(n)} onClick=${e => {
         e.preventDefault()
         pick(r.to)
       }}>

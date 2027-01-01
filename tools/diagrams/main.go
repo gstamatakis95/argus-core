@@ -156,6 +156,7 @@ var book = draw.Book{
 	"rate-limits":          {Wide: rateLimits, Phone: rateLimitsPhone},
 	"same-tests":           {Wide: sameTests, Phone: sameTestsPhone},
 	"search-walk":          {Wide: searchWalk, Phone: searchWalkPhone},
+	"time-limit":           {Wide: timeLimit, Phone: timeLimitPhone},
 	"reranker":             {Wide: reranker, Phone: rerankerPhone},
 	"without-model":        {Wide: withoutModel, Phone: withoutModelPhone},
 	"packages":             {Wide: packageLayers, Phone: packageLayersPhone},
@@ -3457,6 +3458,47 @@ func searchWalkPhone(p *phone) {
 	}
 	for _, k := range walkKnobs {
 		p.Box(draw.Agent, k[0], k[1])
+	}
+}
+
+// outcomes are what comes back when the time is over, by what was still running then.
+var outcomes = [][3]string{
+	{"The index is being built", "An error that says so", "The building goes on, for the next search"},
+	{"Postgres is searching", "An error that says so", "The query is stopped in the database"},
+	{"A model ranks the results", "The results, in the order they had", "The call to the model is stopped"},
+	{"A model writes the answer", "The answer by rules, with a note", "The call to the model is stopped"},
+}
+
+// timeLimit shows what comes back at the end of the time.
+func timeLimit() *canvas {
+	c := draw.New(960, 420, "When the time is over, the work stops and you get the best there is")
+	for i, h := range []string{"The time is over while", "You get", "And behind it"} {
+		c.Text(30+float64(i)*310, 38, draw.Heading, h)
+	}
+	for i, o := range outcomes {
+		y := 58 + float64(i)*90
+		from := c.Box(30, y, 270, 70, draw.Agent, o[0])
+		to := c.Box(340, y, 270, 70, outcomeTone(i), o[1])
+		c.Across("", from.Right(0), to.X)
+		last := c.Box(650, y, 280, 70, draw.Quiet, o[2])
+		c.Across("", to.Right(0), last.X)
+	}
+	return c
+}
+
+// outcomeTone marks what still brings a result.
+func outcomeTone(i int) draw.Tone {
+	if i < 2 {
+		return draw.Quiet
+	}
+	return draw.Store
+}
+
+// timeLimitPhone is timeLimit for a phone.
+func timeLimitPhone(p *phone) {
+	p.Say(draw.Heading, "The time is over while")
+	for i, o := range outcomes {
+		p.Card(outcomeTone(i), o[0], [2]string{"You get", o[1]}, [2]string{"And behind it", o[2]})
 	}
 }
 

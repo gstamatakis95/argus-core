@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -525,5 +526,87 @@ func TestATraceShowsTheWork(t *testing.T) {
 	rows := res["results"].([]map[string]any)
 	if len(rows) == 0 || rows[0]["joined"].(int) < 1 {
 		t.Errorf("no place before the reranker: %v", rows)
+	}
+}
+
+// slow is an index that answers, or takes what is written, only when the caller gives up or the gate opens.
+type slow struct {
+	*docs.LocalIndex
+	reads, writes chan struct{} // nil for no wait
+}
+
+// pass waits for a gate.
+func pass(ctx context.Context, gate chan struct{}) error {
+	if gate == nil {
+		return nil
+	}
+	select {
+	case <-gate:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// Rank waits before it ranks.
+func (x *slow) Rank(ctx context.Context, s port.Scope, q port.Query) (port.Ranked, error) {
+	if err := pass(ctx, x.reads); err != nil {
+		return port.Ranked{}, fault.Away(err, "search does not answer")
+	}
+	return x.LocalIndex.Rank(ctx, s, q)
+}
+
+// Replace waits before it writes.
+func (x *slow) Replace(ctx context.Context, s port.Scope, kind string, ds []port.Doc) error {
+	if err := pass(ctx, x.writes); err != nil {
+		return err
+	}
+	return x.LocalIndex.Replace(ctx, s, kind, ds)
+}
+
+// over binds the dated world to an index.
+func over(t *testing.T, ix search.Index) (context.Context, *search.Bound) {
+	t.Helper()
+	env := searchtest.Load(t)
+	b, err := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
+		Docs: env.Library, Index: ix}).For(env.Ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env.Ctx, b
+}
+
+// TestASearchRunsOutOfTime says so in words, whatever the index made of it, and leaves a caller who went away alone.
+func TestASearchRunsOutOfTime(t *testing.T) {
+	ctx, b := over(t, &slow{LocalIndex: docs.NewLocalIndex(), reads: make(chan struct{})})
+	req := search.Request{Q: "Juniper", Kinds: []string{"facts"}, Timeout: 20 * time.Millisecond}
+	_, err := b.Search(ctx, req)
+	if !errors.Is(err, fault.ErrTimeout) || !strings.Contains(fault.Says(err), "20 milliseconds") {
+		t.Errorf("out of time: %v", err)
+	}
+	gone, leave := context.WithCancel(ctx)
+	time.AfterFunc(20*time.Millisecond, leave)
+	req.Timeout = time.Minute
+	if _, err := b.Search(gone, req); !errors.Is(err, context.Canceled) || errors.Is(err, fault.ErrTimeout) {
+		t.Errorf("the caller left: %v", err)
+	}
+}
+
+// TestTheIndexIsBuiltAfterASearchGaveUp goes on with the work that a search did not wait for, so that the next one
+// finds it done.
+func TestTheIndexIsBuiltAfterASearchGaveUp(t *testing.T) {
+	gate := make(chan struct{})
+	ctx, b := over(t, &slow{LocalIndex: docs.NewLocalIndex(), writes: gate})
+	req := search.Request{Q: "Juniper", Kinds: []string{"facts"}, Timeout: 20 * time.Millisecond}
+	for range 2 {
+		if _, err := b.Search(ctx, req); !errors.Is(err, fault.ErrTimeout) {
+			t.Fatalf("while the index is built: %v", err)
+		}
+	}
+	close(gate)
+	req.Timeout = 30 * time.Second
+	out, err := b.Search(ctx, req)
+	if err != nil || len(out["results"].([]map[string]any)) == 0 {
+		t.Errorf("once it is built: %v %v", out, err)
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
+	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
@@ -2723,6 +2724,18 @@ func (g *API) searchAll(ctx context.Context, m *workbenchv1.SearchAllRequest) (a
 		return &quickHits{Classes: []quickHit{}, Properties: []quickHit{}, Entities: []quickHit{},
 			Facts: []listedFact{}, Documents: []listedDocument{}}, nil
 	}
+	most, err := kset.SearchTimeout(ctx, m.GetTimeoutMs())
+	if err != nil {
+		return nil, err
+	}
+	ctx, stop := fault.Within(ctx, most, "The search")
+	defer stop()
+	hits, err := g.quick(ctx, m.GetQ(), ql)
+	return hits, fault.InTime(ctx, err)
+}
+
+// quick finds the best of each kind by names, values and the words of the sources.
+func (g *API) quick(ctx context.Context, asked, ql string) (*quickHits, error) {
 	w, err := g.load(ctx)
 	if err != nil {
 		return nil, err
@@ -2751,11 +2764,11 @@ func (g *API) searchAll(ctx context.Context, m *workbenchv1.SearchAllRequest) (a
 				basic.String(w.className(store.Str(e, "class_id")))}})
 		}
 	}
-	facts, err := w.facts(factQuery{q: m.GetQ(), state: "live", sort: "-confidence", limit: 6, usable: true})
+	facts, err := w.facts(factQuery{q: asked, state: "live", sort: "-confidence", limit: 6, usable: true})
 	if err != nil {
 		return nil, err
 	}
-	docs, err := w.documents(m.GetQ(), "", 0, 6)
+	docs, err := w.documents(asked, "", 0, 6)
 	if err != nil {
 		return nil, err
 	}

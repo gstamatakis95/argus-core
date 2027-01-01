@@ -118,8 +118,15 @@ export function noticeGone(said) {
   return !!how
 }
 
-// A request to the service. `reads` says that it changes nothing.
-async function api(url, { body, force, reads, headers: more }) {
+// Why a request came to nothing: somebody stopped it, or no answer came in the time it had, or the service is away.
+const unanswered = (signal, late) => signal?.aborted ? Object.assign(new Error("You stopped it before there was an answer."), { code: "canceled" })
+  : late?.aborted ? Object.assign(new Error("The service did not answer in time."), { code: "deadline_exceeded" }) : new Error("The service did not answer. Check that it is still running.")
+// How an error is named above its message.
+export const endOf = (error, other) => ({ canceled: "Stopped", deadline_exceeded: "Time ran out" })[error.code] || other
+
+// A request to the service. `reads` says that it changes nothing. `signal` stops it, and so does the end of `most`, in
+// milliseconds. The service stops its work then too.
+async function api(url, { body, force, reads, headers: more, signal, most }) {
   if (ended) throw new Error("Sign in again to go on.")
   const sent = JSON.stringify(body)
   const headers = { "content-type": "application/json", ...baseHeaders(), ...more }
@@ -128,15 +135,16 @@ async function api(url, { body, force, reads, headers: more }) {
     headers["x-argus-undo"] = "1"
   }
   if (force) headers["x-argus-force"] = "1"
-  let res
+  const late = most && AbortSignal.timeout(most), stops = [signal, late].filter(Boolean)
+  let res, text
   try {
-    res = await fetch(url, { method: "POST", headers, body: sent })
+    res = await fetch(url, { method: "POST", headers, body: sent, ...stops.length && { signal: AbortSignal.any(stops) } })
+    text = await res.text()
   } catch {
-    throw new Error("The service did not answer. Check that it is still running.")
+    throw unanswered(signal, late)
   }
   const now = reads && res.ok && res.headers.get("x-argus-now")
   if (now) clock = now
-  const text = await res.text()
   let data
   try { data = JSON.parse(text) } catch { data = text }
   if (!res.ok) {
@@ -193,12 +201,13 @@ const picked = method => {
 }
 
 // The calls of a service. With `past` its reads answer for the point in time that the screens look at. With `present` it
-// is about now whatever they look at, so its changes are never refused. `at` is a point in time of the caller's own.
-export const service = (name, { past, present } = {}) => async (method, body = {}, at) => {
+// is about now whatever they look at, so its changes are never refused. `at` is a point in time of the caller's own, and
+// `how` what stops a call (api).
+export const service = (name, { past, present } = {}) => async (method, body = {}, at, how) => {
   const reads = !WRITES.test(method) || !!body.preview || !!body.dry_run, t = at || past && timeView.get() || {}
   if (!reads && !present && timeView.active()) throw new Error(PAST)
   const headers = { ...t.valid_at && { "x-valid-at": t.valid_at }, ...t.tx_at && { "x-tx-at": t.tx_at }, ...picked(method) }
-  return api(`/${name}/${method}`, { body, reads, headers })
+  return api(`/${name}/${method}`, { body, reads, headers, ...how })
 }
 
 // The settings of the namespace, a change of the algorithm of a stage, questions, and the namespaces.
@@ -407,13 +416,27 @@ export function useBusy() {
 }
 
 // For what is asked again and again, such as a search while somebody types: `last(request, done)` hands on the answer
-// only while no other request came after it, and `last()` drops the one that is on its way.
+// only while no other request came after it, and `last()` drops the one that is on its way. `failed` gets its error.
 export function useLast() {
   const n = useRef(0)
-  return useCallback((request, done) => {
+  return useCallback((request, done, failed) => {
     const mine = ++n.current
-    if (request) request.then(x => mine === n.current && done(x), () => {})
+    if (request) request.then(x => mine === n.current && done(x), e => mine === n.current && failed?.(e))
   }, [])
+}
+
+// For work that nobody may want to wait for: `next()` is the signal of a new request and stops the one before, `stop()`
+// stops the one under way. Leaving the screen does too.
+export function useStop() {
+  const now = useRef(null)
+  const stop = useCallback(() => now.current?.abort(), [])
+  const next = useCallback(() => {
+    stop()
+    now.current = new AbortController()
+    return now.current.signal
+  }, [])
+  useEffect(() => stop, [])
+  return [next, stop]
 }
 
 // Closes the thing that was opened last when Escape is pressed. It listens from the moment the thing is in the page, not
@@ -531,6 +554,16 @@ export const Empty = ({ title, inside, bad, cls = "", children }) => html`<div c
 
 // Grey lines where the content will be. They wait a moment, so that a quick answer does not flash.
 export const Skeleton = ({ children = "Loading" }) => html`<div class="skeleton" role="status"><span class="sr">${children}</span><i></i><i></i><i></i></div>`
+
+// What takes longer than a second says so, and can be stopped.
+export function Waiting({ what, onStop }) {
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setN(x => x + 1), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return n > 0 && html`<p class="waiting small faint"><span>${what}, ${plural(n, "second")} so far</span><button type="button" class="btn sm" onClick=${onStop}>Stop</button></p>`
+}
 
 export function Loading({ state, children }) {
   if (state.error && !state.data) return html`<${Empty} title="Could not load this" bad>${state.error.message}<button class="btn sm" onClick=${state.reload}>Try again</button><//>`

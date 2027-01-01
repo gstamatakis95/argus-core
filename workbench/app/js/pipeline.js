@@ -27,6 +27,8 @@ const loadAll = () => Promise.all([settingsCall("Effective"), settingsCall("List
 
 // The algorithm of these stages is chosen in a setting of its own, which is older than the list of algorithms.
 const CHOSEN = { reader: "extraction.backend", contradiction: "knowledge.contradiction", summaries: "knowledge.summaries", reranker: "search.reranker" }
+// What is set under search and is no part of a recipe.
+const APART = ["embedder", "timeout_ms"]
 export const LAYERS = [["default", "Standard"], ["deployment", "File"], ["tenant", "Workspace"], ["namespace", "Namespace"]]
 const WHOSE = { deployment: "File", tenant: "Workspace", namespace: "Namespace" }
 
@@ -46,7 +48,7 @@ class Settings {
   recipe(list) { return list.find(r => r.recipe === this.get("ask.recipe")) || list[0] }
   standard(path) {
     const [top, stage, kind, key] = path.split(".")
-    if (top === "search" && stage !== "embedder") return this.recipe(this.data.rankings.plain)[stage]
+    if (top === "search" && !APART.includes(stage)) return this.recipe(this.data.rankings.plain)[stage]
     if (kind === "params") return this.algorithm(stage)?.params?.[key]
     if (kind === "name") return this.algorithms(stage).find(a => a.standard)?.name
     return at(this.data.layers.default, path)
@@ -55,7 +57,7 @@ class Settings {
   below(path) { return at(this.data.layers.tenant, path) ?? at(this.data.layers.deployment, path) ?? this.standard(path) }
   saved(path) {
     const [top, key] = path.split(".")
-    if (top === "search" && key !== "embedder" && path.split(".").length === 2) return this.recipe(this.data.rankings.recipes)[key]
+    if (top === "search" && !APART.includes(key) && path.split(".").length === 2) return this.recipe(this.data.rankings.recipes)[key]
     return at(this.data.settings, path) ?? this.standard(path)
   }
   get(path) {
@@ -76,7 +78,7 @@ class Settings {
   }
   // What a search has to be told so that it works with the changes.
   ranking(more) {
-    const own = Object.keys(this.draft).filter(p => p.startsWith("search.") && p !== "search.embedder").map(p => [p.slice(7), this.get(p)])
+    const own = Object.keys(this.draft).filter(p => p.startsWith("search.") && !APART.includes(p.slice(7))).map(p => [p.slice(7), this.get(p)])
     return { recipe: this.get("ask.recipe"), ...Object.fromEntries(own), ...more }
   }
   // Whether a model takes a step, and which one.
@@ -114,6 +116,7 @@ export function Unsaved({ s }) {
 // ---- knobs ----------------------------------------------------------------------------------------------------------
 const percent = v => `${Math.round(v * 100)}%`, plain = v => many(v), none = v => v || "none"
 export const balance = v => v === 0 ? "all words" : v === 1 ? "all meaning" : `${Math.round((1 - v) * 100)} : ${Math.round(v * 100)}`
+const TIMES = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600].map(t => t * 1000), clock = t => t < 60000 ? `${t / 1000} s` : `${t / 60000} min`
 const ALG = (stage, key) => `algorithms.${stage}.params.${key}`
 // Every setting that the screens can move: its name, its range, and how its value reads. `steps` are the values of a
 // slider that does not go in equal steps, and `options` those of a list.
@@ -125,7 +128,8 @@ export const KNOBS = {
   [ALG("discovery", "min_instances")]: { label: "Things behind a class", min: 1, max: 10, show: plain },
   [ALG("discovery", "min_pairs")]: { label: "Facts behind a property", min: 1, max: 10, show: plain },
   [ALG("discovery", "syn_containment")]: { label: "Two words are one from", min: .5, max: 1, step: .05, show: percent },
-  "review.commit_threshold": { label: "Usable at once from", min: .5, max: 1, step: .05, show: v => `${percent(v)} sure` },
+  "review.commit_threshold": { label: "Sure enough from", min: .5, max: 1, step: .05, show: v => `${percent(v)} sure` },
+  "review.mode": { label: "Less sure facts", options: { incremental: "Used, and in Review", gated: "Wait for a person" } },
   [ALG("population", "embed_map")]: { label: "Takes a close class from", min: .5, max: 1, step: .05, show: percent },
   "knowledge.resolution": { label: "Joins names", options: { auto: "By itself", suggest: "After a person agrees", off: "Never" } },
   [ALG("resolution", "merge_name")]: { label: "Joins names alike by", min: .5, max: 1, step: .05, show: percent },
@@ -153,6 +157,8 @@ export const KNOBS = {
   "search.graph_weight": { label: "Weight of the graph", min: 0, max: 2, step: .25, show: v => v || "none" },
   "search.keep_near": { label: "Leaves out what is far", options: { none: "Nothing", entities: "Entities", all: "Entities and facts" } },
   "ask.passages": { label: "Passages it is given", min: 0, max: 50, show: none },
+  "search.timeout_ms": { label: "Most time for a search", steps: TIMES, show: clock },
+  "ask.timeout_ms": { label: "Most time for a question", steps: TIMES, show: clock },
 }
 // How a value of a setting reads, for a table.
 export const said = (path, v) => v == null ? "not set" : KNOBS[path]?.options?.[v] || KNOBS[path]?.show?.(v) || NAMES[v] || String(v)
@@ -242,12 +248,12 @@ export const STAGES = [
   { part: "documents", id: "extract", name: "Extract", does: "Facts out of each piece", told: "Somebody reads each piece and writes down what it says, each fact with the words that say it.", by: alg("reader", "extract", { options: { heuristic: "Patterns", model: "A model" } }), knobs: ["extraction.readings", "extraction.gleanings"], steps: ["extract", "questions"], see: ["reading", "See what a document brought"] },
   { part: "documents", id: "verify", name: "Verify", does: "Is the quote really there?", told: "A fact stays only when its quote is in the text, word for word. That is always on. A model that reads also checks that the quote says so.", fixed: "The quote", words: ["The quote must be in the text", "Always on, cannot be turned off"], knobs: [], steps: ["verify"], asks: s => s.get("extraction.backend") !== "heuristic", see: ["reading", "See what a document brought"] },
   { part: "documents", id: "ontology", name: "Ontology", does: "Classes and properties", told: "Words that come back in several documents become classes and properties. What has too little behind it waits.", by: alg("discovery", ""), knobs: [ALG("discovery", "min_docs"), ALG("discovery", "min_instances"), ALG("discovery", "min_pairs"), ALG("discovery", "syn_containment")], steps: ["canon_types", "canon_preds", "same_concept", "choose_parent", "taxonomy", "define", "cluster"], see: ["formed", "See how the ontology formed"] },
-  { part: "documents", id: "map", name: "Map", does: "Facts onto the ontology", told: "Each fact gets the closest class and property. How sure Argus is decides if it can be used at once.", by: alg("population", ""), knobs: ["review.commit_threshold", ALG("population", "embed_map")], steps: ["repair"], see: ["reading", "See what a document brought"] },
+  { part: "documents", id: "map", name: "Map", does: "Facts onto the ontology", told: "Each fact gets the closest class and property. A fact that Argus is less sure of goes to Review.", by: alg("population", ""), knobs: ["review.commit_threshold", "review.mode", ALG("population", "embed_map")], steps: ["repair"], see: ["reading", "See what a document brought"] },
   { part: "documents", id: "tidy", name: "Tidy", does: "Joins repeats, ends old facts", told: "Two names of one thing become one, and a new fact ends the one that it replaces. Every join can be taken back.", by: alg("resolution", ""), also: [alg("contradiction", "contradict", { label: "Ends old facts", options: { rules: "Rules", model: "A model", off: "Nobody" } })], knobs: [ALG("resolution", "merge_name"), ALG("resolution", "merge_context"), ALG("resolution", "suggest"), "knowledge.resolution"], steps: ["contradict"], see: ["same", "See which names are close"] },
   { part: "documents", id: "index", name: "Index", does: "Words and vectors", told: "Everything is kept twice for a search: by its words, and as a vector. Without an embedding model vectors only know spelling.", by: { path: "search.embedder", step: "embed", options: { hash: "Spelling", llm: "A model" } }, words: s => s.get("search.embedder") === "hash" ? ["Vectors by spelling", "A model would add meaning"] : ["Vectors by meaning", "From an embedding model"], knobs: [], steps: ["embed"] },
   { part: "groups", id: "groups", name: "Groups", does: "Documents that are alike", told: "Documents that use the same words come together, and those with the same text count as one wording.", by: alg("topics", ""), also: [alg("cluster_names", "name_topics", { label: "Names them" }), alg("cluster_check", "check_clusters", { label: "Checks them" })], knobs: [ALG("patterns", "alike"), ALG("patterns", "varied"), ALG("patterns", "words"), ALG("topics", "restarts")], steps: ["name_topics", "check_clusters", "explain_cluster", "regroup_clusters", "report_clusters", "read_pattern", "draft_labels", "label_documents"], see: ["grouping", "See the groups"] },
   { part: "groups", id: "subjects", name: "Subjects", does: "A tree to file them under", told: "A tree of subjects is drafted from the groups. New documents are filed in it as they come.", by: alg("taxonomy_build", "subjects"), also: [alg("taxonomy_filing", "file_documents", { label: "Files documents" })], knobs: [ALG("taxonomy_build", "least"), ALG("taxonomy_build", "widest"), ALG("taxonomy_filing", "close"), ALG("taxonomy_filing", "most")], steps: ["subjects", "file_documents"], see: ["subjects", "See the tree"] },
-  { part: "questions", id: "question", name: "Question", does: "Names, dates and kinds", told: "Argus looks for names of things, for days and for what kind of answer is wanted. The walk in the graph starts from the names.", fixed: "Rules", knobs: ["search.anchors", "ask.recipe"], steps: [], see: ["explain", "Explain a question"] },
+  { part: "questions", id: "question", name: "Question", does: "Names, dates and kinds", told: "Argus looks for names of things, for days and for what kind of answer is wanted. The walk in the graph starts from the names.", fixed: "Rules", knobs: ["search.anchors", "ask.recipe", "search.timeout_ms", "ask.timeout_ms"], steps: [], see: ["explain", "Explain a question"] },
   { part: "questions", id: "words", name: "Words", does: "Finds by full text", told: "Looks for the words of the question, in all their forms.", fixed: "Full text", knobs: ["search.candidates"], steps: [], see: ["explain", "Explain a question"] },
   { part: "questions", id: "meaning", name: "Meaning", does: "Finds by vectors", told: "Looks for what is close to the question, also when it uses other words.", by: { path: "search.embedder", step: "embed", options: { hash: "Spelling", llm: "A model" } }, knobs: ["search.vector_weight"], steps: ["embed"], see: ["explain", "Explain a question"] },
   { part: "questions", id: "graph", name: "Graph", does: "Walks along the links", told: "Starts at the names in the question and follows the links. What it reaches is a list of its own, beside words and meaning.", fixed: "A walk", knobs: ["search.max_hops", "search.fan_out", "search.anchors", "search.graph_weight", "search.keep_near"], steps: [], see: ["walk", "See a walk"] },

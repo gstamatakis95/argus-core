@@ -110,6 +110,8 @@ message SearchRequest {
   repeated string document_ids = 4;  // only these documents
   string source_type = 5;            // transcript or page
   int32 limit = 6;                   // 10 when unset, at most 200
+  int32 timeout_ms = 7;              // the most milliseconds it may take, up to 600000. The setting search.timeout_ms
+                                     // when it is 0
 }
 message SearchResponse { repeated SearchHit hits = 1; }  // the best first
 message SearchHit {

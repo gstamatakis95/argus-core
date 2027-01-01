@@ -5,6 +5,7 @@
 package settings
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
@@ -388,9 +390,9 @@ func Defaults() *settingsv1.Settings {
 			Summaries: proto.String("template")},
 		Search: &settingsv1.Search{Recipe: proto.String("default"), Embedder: proto.String("hash"),
 			VectorWeight: proto.Float64(0.5), Reranker: proto.String("words"), MaxHops: proto.Int32(2),
-			FanOut: proto.Int32(50), Limit: proto.Int32(20)},
+			FanOut: proto.Int32(50), Limit: proto.Int32(20), TimeoutMs: proto.Int32(10_000)},
 		Ask: &settingsv1.Ask{Writer: proto.String("rules"), Recipe: proto.String("ask"),
-			Passages: proto.Int32(10)},
+			Passages: proto.Int32(10), TimeoutMs: proto.Int32(120_000)},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
 		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(50)},
 	}
@@ -504,7 +506,7 @@ func Harmless(ctx context.Context, o *settingsv1.Settings) bool {
 		}
 	}
 	if rest.GetAsk() != nil {
-		rest.Ask.Recipe = nil
+		rest.Ask.Recipe, rest.Ask.TimeoutMs = nil, nil
 	}
 	if l := rest.GetLlm(); l != nil {
 		l.DisabledSteps = nil
@@ -772,6 +774,28 @@ func validateLLM(l *settingsv1.LLM) []error {
 	return errs
 }
 
+// MostTimeoutMS is the longest time that a search or a question may be given, in milliseconds: ten minutes.
+const MostTimeoutMS = 600_000
+
+// SearchTimeout is the time that a search gets that somebody waits for: what its request says in milliseconds, else the
+// standard of the namespace.
+func SearchTimeout(ctx context.Context, asked int32) (time.Duration, error) {
+	return timeout(asked, Effective(ctx).GetSearch().GetTimeoutMs())
+}
+
+// AskTimeout is the same for the answer to a question.
+func AskTimeout(ctx context.Context, asked int32) (time.Duration, error) {
+	return timeout(asked, Effective(ctx).GetAsk().GetTimeoutMs())
+}
+
+// timeout is what a request asks for, and standard when it says nothing.
+func timeout(asked, standard int32) (time.Duration, error) {
+	if asked < 0 || asked > MostTimeoutMS {
+		return 0, fault.Invalid("timeout_ms is between 1 and %d, or 0 for the standard", MostTimeoutMS)
+	}
+	return time.Duration(cmp.Or(asked, standard)) * time.Millisecond, nil
+}
+
 // validateSearch checks the search knobs.
 func validateSearch(s *settingsv1.Search) []error {
 	if s == nil {
@@ -793,6 +817,7 @@ func validateSearch(s *settingsv1.Search) []error {
 		errs = append(errs, errors.New("search.graph_weight must be between 0 and 2"))
 	}
 	errs = append(errs, inRange("search.limit", s.Limit, 1, 500)...)
+	errs = append(errs, inRange("search.timeout_ms", s.TimeoutMs, 1, MostTimeoutMS)...)
 	return errs
 }
 
@@ -808,6 +833,7 @@ func validateRest(st *settingsv1.Settings) []error {
 	}
 	if ask := st.GetAsk(); ask != nil {
 		errs = append(errs, inRange("ask.passages", ask.Passages, 0, 100)...)
+		errs = append(errs, inRange("ask.timeout_ms", ask.TimeoutMs, 1, MostTimeoutMS)...)
 	}
 	errs = append(errs, oneOf("extraction.read_new", ex.ReadNew, ReadNew)...)
 	errs = append(errs, inRange("extraction.readings", ex.Readings, 1, 9)...)
