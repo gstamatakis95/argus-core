@@ -36,6 +36,10 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **See what is usually known and missing here.** The page of an entity lists the properties that most things of its class have and it has not.
 - New calls of `OntologyService`: `Checkup`, `SetAside` and `GetUses`. New ops of `EditOntology`: `phase_out` and `set_good_for`. `TeamService/ListWork` takes the kind `aged`, `GetEntity` answers with `missing`, and each property of a class in `GetPage` with `known`.
 
+### Guides
+
+- **Every algorithm is explained**, from fact extraction to taxonomies: what it does step by step, the numbers it starts with and why. [The guide](docs/pages/algorithms.html), with a short version in the README.
+
 ### Models
 
 - **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Models a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).
