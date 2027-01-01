@@ -5239,6 +5239,7 @@ const (
 	overviewPassages = 100
 	mostGroups       = 24
 	standardGroups   = 10 // the most groups when the question does not say how many
+	groupWords       = 3  // words in the name of a group without entities
 	groupNames       = 2  // entities in the name of a group
 	groupLines       = 3  // sources of a group that the text shows, the others are in the citations
 	groupSnippet     = 200
@@ -5248,7 +5249,9 @@ const (
 // museums for "what does the collection say about each kind of politician".
 var plainWords = wordSet(`different various main major common often general overall whole kind kinds type types sort sorts
 say says said saying tell tells told talk talks talking mention mentions mentioned describe explain summarise summarize
-summary overview topic topics theme themes collection corpus source sources document documents`)
+summary overview topic topics theme themes collection corpus source sources document documents
+not does did been were have had will would can could its his her hers their them they he she we our you your who which
+this that these those than then also such other others into only after before when where while`)
 
 // subject are the words of the question that say what an overview is about, or all of it when it has none.
 func (r *run) subject() string {
@@ -5264,7 +5267,7 @@ func (r *run) subject() string {
 
 // Grouper puts what was read for one question into groups. Groups of an index that is kept can take its place.
 type Grouper interface {
-	// Group gives every hit a group, and words that tell each group from the others. Groups count from 0 and none is
+	// Group gives every hit a group, and words that tell each group from the others, the best first. Groups count from 0 and none is
 	// empty. There may be fewer than asked for.
 	Group(ctx context.Context, hits []Hit, groups int) (of []int, words [][]string, err error)
 }
@@ -5525,7 +5528,8 @@ func (r *run) overviewGroup(part []finding, names []Name, words []string) {
 		title = append(title, e.Name)
 	}
 	if len(title) == 0 {
-		title = words
+		words = slices.DeleteFunc(slices.Clone(words), func(w string) bool { return stopWords[w] || plainWords[w] })
+		title = words[:min(groupWords, len(words))]
 	}
 	g.Name = orStr(strings.Join(title, ", "), "What was found")
 	lines := []string{"", fmt.Sprintf("**%s** (%s from %s)", g.Name, kinds(g.Facts, g.Passages, ""),

@@ -3127,8 +3127,8 @@ func (g hitGroups) Group(ctx context.Context, hits []ask.Hit, groups int) ([]int
 	return of, words, nil
 }
 
-// wordsOfGroup is how many words name a group without entities.
-const wordsOfGroup = 3
+// wordsOfGroup is how many words tell a group from the others. Ask names it by some of them.
+const wordsOfGroup = 12
 
 // readings is Ask's port to how far the reading of the sources got.
 type readings struct{ d *Domains }
