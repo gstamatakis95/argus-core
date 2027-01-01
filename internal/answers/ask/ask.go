@@ -6473,9 +6473,10 @@ func (a *Asker) searchTool(ctx context.Context, in args, models *commonv1.Models
 	if err != nil {
 		return nil, err
 	}
-	return a.B.Search(ctx, search.Request{Q: in.str("query"), Ranking: k, Kinds: in.strs("kinds"), Mode: orStr(in.str("mode"),
-		"hybrid"), Limit: clamp(in.num("limit", 10), 1, 50), BudgetTokens: in.num("budget_tokens", 0),
-		When: search.When{ValidAt: in.str("valid_at"), TxAt: in.str("tx_at")}, Trace: in.flag("trace"),
+	return a.B.Search(ctx, search.Request{Q: in.str("query"), Ranking: k, Kinds: in.strs("kinds"),
+		Mode: orStr(in.str("mode"), "hybrid"), Limit: clamp(in.num("limit", 10), 1, 50),
+		BudgetTokens: in.num("budget_tokens", 0),
+		When:         search.When{ValidAt: in.str("valid_at"), TxAt: in.str("tx_at")}, Trace: in.flag("trace"),
 		Models: models})
 }
 

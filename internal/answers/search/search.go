@@ -1960,8 +1960,8 @@ func kindOf(k string) string {
 // answer runs one hybrid search.
 func (b *Bound) answer(ctx context.Context, m *searchv1.SearchRequest) (*searchv1.SearchResponse, error) {
 	req := Request{Q: m.GetQuery(), Mode: m.GetMode(), Limit: min(int(m.GetLimit()), mostResults),
-		Filters: filtersOf(m), Ranking: m.GetRanking(), Center: m.GetCenter(), Models: m.GetModels(), Trace: m.GetTrace(),
-		BudgetTokens: int(m.GetBudgetTokens()), When: When{ValidAt: m.GetValidAt(),
+		Filters: filtersOf(m), Ranking: m.GetRanking(), Center: m.GetCenter(), Models: m.GetModels(),
+		Trace: m.GetTrace(), BudgetTokens: int(m.GetBudgetTokens()), When: When{ValidAt: m.GetValidAt(),
 			TxAt: m.GetTxAt(), ValidFrom: m.GetValidFrom(), ValidTo: m.GetValidTo()}}
 	if req.Limit <= 0 {
 		req.Limit = int(kset.Effective(ctx).GetSearch().GetLimit())
@@ -2963,8 +2963,8 @@ type recipe struct {
 // defaultScopes are the kinds a search covers when none is asked for.
 var defaultScopes = []string{"entities", "facts", "chunks", "schema"}
 
-// recipes are the ways of searching by name. The one for Ask keeps only entities near: many facts are about a thing that
-// nothing links to its owner, such as the date of "Ann's hike", and a question that names Ann has to find them too.
+// recipes are the ways of searching by name. The one for Ask keeps only entities near: many facts are about a thing
+// that nothing links to its owner, such as the date of "Ann's hike". A question that names Ann has to find them too.
 var recipes = map[string]recipe{
 	"flat": {Name: "flat", Methods: []string{"bm25", "vector"}, Scopes: defaultScopes, Reranker: "none", Limit: 10,
 		KeepNear: "none", FanOut: 50, Pool: 50, VectorWeight: 0.5},
@@ -3022,9 +3022,10 @@ func settingsOf(k *settingsv1.Ranking, forAsk bool) *settingsv1.Settings {
 	if k == nil {
 		return nil
 	}
-	out := &settingsv1.Settings{Search: &settingsv1.Search{Recipe: given(k.Recipe), Reranker: given(k.Reranker), MaxHops: k.MaxHops, FanOut: k.FanOut,
-		Anchors: k.Anchors, GraphWeight: k.GraphWeight, VectorWeight: k.VectorWeight,
-		KeepNear: given(k.KeepNear), Candidates: k.Candidates}}
+	out := &settingsv1.Settings{Search: &settingsv1.Search{Recipe: given(k.Recipe), Reranker: given(k.Reranker),
+		MaxHops: k.MaxHops, FanOut: k.FanOut, Anchors: k.Anchors, GraphWeight: k.GraphWeight,
+		VectorWeight: k.VectorWeight,
+		KeepNear:     given(k.KeepNear), Candidates: k.Candidates}}
 	if forAsk {
 		out.Search.Recipe, out.Ask = nil, &settingsv1.Ask{Recipe: given(k.Recipe)}
 	}
