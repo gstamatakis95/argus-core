@@ -43,6 +43,7 @@ async function tests({ page, open, here, calm, press, button, field, dialog, say
   await press("Change", rows.first())
   await dialog.getByRole("link", { name: "compare presets" }).click()
   await check("a question leads to comparing presets", () => here() === "#/compare", here())
+  await calm()
   await open(set.replace(/^#\//, ""))
   await press("Import", page.locator(".toolbar"))
   await field("File", dialog).setInputFiles({ name: "q.csv", mimeType: "text/csv", buffer: Buffer.from("question,answer,facts,unknown\nWho founded Nobody Inc?,,,yes\nWhich plan is Nobody Inc on?,Apex,Nobody Inc | subscribes to | Apex,\n") })

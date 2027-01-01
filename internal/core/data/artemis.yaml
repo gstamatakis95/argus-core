@@ -748,7 +748,7 @@ tour:
     shows: ["Progress, trust and history"]
   - part: Keep it right
     title: Test the answers
-    text: Twelve questions with what is right. Run them again after you changed something.
+    text: Twelve questions with what is right. Rules answer from facts alone, so some that rest on a passage fail until a model helps.
     open: {view: tests}
     shows: [Answer tests]
   - part: Keep it right
@@ -764,7 +764,7 @@ tour:
   - part: Keep it right
     title: Try other settings on twelve questions
     text: Two presets search the same questions. Each line shows where the right source came with one and with the other.
-    open: {view: compare, query: {b: flat}}
+    open: {view: compare}
     shows: [Presets]
   - part: Keep it right
     title: Say what matters to you
