@@ -83,6 +83,13 @@ var book = draw.Book{
 	"ontology-speed":       {Wide: ontologySpeed, Phone: ontologySpeedPhone},
 	"planned-change":       {Wide: plannedChange, Phone: plannedChangePhone},
 	"algorithm-steps":      {Wide: algorithmSteps, Phone: algorithmStepsPhone},
+	"algorithm-map":        {Wide: algorithmMap, Phone: algorithmMapPhone},
+	"algorithm-facts":      inRow("From a text to a fact", algorithmFacts),
+	"algorithm-ontology":   inRow("From words to an ontology", algorithmOntology),
+	"algorithm-patterns":   inRow("From texts to a pattern", algorithmPatterns),
+	"algorithm-topics":     inRow("From patterns to topics", algorithmTopics),
+	"algorithm-merge":      {Wide: algorithmMerge, Phone: algorithmMergePhone},
+	"algorithm-search":     {Wide: algorithmSearch, Phone: algorithmSearchPhone},
 	"algorithm-decides":    {Wide: algorithmDecides, Phone: algorithmDecidesPhone},
 	"reading-help":         {Wide: readingDiagram, Phone: readingDiagramPhone},
 	"reading-scores":       {Wide: readingScores, Phone: readingScoresPhone},
@@ -543,6 +550,182 @@ func algorithmDecidesPhone(p *phone) {
 		p.Pair(draw.Plain, []string{"Respect people", "what they fixed stays"},
 			[]string{"Undo", "any change, any time"})
 	})
+}
+
+// How the algorithms work, in docs/pages/algorithms.html.
+
+// algorithmKinds are the kinds of work, and the algorithms of each.
+var algorithmKinds = [6][]string{
+	{"Read texts", "Chunks by structure", "Hearst patterns", "Gleaning and voting", "Word alignment of quotes",
+		"Logistic regression"},
+	{"Build the ontology", "Support counts", "Union-find", "Jaccard similarity", "Weighted parents, no circles",
+		"Lowest common ancestor"},
+	{"Keep the graph right", "Blocking", "Ratcliff and Obershelp", "Adamic-Adar", "Edit distance",
+		"Bitemporal versions"},
+	{"Search and walk", "BM25", "Nearest vectors", "Breadth-first search", "Reciprocal Rank Fusion",
+		"Maximal Marginal Relevance"},
+	{"Group documents", "MinHash with LSH", "Average linkage", "Spherical k-means, Ward", "TF-IDF",
+		"Multidimensional scaling"},
+	{"Check and conclude", "Active learning", "Bayesian regression", "OWL 2 EL and RL", "Hitting set tree", "SHACL"},
+}
+
+// algorithmMap shows all kinds of work with their algorithms.
+func algorithmMap() *canvas {
+	c := draw.New(960, 430, "Six kinds of work, and the algorithms of each")
+	for i, k := range algorithmKinds {
+		c.Box(30+float64(i%3)*306, 30+float64(i/3)*190, 288, 176, draw.Agent, k[0], k[1:]...)
+	}
+	return c
+}
+
+// algorithmMapPhone is algorithmMap for a phone.
+func algorithmMapPhone(p *phone) {
+	for _, k := range algorithmKinds {
+		p.Box(draw.Agent, k[0], k[1:]...)
+	}
+}
+
+// stage is one step of an algorithm that is drawn as a row: its colour, its name and what it does.
+type stage struct {
+	tone draw.Tone
+	name string
+	does []string
+}
+
+// inRow draws five stages from left to right.
+func inRow(title string, all []stage) draw.Diagram {
+	return draw.Diagram{Wide: func() *canvas {
+		c := draw.New(960, 180, title)
+		for i, s := range all {
+			b := c.Box(16+float64(i)*190, 20, 168, 140, s.tone, s.name, s.does...)
+			if i > 0 {
+				c.Across("", pt{X: b.X - 22, Y: 90}, b.X)
+			}
+		}
+		return c
+	}, Phone: func(p *phone) {
+		for i, s := range all {
+			if i > 0 {
+				p.Down("")
+			}
+			p.Box(s.tone, s.name, s.does...)
+		}
+	}}
+}
+
+// algorithmFacts are the steps from a text to a fact.
+var algorithmFacts = []stage{
+	{draw.Source, "Cut", []string{"4,800 characters at most, between turns and headings"}},
+	{draw.Agent, "Read", []string{"patterns and word lists, or a model that reads 3 times"}},
+	{draw.Agent, "Hold against the text", []string{"no quote, no fact"}},
+	{draw.Agent, "Fit to the ontology", []string{"by name, then by cosine from 0.8"}},
+	{draw.Store, "Keep", []string{"below 0.75 it is marked for review"}},
+}
+
+// algorithmOntology are the steps from words to an ontology.
+var algorithmOntology = []stage{
+	{draw.Source, "Count", []string{"a class needs 2 examples in 2 documents"}},
+	{draw.Agent, "Join words", []string{"client and customer share 80% of their examples"}},
+	{draw.Agent, "Build the tree", []string{"enterprise plan goes under plan"}},
+	{draw.Agent, "Join properties", []string{"works at and employed by connect the same pairs"}},
+	{draw.Store, "Vote", []string{"what 2 of 3 readings have stays"}},
+}
+
+// algorithmPatterns are the steps from texts to a pattern.
+var algorithmPatterns = []stage{
+	{draw.Source, "Two reports", []string{"Error 3107 on db-07", "Error 4812 on db-12"}},
+	{draw.Agent, "Blank out", []string{"Error _ on _", "both have one wording now"}},
+	{draw.Agent, "Find partners", []string{"MinHash of 64 numbers, looked up by 16 keys"}},
+	{draw.Agent, "Measure and link", []string{"runs of 3 words, average linkage"}},
+	{draw.Store, "Cut the tree", []string{"at a distance of 0.4", "each branch is a pattern"}},
+}
+
+// algorithmTopics are the steps from patterns to topics.
+var algorithmTopics = []stage{
+	{draw.Source, "Vectors", []string{"one for each pattern, of its meaning or its words"}},
+	{draw.Agent, "How many?", []string{"try 2 to 40, take the clearest silhouette"}},
+	{draw.Agent, "Small groups", []string{"k-means makes 4 for each topic"}},
+	{draw.Agent, "Merge", []string{"Ward joins the two that lose the least"}},
+	{draw.Store, "Settle", []string{"every text goes to the nearest centre"}},
+}
+
+// mergeOutcomes are what becomes of a pair, and when.
+var mergeOutcomes = [3][2]string{
+	{"Merge", "name from 0.85 and shared from 0.5, or the same key"},
+	{"Ask a person", "score from 0.55"},
+	{"Keep apart", "anything else, or a veto"},
+}
+
+// outcomeTones are their colours.
+var outcomeTones = [3]draw.Tone{draw.Store, draw.People, draw.Quiet}
+
+// algorithmMerge shows how a pair of names is scored and decided.
+func algorithmMerge() *canvas {
+	c := draw.New(960, 320, "The score of two names, and what becomes of them")
+	a := c.Box(30, 60, 170, 70, draw.Source, "ACME Corp.", "in a contract")
+	b := c.Box(30, 190, 170, 70, draw.Source, "Acme", "in a call")
+	name := c.Box(260, 50, 250, 90, draw.Agent, "The name, 0.6", "the same without Corp., so 0.97")
+	company := c.Box(260, 180, 250, 90, draw.Agent, "What they share, 0.4",
+		"both are linked to Ann Lee and the Pro plan")
+	c.Across("", a.Right(0), name.X)
+	c.Across("", b.Right(0), company.X)
+	for i, o := range mergeOutcomes {
+		c.Box(620, 20+float64(i)*98, 310, 84, outcomeTones[i], o[0], o[1])
+	}
+	c.Rule(name.Right(0), pt{X: 560, Y: name.Y + 45})
+	c.Rule(company.Right(0), pt{X: 560, Y: company.Y + 45})
+	c.Rule(pt{X: 560, Y: 62}, pt{X: 560, Y: 258})
+	for i := range mergeOutcomes {
+		c.Across("", pt{X: 560, Y: 62 + float64(i)*98}, 620)
+	}
+	return c
+}
+
+// algorithmMergePhone is algorithmMerge for a phone.
+func algorithmMergePhone(p *phone) {
+	p.Pair(draw.Source, []string{"ACME Corp.", "in a contract"}, []string{"Acme", "in a call"})
+	p.Down("")
+	p.Box(draw.Agent, "The name, 0.6", "the same without Corp., so 0.97")
+	p.Box(draw.Agent, "What they share, 0.4", "both are linked to Ann Lee and the Pro plan")
+	p.Down("")
+	for i, o := range mergeOutcomes {
+		p.Box(outcomeTones[i], o[0], o[1])
+	}
+}
+
+// searchLists are the three ways to search, and what each is good at.
+var searchLists = [3][2]string{
+	{"BM25", "finds the words"},
+	{"Nearest vectors", "find the meaning, or the spelling"},
+	{"Links from the anchors", "find what is connected"},
+}
+
+// algorithmSearch shows three lists that become one.
+func algorithmSearch() *canvas {
+	c := draw.New(960, 330, "Three lists are fused by rank, then reranked")
+	q := c.Box(20, 115, 160, 90, draw.People, "The question", "“Who runs the Acme account?”")
+	fuse := c.Box(505, 105, 190, 110, draw.Agent, "Rank fusion", "weight divided by 60 plus the place, summed up")
+	for i, s := range searchLists {
+		b := c.Box(230, 20+float64(i)*100, 220, 90, draw.Agent, s[0], s[1])
+		c.Rule(q.Right(0), b.Left(0))
+		c.Rule(b.Right(0), fuse.Left(float64(i-1)*30))
+	}
+	last := c.Box(735, 105, 205, 110, draw.Store, "Rerank", "what covers most of the question comes first")
+	c.Across("", fuse.Right(0), last.X)
+	return c
+}
+
+// algorithmSearchPhone is algorithmSearch for a phone.
+func algorithmSearchPhone(p *phone) {
+	p.Box(draw.People, "The question", "“Who runs the Acme account?”")
+	p.Down("")
+	for _, s := range searchLists {
+		p.Box(draw.Agent, s[0], s[1])
+	}
+	p.Down("")
+	p.Box(draw.Agent, "Rank fusion", "weight divided by 60 plus the place, summed up")
+	p.Down("")
+	p.Box(draw.Store, "Rerank", "what covers most of the question comes first")
 }
 
 // The drawings of benchmarks/README.md: the loop of one change, several loops at once, and

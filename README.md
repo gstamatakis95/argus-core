@@ -58,6 +58,29 @@ GitHub shows the links into `docs/pages` as source. The program has the same gui
 
 Read [how it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) for the four stages behind this picture.
 
+### The algorithms
+
+Nearly everything Argus does is a well-known algorithm that runs without a language model. A model can help with most of it, and it never has the last word. [The guide](docs/pages/algorithms.html) explains each one step by step, with its numbers and the reasons for them.
+
+<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/algorithm-map-phone.svg">
+<img src="docs/diagrams/algorithm-map.svg" alt="Six kinds of work, from reading texts to keeping the graph right, and the algorithms of each"></picture>
+
+| What | How |
+| --- | --- |
+| [Fact extraction](docs/pages/algorithms.html#fact-extraction) | Hearst patterns and open relation extraction, or a model that reads three times. Each quote is aligned with its source. Logistic regression turns your reviews into confidence |
+| [The ontology](docs/pages/algorithms.html#building-the-ontology) | Extract, define, canonicalize: support counts, union-find for synonyms, weighted parents without circles, a majority over three readings |
+| [Entity resolution](docs/pages/algorithms.html#entity-resolution) | Blocking, Ratcliff and Obershelp similarity of names, Adamic-Adar weights for shared neighbours, vetoes |
+| [Repeats, contradictions, time](docs/pages/algorithms.html#facts-that-repeat-or-change) | Edit distance, timelines of single values, interval union, bitemporal versions |
+| [Search](docs/pages/algorithms.html#search-and-ranking) | Full text search of Postgres with BM25, cosine of vectors with pgvector (HNSW), and distance in the graph, joined with Reciprocal Rank Fusion, then reranked |
+| [Graph traversal](docs/pages/algorithms.html#graph-traversal) | Breadth-first search from what the question names, as a recursive query in Postgres, at any point in time |
+| [Clusters: patterns](docs/pages/algorithms.html#patterns) | MinHash with locality-sensitive hashing, weighted Jaccard distance, average linkage |
+| [Clusters: topics](docs/pages/algorithms.html#topics) | Spherical k-means with k-means++, merged by Ward's criterion, a silhouette to find their number |
+| [Taxonomies](docs/pages/algorithms.html#taxonomies) | The same grouping level by level, then a nearest centroid classifier over TF-IDF that walks down the tree |
+| [Review order](docs/pages/algorithms.html#what-to-review-first) | Active learning with Bayesian logistic regression, and random spot checks |
+| [The reasoner](docs/pages/algorithms.html#the-reasoner) | OWL 2 EL saturation, OWL 2 RL forward chaining, hitting set trees for the smallest proofs, SHACL |
+
+Each step can be [swapped or tuned by name](docs/pages/algorithms.html#swap-one).
+
 ## Try it in two minutes
 
 You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/).
@@ -138,7 +161,7 @@ These need no code. They stand in [`argus.yaml`](https://argus-docs.argus-wiki.w
 | [Model of each step](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#choosing-a-model) | a small one reads, a strong one decides on merges | yes |
 | Which provider serves it | first your own server, then Anthropic when it fails | the provider, yes. The order to try them in, no |
 | [Cost](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#keeping-the-cost-down) | a budget per run, requests and tokens per minute, prices | the budget, yes. Limits per namespace |
-| [Algorithms](https://argus-docs.argus-wiki.workers.dev/docs/algorithms/) | how entities are joined, from which score, or how results are ranked | yes |
+| [Algorithms](docs/pages/algorithms.html#swap-one) | how entities are joined, from which score, or how results are ranked | yes |
 | [Guidance](docs/pages/guidance.html) | "Always note prices and deadlines." | yes. For one request, on how answers read |
 | [Prompts](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/#reading-and-changing-the-prompts) | your own version of any prompt file | no |
 | [Review](https://argus-docs.argus-wiki.workers.dev/docs/review/) | whether changes wait for a person, and from which confidence they do not | yes |
