@@ -811,6 +811,8 @@ tour:
 
 elsewhere:
   Evidence needed: It counts when new files are read. Press the button on the screen Ontology to see what other limits mean for this sample.
+  Commands in Claude Code: They run in Claude Code. Connect it under Connect an agent, then type /argus-brief Artemis III.
+  Links and exact numbers: Tools of agents. Connect one, then ask it how many astronauts there are for each mission.
   Large loads: A command. The guide loads the photo records of this sample with it.
   Kafka: It needs a queue of yours. The guide sends the photo records of this sample through one.
   Samples: It is what you are in.

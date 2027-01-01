@@ -562,7 +562,7 @@ func TestAnAgentLeavesAPersonsWordAlone(t *testing.T) {
 	}
 }
 
-// TestAddDocuments adds several documents in one call: what is wrong with one is said beside it, and the rest is stored.
+// TestAddDocuments adds several documents in one call: one that is refused says why, and the rest is stored.
 func TestAddDocuments(t *testing.T) {
 	u := newUndoing(t)
 	text := func(ref, content string) map[string]any { return map[string]any{"ref": ref, "content": content} }

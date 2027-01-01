@@ -7722,7 +7722,8 @@ type toolFn func(ctx context.Context, in args, models *commonv1.Models) (any, er
 func (a *Asker) tools() map[string]toolFn {
 	return map[string]toolFn{askTool: a.askGraph, "search": a.searchTool, "search_facts": a.searchFacts,
 		"neighbours": a.neighbours, "facts_as_of": a.factsAsOf, "search_entities": a.searchEntities,
-		"count": a.count, "fact_history": a.factHistory, "entity_timeline": a.entityTimeline, "what_changed": a.whatChanged,
+		"count": a.count, "fact_history": a.factHistory, "entity_timeline": a.entityTimeline,
+		"what_changed":   a.whatChanged,
 		"facts_in_range": a.factsInRange, "diff_points": a.diffPoints}
 }
 
@@ -8139,29 +8140,13 @@ type numbered struct {
 // count counts over every fact on record, by a class, a value or time. Without any of these and without properties it
 // counts the entities of each class.
 func (a *Asker) count(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
-	vctx, during, err := spanned(ctx, in)
-	if err != nil {
-		return nil, err
-	}
 	_, lab, err := a.labelsNow(ctx)
 	if err != nil {
 		return nil, err
 	}
-	q := knowledge.TallyQuery{During: during, Properties: in.strs("property_ids"), Every: in.str("every"),
-		Values: in.str("by") == byValue, Least: in.flag("least")}
-	if q.Every != "" && in.str("valid_from") == "" && in.str("valid_to") == "" && in.str("valid_at") == "" {
-		q.During = knowledge.During{Past: true}
-	}
-	if q.Values && len(q.Properties) == 0 {
-		return nil, fault.Invalid("by value needs property_ids: the properties whose values are counted")
-	}
-	if q.Of, err = lab.familyOf(in.str("of")); err != nil {
+	vctx, q, err := lab.tallyOf(ctx, in)
+	if err != nil {
 		return nil, err
-	}
-	if !q.Values {
-		if q.By, err = lab.familyOf(in.str("by")); err != nil {
-			return nil, err
-		}
 	}
 	if q.By == nil && !q.Values && q.Every == "" && len(q.Properties) == 0 {
 		return a.countKinds(vctx, lab, q, clamp(in.num("limit", countRows), 1, maxListed))
@@ -8186,6 +8171,27 @@ func (a *Asker) count(ctx context.Context, in args, _ *commonv1.Models) (any, er
 
 // byValue counts by the values or the objects of facts instead of by a class.
 const byValue = "value"
+
+// tallyOf reads what a call of count asks for, and the context to count in.
+func (l *labels) tallyOf(ctx context.Context, in args) (context.Context, knowledge.TallyQuery, error) {
+	q := knowledge.TallyQuery{Properties: in.strs("property_ids"), Every: in.str("every"),
+		Values: in.str("by") == byValue, Least: in.flag("least")}
+	var err error
+	if ctx, q.During, err = spanned(ctx, in); err != nil {
+		return nil, q, err
+	}
+	if q.Every != "" && in.str("valid_from")+in.str("valid_to")+in.str("valid_at") == "" {
+		q.During = knowledge.During{Past: true}
+	}
+	if q.Values && len(q.Properties) == 0 {
+		return nil, q, fault.Invalid("by value needs property_ids: the properties whose values are counted")
+	}
+	if q.Of, err = l.familyOf(in.str("of")); err != nil || q.Values {
+		return ctx, q, err
+	}
+	q.By, err = l.familyOf(in.str("by"))
+	return ctx, q, err
+}
 
 // familyOf are the ids of the class that a text names and those below it, nil when there is no text.
 func (l *labels) familyOf(said string) (map[string]bool, error) {

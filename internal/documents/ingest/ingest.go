@@ -1328,14 +1328,10 @@ func (g *Ingest) putDocuments(ctx context.Context, m *ingestv1.PutDocumentsReque
 	for _, d := range m.GetDocuments() {
 		one := &ingestv1.Stored{Ref: d.GetRef()}
 		out.Documents = append(out.Documents, one)
-		got, err := &ingestv1.PutDocumentResponse{}, error(nil)
-		switch {
-		case d.GetScope() != nil:
-			err = fault.Invalid("all documents of a call go where the call goes, so give no scope for one of them")
-		case seen[d.GetRef()]:
-			err = fault.Invalid("another document of this call has the same ref")
-		default:
-			got, err = g.putDocument(ctx, d)
+		got, err := (*ingestv1.PutDocumentResponse)(nil), fault.Invalid("another document here has the same ref")
+		if !seen[d.GetRef()] {
+			got, err = g.putDocument(ctx, &ingestv1.PutDocumentRequest{Format: d.GetFormat(), Content: d.GetContent(),
+				Ref: d.GetRef(), Title: d.GetTitle(), Meta: d.GetMeta(), Kind: d.GetKind(), Blocks: d.GetBlocks()})
 		}
 		if err != nil && fault.KindOf(err) == nil || ctx.Err() != nil {
 			return nil, cmp.Or(ctx.Err(), err)

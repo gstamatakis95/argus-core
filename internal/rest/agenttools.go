@@ -1,4 +1,5 @@
-// The agent tools that read across domains: the ontology, one entity, how two are connected, the review queue, the numbers of the service and
+// The agent tools that read across domains: the ontology, one entity, how two are connected, the review queue, the
+// numbers of the service and
 // SPARQL. Each answers with what the matching call serves, cut to what an agent needs. They only read: what an agent
 // wants to change goes through the tools of internal/knowledge/review. Names, descriptions and input schemas are in
 // agenttools.json.
@@ -68,7 +69,8 @@ func (graphTools) Tools() []tool.Tool {
 // error.
 func (t graphTools) Call(ctx context.Context, name string, raw []byte) (any, error) {
 	run, ok := map[string]func(context.Context, graphArgs) (any, error){"get_ontology": t.ontology,
-		"get_entity": t.entity, "find_paths": t.paths, "review_queue": t.queue, "service_metrics": t.metrics, "sparql": t.sparql}[name]
+		"get_entity": t.entity, "find_paths": t.paths, "review_queue": t.queue,
+		"service_metrics": t.metrics, "sparql": t.sparql}[name]
 	if !ok {
 		return nil, tool.Unknown(name)
 	}

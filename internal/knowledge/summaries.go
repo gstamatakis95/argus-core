@@ -1789,19 +1789,25 @@ func (ks *kinds) pair(g store.Group) (ends, bool) {
 		return (ks.by == nil || ks.by[by.ID]) && (ks.of == nil || ks.of[of.ID])
 	}
 	switch {
-	case ks.q.Every != "" && ks.by == nil && ks.of == nil && !ks.q.Values:
-		return ends{of: Tallied{ID: s.ID + " " + o.ID, Value: o.Value}}, true
 	case ks.q.Every != "" && ks.by == nil && !ks.q.Values:
-		if !ks.of[o.ID] {
-			o = s
-		}
-		return ends{of: o}, ks.of[o.ID]
+		return ks.byTime(s, o)
 	case ks.q.Values:
 		return ends{by: o, of: s}, fits(o, s)
 	case fits(s, o):
 		return ends{by: s, of: o}, true
 	}
 	return ends{by: o, of: s}, o.ID != "" && fits(o, s)
+}
+
+// byTime says what a fact counts when only time gets a number: its end that is in the family, or itself.
+func (ks *kinds) byTime(s, o Tallied) (ends, bool) {
+	switch {
+	case ks.of == nil:
+		return ends{of: Tallied{ID: s.ID + " " + o.ID, Value: o.Value}}, true
+	case ks.of[o.ID]:
+		return ends{of: o}, true
+	}
+	return ends{of: s}, ks.of[s.ID]
 }
 
 // bucketOf is the stretch of time that a day or an instant lies in.
