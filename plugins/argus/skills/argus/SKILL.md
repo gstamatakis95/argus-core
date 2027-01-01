@@ -10,13 +10,14 @@ Argus holds facts that were read from calls, tickets and documents. Each fact ha
 ## Answer a question
 
 1. **Start with `ask_graph`.** Give it the question in plain words. It answers with numbered facts, their ids and quotes, and most questions end here.
-2. **If the question is about everything, ask for an overview.** "What do customers complain about" names nothing to look up. Set `overview: true` on `ask_graph`: it returns many more facts and passages in groups, at no cost. No model judged them, so read them, leave out what does not fit, and say how much was read.
-3. **If the answer is broad or not what was asked, narrow it.** `search_entities` finds the id of a thing by a part of its name. `facts_as_of` with that `subject_id` lists what is known about it. `get_ontology` lists the kinds and properties, so you know what can be asked.
-4. **If it takes several searches or a conclusion, ask with Reflect.** Run `read_operation` with the operation `ask_question` and `mode` as `reflect`. It is slower and may cost money, so use it when the plain answer falls short. Statements marked `concluded` were worked out by a model, so say that.
-5. **If somebody asks for a brief, look for a live document first.** `read_operation` with `list_live_documents`, then `get_live_document`. If its state says stale, say that it is out of date. When people will need the same page again, offer to describe one with `save_live_document`.
-6. **For words in a source, use `search`** with `kinds: ["chunks"]` and a small `limit`. `detail: "full"` adds scores and ids, which you rarely need.
-7. **Say where it comes from.** Quote the source and name its title. Never add what the facts do not say.
-8. **Say so when it is not on record.** An empty answer is an answer. Do not fill the gap from memory.
+2. **Never count search results.** For "how many", "which has the most", "the highest", "the latest" or "how many per customer", put the question to `ask_graph` in those words: it counts every fact on record. If the question names one thing as well, use `sparql`.
+3. **If the question is about everything, ask for an overview.** "What do customers complain about" names nothing to look up. Set `overview: true` on `ask_graph`: it returns many more facts and passages in groups, at no cost. No model judged them, so read them, leave out what does not fit, and say how much was read. If the question is about how things hang together, set `themes: true` instead: it answers from groups of closely linked entities. `read_operation` with `list_themes` and `get_theme` shows them one by one. With a model set up and a person who accepts the cost, the operation `ask_question` with `judge: true` and the mode `overview` or `themes` scores every group and writes one answer.
+4. **If the answer is broad or not what was asked, narrow it.** `search_entities` finds the id of a thing by a part of its name. `facts_as_of` with that `subject_id` lists what is known about it. `get_ontology` lists the kinds and properties, so you know what can be asked.
+5. **If it takes several searches or a conclusion, ask with Reflect.** Run `read_operation` with the operation `ask_question` and `mode` as `reflect`. It is slower and may cost money, so use it when the plain answer falls short. Statements marked `concluded` were worked out by a model, so say that.
+6. **If somebody asks for a brief, look for a live document first.** `read_operation` with `list_live_documents`, then `get_live_document`. If its state says stale, say that it is out of date. When people will need the same page again, offer to describe one with `save_live_document`.
+7. **For words in a source, use `search`** with `kinds: ["chunks"]` and a small `limit`. `detail: "full"` adds scores and ids, which you rarely need.
+8. **Say where it comes from.** Quote the source and name its title. Never add what the facts do not say.
+9. **Say so when it is not on record.** An empty answer is an answer. Do not fill the gap from memory.
 
 Look at the review status before you rely on a fact. `ACCEPTED` and `REVIEWED` were seen by a person. `UNREVIEWED` was not, so say that when much depends on it. A fact can also be a denial, such as "does not use".
 

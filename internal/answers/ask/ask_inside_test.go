@@ -3,6 +3,7 @@
 package ask
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -112,9 +113,9 @@ func TestAnUnknownNameIsNotReadAsAnother(t *testing.T) {
 		{"how many big accounts do we have", statusPartial, "**8** accounts"},
 		{"how many seats do clients have", statusAnswered, "**8** facts"},
 		{"does anyone use bulk export", statusAnswered, "**Bulk Export**"},
-		{"what is the seat count of each account", statusAnswered, "**8** facts"},
-		{"which account has the most seats", statusPartial, "**8** facts"},
-		{"top 5 accounts by seats", statusPartial, "**8** facts"},
+		{"what is the seat count of each account", statusAnswered, "**8** accounts"},
+		{"which account has the most seats", statusAnswered, "**Brightwater Energy** comes first"},
+		{"top 5 accounts by seats", statusAnswered, "And 3 more"},
 		{"Which accounts do not use bulk export?", statusPartial, "**Bulk Export**"},
 		{"has juniper retail renewed", statusPartial, "**Juniper Retail**"},
 		{"Which accounts subscribed to Summit in July 2026?", statusPartial, "in July 2026"},
@@ -144,7 +145,7 @@ func TestWordsThatAreNotUsed(t *testing.T) {
 	}
 	for q, want := range map[string]string{
 		"How many open tickets are there?":       "open",
-		"Who owns the most tickets?":             "most",
+		"Who owns the most tickets?":             "",
 		"Which tickets were opened by accounts?": "",
 		"Which accounts have more than 5 seats?": "",
 	} {
@@ -175,5 +176,29 @@ func TestDatesInValues(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: %q, want %q", text, got, want)
 		}
+	}
+}
+
+// TestSizes reads how large a value is, with its unit, whatever way it is written.
+func TestSizes(t *testing.T) {
+	r := &run{today: date(2026, 12, 17)}
+	for text, want := range map[string]string{"$2.89 billion": "2890000000 USD", "1,200 euros": "1200 EUR",
+		"75k":                  "75000 ",
+		"approximately 10-day": "864000 time", "3 days and 4 hours": "273600 time",
+		"1.4 million miles": "1400000 miles",
+		"nothing":           "no", "12 seats": "12 seats", "5 m": "5 m", "£3m": "3000000 GBP"} {
+		size, unit, ok := r.sizeOf(&standing{}, text)
+		got := fmt.Sprintf("%.0f %s", size, unit)
+		if !ok {
+			got = "no"
+		}
+		if got != want {
+			t.Errorf("%s is %q, want %q", text, got, want)
+		}
+	}
+	early, _, _ := r.sizeOf(&standing{dates: true}, "no earlier than 2025")
+	late, _, _ := r.sizeOf(&standing{dates: true}, "Nov. 16, 2026")
+	if _, _, ok := r.sizeOf(&standing{dates: true}, "soon"); ok || early == 0 || early >= late {
+		t.Errorf("dates are %v and %v", early, late)
 	}
 }

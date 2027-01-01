@@ -2,7 +2,7 @@
 // speaks the chat completions protocol of OpenAI on this machine: it sets the temperature to 0 and a seed, pins what
 // -with says for a model, and keeps every answer on disk. The second run of the same benchmark gets the kept answers
 // and costs nothing. With -vary a request that comes again in one run gets another seed. Only the proxy needs the key,
-// which it reads from OPENROUTER_API_KEY.
+// which it reads from the file that -key-file names.
 package main
 
 import (
@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/benchmarks/replay"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 )
 
 // tries is how often a request is sent when the provider is busy.
@@ -90,7 +91,7 @@ type reply struct {
 
 // main serves until it is stopped.
 func main() {
-	p := &proxy{with: fields{}, came: map[string]int{}, wait: 5 * time.Second, key: os.Getenv("OPENROUTER_API_KEY")}
+	p := &proxy{with: fields{}, came: map[string]int{}, wait: 5 * time.Second}
 	addr := flag.String("addr", "127.0.0.1:8099", "where to listen")
 	flag.StringVar(&p.upstream, "upstream", "https://openrouter.ai/api/v1", "the API to ask")
 	flag.StringVar(&p.dir, "answers", ".argus/proxy", "folder of the kept answers")
@@ -98,7 +99,12 @@ func main() {
 	flag.BoolVar(&p.vary, "vary", false, "give a request that comes again the next seed, and so a new answer")
 	budget := flag.Float64("budget", 1, "dollars this run may spend, kept answers are free")
 	flag.Var(p.with, "with", `parameters for a model, model={"provider": {"only": ["..."]}} (repeatable)`)
+	file := flag.String("key-file", "~/.argus/openrouter.key", "the file with the key of the API")
 	flag.Parse()
+	var err error
+	if p.key, err = config.Credential(*file, "-key-file"); err != nil {
+		log.Fatal(err)
+	}
 	p.budget = replay.NewBudget(*budget)
 	srv := &http.Server{Addr: *addr, Handler: p, ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("listening on http://%s/v1", *addr)

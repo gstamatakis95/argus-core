@@ -11,9 +11,12 @@ import (
 	"maps"
 	"net/http/httptest"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,6 +34,8 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 )
 
@@ -957,6 +962,304 @@ func TestOverviewOfThePast(t *testing.T) {
 	}
 }
 
+// graphThemes reads the themes of the test graph.
+type graphThemes struct{ k *knowledge.Knowledge }
+
+// Themes lists them.
+func (g graphThemes) Themes(ctx context.Context, at bitemporal.Point, q knowledge.ThemeQuery) (*knowledge.ThemeList,
+	error) {
+	return g.k.ListThemes(store.WithView(ctx, at), q)
+}
+
+// Theme reports on one.
+func (g graphThemes) Theme(ctx context.Context, at bitemporal.Point, id string) (*knowledge.ThemeReport, error) {
+	return g.k.Theme(store.WithView(ctx, at), id)
+}
+
+// Within finds those of some entities.
+func (g graphThemes) Within(ctx context.Context, at bitemporal.Point, level int, ids []string) (map[string]string,
+	error) {
+	return g.k.ThemesAt(store.WithView(ctx, at), level, ids)
+}
+
+// TestThemes answers from the groups of linked entities: with the facts found for the question, scored from 0 to 100,
+// and with what the themes say when the question has no subject.
+func TestThemes(t *testing.T) {
+	env, a := open(t)
+	a.Themes = graphThemes{env.K}
+	for _, q := range []string{aboutAll, "What are the main themes?"} {
+		out := answered(env.Ctx, t, a, q, "themes", ask.Options{})
+		o := out.Overview
+		if o == nil || len(o.Groups) == 0 || len(o.Levels) == 0 || o.Facts == 0 || o.Passages != 0 || out.Broad {
+			t.Fatalf("%s: the themes are %+v, %v", q, o, out.Answer)
+		}
+		if g := o.Groups[0]; g.ThemeID == "" || g.Score != 100 || g.Size < 2 || g.Name == "" {
+			t.Errorf("%s: the first theme is %+v", q, g)
+		}
+		citesInOrder(t, out)
+	}
+}
+
+// TestThemesLimits keeps to the level and the number of themes that a question asks for, and refuses what makes no
+// sense.
+func TestThemesLimits(t *testing.T) {
+	env, a := open(t)
+	deep, below, off := 9, -1, false
+	r := ask.Request{Question: "What are the main themes?", Today: today, Mode: "themes"}
+	refused := func(o ask.Options) bool {
+		r.Options = o
+		_, err := a.Ask(env.Ctx, r)
+		return errors.Is(err, fault.ErrInvalid)
+	}
+	if !refused(ask.Options{}) {
+		t.Error("themes are read where there are none")
+	}
+	a.Themes = graphThemes{env.K}
+	if !refused(ask.Options{Level: &below}) || !refused(ask.Options{Facts: &off}) {
+		t.Error("a level below 0 or an answer without facts is taken")
+	}
+	out := answered(env.Ctx, t, a, r.Question, "themes", ask.Options{Level: &deep, Groups: 1})
+	if o := out.Overview; len(o.Groups) != 1 || o.Level != len(o.Levels)-1 {
+		t.Errorf("one theme of the finest level: %+v", o)
+	}
+}
+
+// weigher stands in for a model that judges groups. Score is what a group gets, by its text. It rests each point on the
+// first source of the group, and the answer on the sources of the best point.
+type weigher struct {
+	score   func(group string) int
+	join    map[string]any // what it answers in the second stage, nil for the best point
+	lies    bool           // it names a source that it was not given
+	fails   string         // the step that fails
+	slow    string         // the step that works until the time is over
+	mu      sync.Mutex
+	weighed []string // the groups it was shown
+	joined  int
+}
+
+// Generate judges groups or writes the answer.
+func (g *weigher) Generate(ctx context.Context, r *gatewayv1.GenerateRequest) (*gatewayv1.GenerateResponse, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	step, text := r.GetContext().GetStep(), r.GetMessages()[0].GetContent()[0].GetText()
+	if step == g.slow {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if step == g.fails {
+		return nil, errors.New("no")
+	}
+	first := func(s string) any {
+		n, _ := strconv.Atoi(regexp.MustCompile(`\[(\d+)\]`).FindStringSubmatch(s)[1])
+		return n
+	}
+	reply := g.join
+	if step == "weigh" {
+		points := []any{}
+		for _, x := range strings.Split("\n"+text, "\nGroup ")[1:] {
+			no, body, _ := strings.Cut(x, ": ")
+			n, _ := strconv.Atoi(no)
+			g.weighed = append(g.weighed, body)
+			source := first(body)
+			if g.lies {
+				source = 9999
+			}
+			points = append(points, map[string]any{"group": n, "text": "Point of " + strings.Split(body, "\n")[0],
+				"score": g.score(body), "sources": []any{source}})
+		}
+		reply = map[string]any{"points": points}
+	} else {
+		g.joined++
+		if reply == nil {
+			reply = wrote("All in all it is so.", first(text))
+		}
+	}
+	st, err := structpb.NewStruct(reply)
+	return &gatewayv1.GenerateResponse{Structured: st, Model: "fake",
+		Usage: &gatewayv1.Usage{InputTokens: 100, OutputTokens: 10, CostUsd: 0.001}}, err
+}
+
+// judged asks with a stand-in for the model.
+func judged(t *testing.T, mode string, g *weigher, o ask.Options) *ask.Answer {
+	t.Helper()
+	env, a := open(t)
+	a.Gen, a.Groups, a.Themes, o.Judge = g, &byKind{}, graphThemes{env.K}, true
+	return answered(env.Ctx, t, a, aboutAll, mode, o)
+}
+
+// always gives every group the same score.
+func always(n int) func(string) int { return func(string) int { return n } }
+
+// TestJudgedOverview has a model score the groups, drop one and write the answer from the best points.
+func TestJudgedOverview(t *testing.T) {
+	g := &weigher{}
+	g.score = func(string) int { return 40 * (len(g.weighed) - 1) }
+	out := judged(t, "overview", g, ask.Options{Groups: 2})
+	o := out.Overview
+	got := fmt.Sprint(out.Writer, " ", out.Model, " ", out.Status, " ", o.Weighed, len(o.Groups), g.joined, out.Rounds,
+		" ", out.CostUSD)
+	if got != "model fake answered 2 1 1 2 0.002" {
+		t.Fatalf("%s: %q, %+v", got, out.Answer, o)
+	}
+	if x := o.Groups[0]; x.Score != 40 || fmt.Sprint(x.Points[0].Citations) != "[1]" ||
+		out.Answer != "All in all it is so [1]." {
+		t.Errorf("%q from %+v", out.Answer, x)
+	}
+	citesInOrder(t, out)
+	if all := strings.Join(out.Notes, " "); strings.Contains(all, "No model") || !strings.Contains(all, "kept 1") {
+		t.Errorf("the notes say %q", out.Notes)
+	}
+}
+
+// nested puts one broad theme above those of the test graph.
+type nested struct{ graphThemes }
+
+// Themes lists the broad one, or those inside it.
+func (n nested) Themes(ctx context.Context, at bitemporal.Point, q knowledge.ThemeQuery) (*knowledge.ThemeList,
+	error) {
+	level := q.Level
+	q.Level = 0
+	l, err := n.graphThemes.Themes(ctx, at, q)
+	if err != nil {
+		return nil, err
+	}
+	l.Levels = append([]int{1}, l.Levels...)
+	if level == 0 {
+		l.Items, l.Total = []knowledge.Theme{{ID: "all", Title: "All of it"}}, 1
+	}
+	return l, nil
+}
+
+// Theme reports on the broad one with the findings of the first inside it.
+func (n nested) Theme(ctx context.Context, at bitemporal.Point, id string) (*knowledge.ThemeReport, error) {
+	if id != "all" {
+		return n.graphThemes.Theme(ctx, at, id)
+	}
+	l, err := n.graphThemes.Themes(ctx, at, knowledge.ThemeQuery{})
+	if err != nil {
+		return nil, err
+	}
+	t, err := n.graphThemes.Theme(ctx, at, l.Items[0].ID)
+	t.ID, t.Title, t.Inside = "all", "All of it", l.Items
+	return t, err
+}
+
+// Within finds everything in the broad one.
+func (n nested) Within(ctx context.Context, at bitemporal.Point, level int, ids []string) (map[string]string, error) {
+	if level > 0 {
+		return n.graphThemes.Within(ctx, at, 0, ids)
+	}
+	out := map[string]string{}
+	for _, id := range ids {
+		out[id] = "all"
+	}
+	return out, nil
+}
+
+// TestJudgedThemes opens only the themes that help, and puts the finer ones in their place.
+func TestJudgedThemes(t *testing.T) {
+	env, a := open(t)
+	a.Themes = nested{graphThemes{env.K}}
+	get := func(level *int, score func(string) int) (*ask.Answer, *weigher) {
+		g := &weigher{score: score}
+		a.Gen = g
+		return answered(env.Ctx, t, a, aboutAll, "themes", ask.Options{Judge: true, Level: level}), g
+	}
+	if out, g := get(nil, always(0)); out.Status != "none" || out.Overview != nil || len(g.weighed)+g.joined != 1 {
+		t.Errorf("nothing helps, but it read %d themes and says %q", len(g.weighed), out.Answer)
+	}
+	out, g := get(nil, always(70))
+	o := out.Overview
+	if len(g.weighed) != 1+o.Levels[1] || o.Weighed != len(g.weighed) || o.Level != 1 || len(o.Groups) != o.Levels[1] {
+		t.Errorf("%d themes were judged of levels %v, and %d kept", len(g.weighed), o.Levels, len(o.Groups))
+	}
+	citesInOrder(t, out)
+	broad := func(text string) int {
+		if strings.HasPrefix(text, "All of it") {
+			return 50
+		}
+		return 0
+	}
+	if o := first(get(nil, broad)).Overview; len(o.Groups) != 1 || o.Groups[0].ThemeID != "all" {
+		t.Errorf("only the broad theme helps, and it kept %+v", o.Groups)
+	}
+	level := 0
+	if out, g := get(&level, always(70)); len(g.weighed) != 1 || len(out.Overview.Groups) != 1 {
+		t.Errorf("one level was asked for, and %d themes were judged", len(g.weighed))
+	}
+}
+
+// first is the first of two values.
+func first[A, B any](a A, _ B) A { return a }
+
+// TestJudgeFailures keeps the answer by rules when the model fails or makes up sources, and the best points when only
+// the answer does not come.
+func TestJudgeFailures(t *testing.T) {
+	for name, c := range map[string]struct {
+		g      *weigher
+		o      ask.Options
+		writer string
+		says   string
+	}{
+		"no points":    {&weigher{score: always(50), fails: "weigh"}, ask.Options{}, "rules", "could not be used"},
+		"small budget": {&weigher{score: always(50)}, ask.Options{Tokens: 10}, "rules", "token budget"},
+		"no answer":    {&weigher{score: always(50), fails: "answer"}, ask.Options{}, "model", "best points"},
+		"made up":      {&weigher{score: always(50), join: wrote("So.", 9999)}, ask.Options{}, "model", "did not keep"},
+	} {
+		out := judged(t, "overview", c.g, c.o)
+		if out.Writer != c.writer || !strings.Contains(out.WriterNote, c.says) || len(out.Citations) == 0 {
+			t.Errorf("%s: written by %s, %q", name, out.Writer, out.WriterNote)
+		}
+		citesInOrder(t, out)
+	}
+	if lied := judged(t, "overview", &weigher{score: always(50), lies: true}, ask.Options{}); lied.Status != "none" {
+		t.Errorf("points without a source are believed: %q", lied.Answer)
+	}
+	env, a := open(t)
+	a.Groups = &byKind{}
+	if out := answered(env.Ctx, t, a, aboutAll, "overview", ask.Options{Judge: true}); out.Writer != "rules" ||
+		!strings.Contains(out.WriterNote, "No model is configured") {
+		t.Errorf("without a model: %s, %q", out.Writer, out.WriterNote)
+	}
+}
+
+// TestStandings puts things in order over every fact: counted, compared by a value or a date, for each, and the fewest.
+func TestStandings(t *testing.T) {
+	env, a := open(t)
+	for _, c := range []struct {
+		q, status string
+		says      []string
+		rows      int
+	}{
+		{"Which account has the most seats?", "answered", []string{"**Brightwater Energy** comes first", "849 [1]",
+			"And 3 more", "Every value of"}, 5},
+		{"top 2 accounts by seats", "answered", []string{"**Oakhaven Analytics**: 690 [2]", "And 6 more"}, 2},
+		{"Which account has the fewest seats?", "answered", []string{"comes last by “seat count”"}, 5},
+		{"What is the most common plan?", "answered", []string{"**Scale**: 3 [1] [2] [3]", "**Launch**: 1"}, 4},
+		{"Which plan do the fewest accounts have?", "answered", []string{"**Launch** comes last by number of"}, 4},
+		{"How many features per account?", "answered", []string{"accounts with any feature:"}, 6},
+		{"Which account uses the most features in March 2026?", "answered", []string{"in March 2026",
+			"different features"}, 4},
+		{"Which account has the most tickets?", "none", []string{"No account on record has any ticket."}, 0},
+		{"Which account has the most unhappy tickets?", "none", []string{"No account on record has any ticket."}, 0},
+		{"Which accounts have at least 500 seats?", "answered", []string{"690"}, 0},
+	} {
+		out := answered(env.Ctx, t, a, c.q, "", ask.Options{})
+		rows := 0
+		if out.Standing != nil {
+			rows = len(out.Standing.Rows)
+		}
+		if out.Status != c.status || rows != c.rows {
+			t.Errorf("%s: %s with %d rows, %s", c.q, out.Status, rows, out.Answer)
+		}
+		for _, says := range c.says {
+			if !strings.Contains(out.Answer+strings.Join(out.Notes, " "), says) {
+				t.Errorf("%s: no %q in %s %q", c.q, says, out.Answer, out.Notes)
+			}
+		}
+	}
+}
+
 // endless is a model that works until its caller gives up.
 type endless struct{}
 
@@ -998,6 +1301,59 @@ func TestAQuestionRunsOutOfTime(t *testing.T) {
 			if said := fmt.Sprint(out); err != nil || !strings.Contains(said, "timeout_ms is between") {
 				t.Errorf("%s with %s: %v %v", tool, limit, out, err)
 			}
+		}
+	}
+}
+
+// TestStandingsMatchTheFacts counts the same as going through all facts one by one.
+func TestStandingsMatchTheFacts(t *testing.T) {
+	env, a := open(t)
+	out := answered(env.Ctx, t, a, "How many features per account?", "", ask.Options{})
+	facts, _, err := a.B.Explorer().Facts(env.Ctx, search.FactQuery{PropertyID: "uses"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]map[string]bool{}
+	for _, f := range facts {
+		if to := string(f.ValidTo); f.AssertionStatus == "asserted" && (to == "" || to > today.Format(time.DateOnly)) {
+			if want[f.Subject.Name] == nil {
+				want[f.Subject.Name] = map[string]bool{}
+			}
+			want[f.Subject.Name][f.Object.ID] = true
+		}
+	}
+	if len(out.Standing.Rows) != len(want) {
+		t.Fatalf("%d rows, want %d", len(out.Standing.Rows), len(want))
+	}
+	for _, r := range out.Standing.Rows {
+		if int(r.N) != len(want[r.Name]) {
+			t.Errorf("%s has %v, want %d", r.Name, r.N, len(want[r.Name]))
+		}
+	}
+}
+
+// TestReflectCounts lets a model count over every fact instead of over what it found.
+func TestReflectCounts(t *testing.T) {
+	env, a := open(t)
+	out, g := reflectOn(t, env, a, ask.Request{Question: "Who is the largest customer?"},
+		call("count_facts", map[string]any{"count": "seats", "by": "account", "order": "highest", "limit": 1}),
+		call("count_facts", map[string]any{"count": "moons"}), call("answer", says("stated", 1)))
+	if said := strings.Join(g.last, "\n"); !strings.Contains(said, "Brightwater Energy: 849, sources [") ||
+		!strings.Contains(said, "Name a kind of thing") {
+		t.Errorf("the model was told %s", said)
+	}
+	if out.Writer != "model" || out.Standing != nil {
+		t.Errorf("answer by %s with %+v", out.Writer, out.Standing)
+	}
+}
+
+// TestAJudgeThatIsTooSlow keeps what was there when the time is over: the order of the rules, or the best points.
+func TestAJudgeThatIsTooSlow(t *testing.T) {
+	for slow, writer := range map[string]string{"weigh": "rules", "answer": "model"} {
+		out := judged(t, "overview", &weigher{score: always(50), slow: slow}, ask.Options{Timeout: time.Second})
+		if out.Writer != writer || len(out.Citations) == 0 || !strings.Contains(out.WriterNote, "time") ||
+			out.Stats.TookMS < 1000 {
+			t.Errorf("slow at %s: %+v", slow, out)
 		}
 	}
 }

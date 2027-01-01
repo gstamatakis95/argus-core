@@ -24,8 +24,9 @@ message AskRequest {
   string question = 2;
   string mode = 3;  // rules (standard, no model), model (a model words the answer, which costs), reflect (a model
                     // searches several times, combines what it found and marks its own conclusions, which costs more.
-                    // Without a model, one pass that gathers every kind of evidence) or overview (no model: many facts
-                    // and passages for a question about everything, in groups made on the spot)
+                    // Without a model, one pass that gathers every kind of evidence) overview (no model: many facts
+                    // and passages for a question about everything, in groups made on the spot) or themes (no model:
+                    // the themes of the whole graph, each rated for the question, and what the best ones say)
   string world = 4;  // the day in the world, or "now". Beats what the question says
   string known_at = 5;  // the instant whose knowledge answers, or "now". Beats what the question says
   repeated string ctx_entities = 6;  // the previous answer's context, for a follow-up
@@ -36,6 +37,9 @@ message AskRequest {
   argus.settings.v1.Ranking ranking = 11;  // how its searches find and order things
   argus.settings.v1.Guide guidance = 12;  // how a model answers this question, on top of the guidance of the namespace
   argus.common.v1.Models models = 13;
+  optional int32 level = 14;  // themes: the level to read, 0 is the broadest. Standard: the first one with enough themes
+  bool judge = 15;  // overview and themes: a model reads the groups, scores what each says about the question, drops those
+                    // that do not help, and writes the answer from the best, which costs. Standard: no
 }
 
 // AnswerMode is how much work goes into the answers of a test run.
@@ -115,6 +119,27 @@ message Answer {
   int32 output_tokens = 21;  // what the models wrote, all calls together
   Overview overview = 22;  // overview only: what was read, in groups
   bool broad = 23;  // the question names nothing on record, so an overview may serve it better
+  Standing standing = 24;  // what has the most, the highest or how many of something, in order
+}
+
+// Standing puts things in order by a number. Every fact is counted or compared, not only those that a search finds.
+message Standing {
+  string what = 1;  // what was counted or compared
+  string by = 2;    // the kind of thing in the rows, empty for any
+  bool least = 3;   // the smallest first
+  bool sizes = 4;   // the numbers are values on record, not counts
+  int32 total = 5;  // how many things have a number
+  int32 none = 6;   // how many of the kind have nothing
+  repeated StandingRow rows = 7;
+}
+
+// StandingRow is one thing with its number.
+message StandingRow {
+  string id = 1;    // of the entity, empty for a plain value
+  string name = 2;
+  double n = 3;
+  string value = 4;  // the number as it is on record
+  repeated int32 citations = 5;  // the sources of the first facts behind it
 }
 
 // Overview counts what an overview read, and holds its groups. Groups are made for the one question and kept nowhere.
@@ -123,7 +148,10 @@ message Overview {
   int32 passages = 2;
   int32 documents = 3;
   bool more = 4;  // the limits kept it from reading further
-  repeated Group groups = 5;  // the one with the best source first
+  repeated Group groups = 5;  // the one with the best source first, or the theme that scores best
+  repeated int32 levels = 6;  // themes only: how many themes each level has, the broadest first
+  int32 level = 7;  // themes only: the level that was read, with judge the finest that was reached
+  int32 weighed = 8;  // with judge: how many groups or themes the model judged
 }
 
 // Group is a part of an overview: sources that are about the same.
@@ -134,6 +162,17 @@ message Group {
   int32 passages = 4;
   int32 documents = 5;
   repeated int32 citations = 6;  // the numbers of its sources, the best first
+  string theme_id = 7;  // the theme it is, empty for a group that was made for the question
+  double score = 8;  // themes, and groups with judge: how much it says about the question, 0 to 100
+  int32 size = 9;  // themes only: how many entities are in it
+  repeated Point points = 10;  // with judge: what the model read in it, the best first
+}
+
+// Point is one thing that a group says about the question, as a model read it.
+message Point {
+  string text = 1;
+  double score = 2;  // how much it helps to answer, 0 to 100
+  repeated int32 citations = 3;  // the numbers of the sources it rests on
 }
 
 // Said is one sentence of a reflected answer: stated in its sources, concluded from them, or missing on record.

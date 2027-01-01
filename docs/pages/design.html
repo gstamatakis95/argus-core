@@ -10,7 +10,7 @@
 <tbody>
 <tr><td>Get data in</td><td>Drop files on any screen, paste a text or connect an agent, watch them being read, look at what was found</td><td><code>#/overview</code>, <code>#/sources</code>, <code>#/connect</code>, <code>#/automations</code></td></tr>
 <tr><td>Check it</td><td>See what waits for you, take the most useful fact first, decide, go on to the next one</td><td><code>#/review</code>, <code>#/inbox</code>, <code>#/alerts</code>, <code>#/quality</code>, <code>#/tests</code>, <code>#/trust</code>, <code>#/history</code></td></tr>
-<tr><td>Find an answer</td><td>Ask, or search with <code>/</code>. Open the quote behind the answer. Go back to another day</td><td><code>#/ask</code>, <code>#/search</code>, <code>#/entities</code>, <code>#/facts</code>, <code>#/graph</code>, <code>#/timeline</code>, <code>#/records</code>, <code>#/clusters</code>, <code>#/taxonomies</code>, <code>#/live</code>, <code>#/reasoner</code></td></tr>
+<tr><td>Find an answer</td><td>Ask, or search with <code>/</code>. Open the quote behind the answer. Go back to another day</td><td><code>#/ask</code>, <code>#/search</code>, <code>#/entities</code>, <code>#/facts</code>, <code>#/graph</code>, <code>#/themes</code>, <code>#/timeline</code>, <code>#/records</code>, <code>#/clusters</code>, <code>#/taxonomies</code>, <code>#/live</code>, <code>#/reasoner</code></td></tr>
 <tr><td>Shape the ontology</td><td>Look at the map, rename it, join what is the same, take apart what is not, see where it does not fit the facts, talk big changes over</td><td><code>#/ontology</code>, <code>#/glossary</code>, <code>#/merge</code>, <code>#/split</code>, <code>#/checkup</code>, <code>#/proposals</code></td></tr>
 <tr><td>Set up the team</td><td>Add people and agents, say who looks after what, register models, tell them how you speak</td><td><code>#/people</code>, <code>#/models</code>, <code>#/guidance</code>, <code>#/discussions</code></td></tr>
 </tbody>
@@ -114,7 +114,7 @@
 <li><code>make ui</code> runs all of them, four at a time. <code>make ui S="all-facts smoke"</code> runs two, and says nothing about unused controls.</li>
 <li>A new suite is a file in <code>tests/ui</code>. Start from <code>person</code> of <code>tests/ui/lib/person.js</code>, which has the hands: <code>press</code>, <code>field</code>, <code>says</code>, <code>closes</code>, <code>undo</code>, <code>links</code>.</li>
 <li><code>make pictures</code> takes every screenshot of the workbench in the guides and the README again, after a change of the look. <code>make pictures P=workbench/entity</code> takes one. A new picture gets a scene in <code>tests/ui/pictures/take.js</code> and its file in <code>docs/docs.go</code>.</li>
-<li>A walk of chance says its seed. <code>UI_SEED=7 UI_STEPS=900 make ui S=all-combined</code> repeats one or makes it longer.</li>
+<li>A walk of chance says its seed. <code>make ui S="--seed 7 --steps 900 all-combined"</code> repeats one or makes it longer.</li>
 </ul>
 
 <h2 id="what-checks-this">What checks this</h2>

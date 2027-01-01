@@ -30,7 +30,24 @@ function tidy(text) {
   return { groups: orders.length > 1 ? [{ name: "Orders", about: "Tickets about an order.", labels: orders }] : [] }
 }
 
+// Every group of an overview and every theme says its first fact. The first ones score best, and the third helps nothing.
+function weigh(text) {
+  return { points: text.split(/^Group (?=\d+: )/m).slice(1).flatMap(g => factsIn(g).slice(0, 1).map(f => {
+    const group = parseInt(g)
+    return { group, text: f.text, score: group === 3 ? 0 : Math.max(5, 95 - 10 * group), sources: f.sources }
+  })) }
+}
+
+// The answer to a broad question is the best points.
+const join = text => ({ enough: true, look_for: [], statements: [...text.matchAll(/^- score \d+, from ".*?": (.+?) \[(\d+)\]/gm)].slice(0, 2).map(([, said, n]) => ({ text: `${said}.`, sources: [+n], absent: false })) })
+
+// The report of a theme tells its first two facts.
+const report = () => ({ title: "What the stand-in read", summary: "These belong together.", rating: 7, why: "Many facts say so.", findings: [1, 2].map(n => ({ text: `Fact ${n} is here.`, facts: [n] })) })
+
 function answer(text) {
+  if (text.startsWith("The theme: ")) return report()
+  if (/^Group \d+: /m.test(text)) return weigh(text)
+  if (text.includes("\nPoints:\n")) return join(text)
   if (text.includes("A sample of the documents")) return { labels: labels(["Refunds"]) }
   if (text.includes("The labels there are:")) return sort(text)
   if (text.startsWith("Sorted by")) return tidy(text)

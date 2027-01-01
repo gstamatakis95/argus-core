@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -69,6 +70,7 @@ type Asker struct {
 	Reads Reads            // how far the reading of the sources got, nil when that is not known
 
 	Groups Grouper // groups what an overview read, nil to leave it in one
+	Themes Themer  // the themes of the graph, nil when there are none
 }
 
 // Request is one question and the point it is asked at.
@@ -128,6 +130,9 @@ type run struct {
 	timeline *Timeline
 	more     *More
 	overview *Overview
+	hits     []finding // the facts found to score the themes
+	unjudged string    // the note that no model judged an overview
+	standing *Standing
 	vectors  map[string][]float32 // of what was found for an overview, by id
 	first    string
 	interp   Interpretation
@@ -139,6 +144,7 @@ type run struct {
 	cand     []Fact
 	pids     map[string]bool
 	relaxed  bool
+	sampled  bool // the facts to count are only those that a search found
 	shown    bool // passages are listed already
 	lx       *lexicon
 	unsure   []string // sentences on parts of the question that may have been meant in another way
@@ -186,8 +192,12 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 		req.Watch.Plan(r.interp)
 	}
 	answer := r.answer
-	if req.Mode == overviewMode && !r.tooEarly() {
+	switch {
+	case r.tooEarly():
+	case req.Mode == overviewMode:
 		answer = r.overviewOf
+	case req.Mode == themesMode:
+		answer = r.themesOf
 	}
 	out, err := answer()
 	if err == nil && r.lacks(out) {
@@ -677,6 +687,9 @@ func (r *run) special() (*Answer, bool, error) {
 	case r.intent == "changes":
 		out, err := r.changes()
 		return out, true, err
+	case r.orders():
+		out, err := r.stands()
+		return out, true, err
 	case r.lists():
 		out, err := r.entityList()
 		return out, true, err
@@ -685,6 +698,11 @@ func (r *run) special() (*Answer, bool, error) {
 	}
 	out, err := r.finish()
 	return out, true, err
+}
+
+// orders tells whether the question wants things put in order.
+func (r *run) orders() bool {
+	return r.u.standing != nil && r.due == nil && r.u.Filter == nil && r.intent == "lookup"
 }
 
 // lists tells whether the question asks for the things of a kind and nothing else.
@@ -786,7 +804,8 @@ func (r *run) finish() (*Answer, error) {
 	}
 	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
 		Status: r.status, Interpretation: r.interp, Citations: basic.OrEmpty(r.cites.list), Compare: r.compare,
-		Overview: r.overview, Broad: r.broad(), Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous),
+		Overview: r.overview, Standing: r.standing, Broad: r.broad(),
+		Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous),
 		Notes: basic.OrEmpty(r.notes), More: r.more,
 		Followups: basic.OrEmpty(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next,
 		Stats: stats,
@@ -796,18 +815,27 @@ func (r *run) finish() (*Answer, error) {
 		return out, r.reflect(out)
 	case r.req.Reflect:
 		out.WriterNote = r.whyRules() + " This is what one look at every kind of source gives."
+	case r.req.Judge:
+		r.judge(out)
+		err = r.recount(out)
 	case r.wantsModel():
 		r.rewrite(out)
-		if fault.Late(r.ctx) {
-			out.Stats.TookMS = r.took()
-			break
-		}
-		out.Stats, err = r.stats()
+		err = r.recount(out)
 	}
-	if r.req.Mode != overviewMode {
+	if !r.surveys() {
 		r.doubt(out)
 	}
 	return out, err
+}
+
+// recount counts again after a model has worked. When the time is over, only how long it took is new.
+func (r *run) recount(out *Answer) (err error) {
+	if fault.Late(r.ctx) {
+		out.Stats.TookMS = r.took()
+		return nil
+	}
+	out.Stats, err = r.stats()
+	return err
 }
 
 // Being unsure. An answer by rules counts as answered only when every part of the question was used. What was not used,
@@ -3580,8 +3608,8 @@ func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 // server.
 
 // Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect, Infer
-// adds what follows by logic, Docs are the live documents and Reads tells what was not read yet and Groups
-// groups what an overview read.
+// adds what follows by logic, Docs are the live documents and Reads tells what was not read yet, Groups
+// groups what an overview read and Themes are the groups of linked entities.
 type Handler struct {
 	S      *search.Service
 	Gen    llmgateway.Generator
@@ -3590,6 +3618,7 @@ type Handler struct {
 	Docs   Documents
 	Reads  Reads
 	Groups Grouper
+	Themes Themer
 	Extra  []tool.Set
 }
 
@@ -3620,7 +3649,7 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 		return ctx, nil, err
 	}
 	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs, Reads: h.Reads,
-		Groups: h.Groups}, nil
+		Groups: h.Groups, Themes: h.Themes}, nil
 }
 
 // requestOf reads an AskRequest, at the point in time that the call views.
@@ -3633,6 +3662,13 @@ func requestOf(ctx context.Context, m *askv1.AskRequest) (Request, error) {
 	}
 	if err := r.ReadMode(m.GetMode()); err != nil {
 		return r, err
+	}
+	if r.Judge = m.GetJudge(); r.Judge && m.GetMode() != overviewMode && m.GetMode() != themesMode {
+		return r, fault.Invalid("a model judges an overview or themes, so judge needs one of these modes")
+	}
+	if m.Level != nil {
+		level := int(m.GetLevel())
+		r.Level = &level
 	}
 	var err error
 	r.Today, err = DayOf(m.GetToday())
@@ -3936,6 +3972,7 @@ func (r *run) unanchored(point bool) error {
 	var err error
 	switch {
 	case r.tx == "" && r.vAt == "" && !r.period:
+		r.sampled = true
 		pool, err = r.foundFacts(r.q, basic.LimitOr(r.req.MaxFacts, maxCited), nil, r.when())
 	case point:
 		pool, err = r.rd.facts(r.ctx, r.vAt, r.tx, "live", mostRead, search.FactQuery{})
@@ -3943,6 +3980,7 @@ func (r *run) unanchored(point bool) error {
 		pool, err = r.rd.facts(r.ctx, "", r.tx, "all", mostRead, search.FactQuery{})
 	}
 	if err == nil && len(pool) == mostRead {
+		r.sampled = true
 		pool, err = r.foundFacts(r.q, 50, nil, r.when())
 	}
 	if err != nil {
@@ -3951,11 +3989,7 @@ func (r *run) unanchored(point bool) error {
 	if r.period || (!point && r.tx != "") {
 		pool = r.inScope(pool)
 	}
-	for _, f := range pool {
-		if basic.Overlap(r.kw, factWords(f)) {
-			r.cand = append(r.cand, f)
-		}
-	}
+	r.cand = slices.DeleteFunc(pool, func(f Fact) bool { return !basic.Overlap(r.kw, factWords(f)) })
 	return nil
 }
 
@@ -4525,6 +4559,10 @@ func (r *run) count() (*Answer, error) {
 		r.lines = append(r.lines, fmt.Sprintf("- %s [%d]%s.", sentence(f, r.past), r.cites.n(f, "answer"),
 			periodTail(f)))
 	}
+	if r.sampled {
+		r.unsure = append(r.unsure, "The question names no kind of thing and no property, so this counts only what "+
+			"the search found.")
+	}
 	if len(order) > most {
 		r.more = r.moreOf(len(order) - most)
 	}
@@ -4922,6 +4960,8 @@ type Options struct {
 	EvidenceTokens int                 // the most text a model is given as evidence
 	Rounds         int                 // how often a model may search before it has to answer
 	Groups         int                 // the groups of an overview
+	Judge          bool                // a model judges the groups of an overview or the themes, and writes the answer
+	Level          *int                // the level of the themes to read, nil to choose one
 	Ranking        *settingsv1.Ranking // how its searches find and order things
 	Timeout        time.Duration       // the most the answer may take
 }
@@ -4936,6 +4976,9 @@ func (o Options) Check() error {
 		if x.n < 0 || x.n > x.most {
 			return fault.Invalid("the limit of %s goes up to %d", x.name, x.most)
 		}
+	}
+	if o.Level != nil && *o.Level < 0 {
+		return fault.Invalid("the level of the themes cannot be below 0, which is the broadest")
 	}
 	if most := kset.MostTimeoutMS * time.Millisecond; o.Timeout < 0 || o.Timeout > most {
 		return fault.Invalid("an answer may take up to %s", basic.Spell(most))
@@ -5014,15 +5057,15 @@ func (o *Options) Choose(kinds []string, on bool) error {
 	return nil
 }
 
-// ReadMode sets who answers: rules, which is the standard, model, reflect or overview.
+// ReadMode sets who answers: rules, which is the standard, model, reflect, overview or themes.
 func (r *Request) ReadMode(mode string) error {
 	switch mode {
 	case "", "rules", "reflect":
 		r.Mode, r.Reflect = "rules", mode == "reflect"
-	case "model", overviewMode:
+	case "model", overviewMode, themesMode:
 		r.Mode = mode
 	default:
-		return fault.Invalid("mode is rules, model, reflect or overview")
+		return fault.Invalid("mode is rules, model, reflect, overview or themes")
 	}
 	return nil
 }
@@ -5278,7 +5321,10 @@ this that these those than then also such other others into only after before wh
 
 // subject are the words of the question that say what an overview is about, or all of it when it has none. What the
 // ontology calls the same is added, so "contracts" also finds the facts of the property "contract award".
-func (r *run) subject() string {
+func (r *run) subject() string { return orStr(r.topic(), r.q) }
+
+// topic is subject for a question that may have none, such as "what are the main themes".
+func (r *run) topic() string {
 	var out []string
 	for _, w := range strings.Fields(r.q) {
 		k := key(w)
@@ -5292,7 +5338,7 @@ func (r *run) subject() string {
 	for _, c := range r.u.Classes {
 		out = append(out, c.Label)
 	}
-	return orStr(strings.Join(out, " "), r.q)
+	return strings.Join(out, " ")
 }
 
 // Grouper puts what was read for one question into groups. Groups of an index that is kept can take its place.
@@ -5315,6 +5361,9 @@ type Overview struct {
 	Documents int             `json:"documents"`
 	More      bool            `json:"more"` // the limits kept it from reading further
 	Groups    []OverviewGroup `json:"groups"`
+	Levels    []int           `json:"levels,omitempty"`  // how many themes each level has, when themes were read
+	Level     int             `json:"level,omitempty"`   // the level of the themes that were read
+	Weighed   int             `json:"weighed,omitempty"` // how many groups or themes a model judged
 }
 
 // OverviewGroup is a part of an overview. Citations are the numbers of its sources, the best first.
@@ -5325,6 +5374,11 @@ type OverviewGroup struct {
 	Passages  int    `json:"passages"`
 	Documents int    `json:"documents"`
 	Citations []int  `json:"citations"`
+
+	ThemeID string  `json:"theme_id,omitempty"` // the theme that the group is
+	Score   float64 `json:"score,omitempty"`    // how much the theme says about the question, 0 to 100
+	Size    int     `json:"size,omitempty"`     // how many entities are in the theme
+	Points  []Point `json:"points,omitempty"`   // what a model read in it, the best first
 }
 
 // finding is a hit with what it is cited from: a fact or a passage.
@@ -5395,7 +5449,7 @@ func (r *run) overviewOf() (*Answer, error) {
 	for _, g := range order {
 		r.overviewGroup(parts[g], names[g], words[g])
 	}
-	r.notes = append(r.notes, "No model judged these sources. They are the closest to the words and the meaning of "+
+	r.byRules("No model judged these sources. They are the closest to the words and the meaning of " +
 		"the question, in the order of the search.")
 	return r.finish()
 }
@@ -5559,7 +5613,7 @@ func sameProperty(part []finding) string {
 	return part[0].fact.Property.Label
 }
 
-// overviewGroup writes one group and cites all of its sources. Of sources with the same words it shows one.
+// overviewGroup writes one group and cites all of its sources.
 func (r *run) overviewGroup(part []finding, names []Name, words []string) {
 	if len(names) == 0 && len(part) == 1 {
 		names = part[0].ends()
@@ -5580,6 +5634,14 @@ func (r *run) overviewGroup(part []finding, names []Name, words []string) {
 	g.Name = orStr(strings.Join(title, ", "), "What was found")
 	lines := []string{"", fmt.Sprintf("**%s** (%s from %s)", g.Name, kinds(g.Facts, g.Passages, ""),
 		several(g.Documents, "document"))}
+	shown, cited := r.listed(part)
+	r.lines = append(append(r.lines, lines...), shown...)
+	g.Citations = cited
+	r.overview.Groups = append(r.overview.Groups, g)
+}
+
+// listed writes the first sources of a group and cites all of them. Of sources with the same words it shows one.
+func (r *run) listed(part []finding) (lines []string, cited []int) {
 	shown := map[string]bool{}
 	for _, f := range part {
 		n, text := 0, ""
@@ -5590,7 +5652,7 @@ func (r *run) overviewGroup(part []finding, names []Name, words []string) {
 			text = "“" + textutil.Short(strings.Join(strings.Fields(r.cites.list[n-1].Evidence[0].Quote), " "),
 				groupSnippet) + "”"
 		}
-		g.Citations = append(g.Citations, n)
+		cited = append(cited, n)
 		if len(shown) < groupLines && !shown[text] {
 			shown[text] = true
 			lines = append(lines, fmt.Sprintf("- %s [%d].", text, n))
@@ -5599,17 +5661,800 @@ func (r *run) overviewGroup(part []finding, names []Name, words []string) {
 	if rest := len(part) - len(shown); rest > 0 {
 		lines = append(lines, fmt.Sprintf("- And %d more.", rest))
 	}
-	r.lines = append(r.lines, lines...)
-	r.overview.Groups = append(r.overview.Groups, g)
+	return lines, cited
 }
 
 // broad tells whether a question asks about everything: it names nothing on record and no number or date to look up, so
 // an overview may serve it better than the few facts that are closest to its words.
 func (r *run) broad() bool {
 	u := r.u
-	return r.req.Mode != overviewMode && !r.req.Reflect && r.intent == "lookup" && r.due == nil && !u.Count &&
+	return !r.surveys() && !r.req.Reflect && r.intent == "lookup" && r.due == nil && !u.Count &&
 		u.Filter == nil && len(u.Entities) == 0 && len(u.Ambiguous) == 0 && len(u.missing) == 0 && !r.tooEarly() &&
 		(r.status == statusNone || !r.lists())
+}
+
+// surveys tells whether the question asks for an overview, by what is alike or by themes.
+func (r *run) surveys() bool { return r.req.Mode == overviewMode || r.req.Mode == themesMode }
+
+// Themes: an answer from the groups of linked entities, in the two stages of the global search of GraphRAG. First every
+// theme of one level gives a partial answer and a score from 0 to 100 for how much it helps. Then the best partial
+// answers are joined. Without a model the score follows from the search: a theme scores by how many of the facts found
+// for the question lie in it, the first ones counting most. A question without a subject, such as "what is this all
+// about", has every theme tell its main findings, and the scores are the ratings of the themes.
+
+const (
+	themesMode = "themes"
+	// themeFacts is how many facts are read to score the themes.
+	themeFacts = 300
+	// rankHalf is how far down the list a fact counts half of the first one.
+	rankHalf = 20
+	// leastScore is the score below which a theme is left out.
+	leastScore = 5
+)
+
+// Themer reads the themes of the graph at a point.
+type Themer interface {
+	Themes(ctx context.Context, at bitemporal.Point, q knowledge.ThemeQuery) (*knowledge.ThemeList, error)
+	Theme(ctx context.Context, at bitemporal.Point, id string) (*knowledge.ThemeReport, error)
+	// Within gives the theme that each entity is in at a level, without those that are in none.
+	Within(ctx context.Context, at bitemporal.Point, level int, entities []string) (map[string]string, error)
+}
+
+// partial is what one theme gives to an answer.
+type partial struct {
+	id    string
+	score float64
+	found []finding
+}
+
+// themesOf answers from the themes.
+func (r *run) themesOf() (*Answer, error) {
+	r.shown = true
+	if r.a.Themes == nil || !yes(r.req.Facts, true) {
+		return nil, fault.Invalid("an answer by themes needs facts to rest on")
+	}
+	n := basic.LimitOr(r.req.Groups, standardGroups)
+	list, err := r.a.Themes.Themes(r.ctx, r.point(), knowledge.ThemeQuery{Limit: n})
+	if err != nil {
+		return nil, err
+	}
+	if len(list.Levels) == 0 {
+		r.status = statusNone
+		r.lines = append(r.lines, "There are no themes yet"+r.scope+", because no fact links two entities.")
+		return r.finish()
+	}
+	o := &Overview{Levels: list.Levels, Level: levelFor(list.Levels, n, r.req.Level)}
+	r.overview = o
+	parts, err := r.partials(o, n)
+	if err != nil {
+		return nil, err
+	}
+	if len(parts) == 0 {
+		r.status, r.overview = statusNone, nil
+		r.lines = append(r.lines, "No theme says anything about this"+r.scope+".")
+		return r.finish()
+	}
+	if err := r.joined(parts); err != nil {
+		return nil, err
+	}
+	if !list.Current {
+		r.notes = append(r.notes, "New facts have come in since the themes were last found. They join them shortly.")
+	}
+	return r.finish()
+}
+
+// levelFor is the level to read: the one that was asked for, else the broadest with enough themes to fill the answer.
+func levelFor(levels []int, n int, asked *int) int {
+	if asked != nil {
+		return min(*asked, len(levels)-1)
+	}
+	for level, have := range levels {
+		if have >= n {
+			return level
+		}
+	}
+	return len(levels) - 1
+}
+
+// partials is the first stage: what each theme of the level gives, and how much it helps, the best first.
+func (r *run) partials(o *Overview, n int) ([]partial, error) {
+	if r.topic() == "" {
+		list, err := r.a.Themes.Themes(r.ctx, r.point(), knowledge.ThemeQuery{Level: o.Level, Limit: n})
+		if err != nil {
+			return nil, err
+		}
+		out := make([]partial, len(list.Items))
+		for i, t := range list.Items {
+			out[i] = partial{id: t.ID, score: 10 * t.Rating}
+		}
+		r.byRules("The question names no subject, so these are the largest themes and what they say. " +
+			"No model judged them.")
+		return out, nil
+	}
+	facts, err := r.foundFacts(r.subject(), basic.LimitOr(r.req.MaxFacts, themeFacts), nil, r.when())
+	if err != nil {
+		return nil, err
+	}
+	for i := range facts {
+		r.hits = append(r.hits, finding{fact: &facts[i]})
+	}
+	o.More = len(facts) >= basic.LimitOr(r.req.MaxFacts, themeFacts)
+	out, loose, err := r.scored(o.Level)
+	if err != nil {
+		return nil, err
+	}
+	if loose > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%s found for the question %s in no theme, because no other entity is "+
+			"linked there.", several(loose, "fact"), isAre(loose)))
+	}
+	r.byRules("No model judged these themes. Each scores by how many of the facts found for the " +
+		"question lie in it, the first ones counting most.")
+	return out[:min(n, len(out))], nil
+}
+
+// scored are the themes of a level that hold facts found for the question. It counts the facts in none.
+func (r *run) scored(level int) ([]partial, int, error) {
+	ends := map[string]bool{}
+	for _, f := range r.hits {
+		for _, e := range f.ends() {
+			ends[e.ID] = true
+		}
+	}
+	if len(ends) == 0 {
+		return nil, len(r.hits), nil
+	}
+	in, err := r.a.Themes.Within(r.ctx, r.point(), level, basic.SortedKeys(ends))
+	out, loose := shareOut(r.hits, in)
+	return out, loose, err
+}
+
+// isAre is the verb for a number of things.
+func isAre(n int) string {
+	if n == 1 {
+		return "is"
+	}
+	return "are"
+}
+
+// shareOut shares findings out to the themes of their entities and scores each theme. It counts the findings that are
+// left over.
+func shareOut(found []finding, in map[string]string) (out []partial, loose int) {
+	at := map[string]int{}
+	for rank, f := range found {
+		theme := ""
+		for _, e := range f.ends() {
+			theme = orStr(theme, in[e.ID])
+		}
+		if theme == "" {
+			loose++
+			continue
+		}
+		i, ok := at[theme]
+		if !ok {
+			i = len(out)
+			at[theme], out = i, append(out, partial{id: theme})
+		}
+		out[i].found = append(out[i].found, f)
+		out[i].score += rankHalf / float64(rankHalf+rank)
+	}
+	most := 0.0
+	for _, p := range out {
+		most = max(most, p.score)
+	}
+	for i := range out {
+		out[i].score = math.Round(100 * out[i].score / most)
+	}
+	slices.SortStableFunc(out, func(a, b partial) int { return cmp.Compare(b.score, a.score) })
+	return slices.DeleteFunc(out, func(p partial) bool { return p.score < leastScore }), loose
+}
+
+// joined is the second stage: it writes the partial answers under each other, the best first.
+func (r *run) joined(parts []partial) error {
+	head := len(r.lines)
+	var all []finding
+	for _, p := range parts {
+		t, err := r.a.Themes.Theme(r.ctx, r.point(), p.id)
+		if err != nil {
+			return err
+		}
+		found, lines, cited := p.found, []string(nil), []int(nil)
+		if found == nil {
+			found, lines, cited, err = r.told(t)
+		} else {
+			lines, cited = r.listed(found)
+		}
+		if err != nil {
+			return err
+		}
+		all = append(all, found...)
+		r.themeGroup(t, p.score, found, lines, cited)
+	}
+	o := r.overview
+	o.Facts, _, o.Documents = tally(all)
+	line := fmt.Sprintf("Read **%s** from %s%s, in %s of %s.", several(o.Facts, "fact"),
+		several(o.Documents, "document"), r.scope, several(len(parts), "theme"), levelName(o.Level, len(o.Levels)))
+	r.lines = slices.Insert(r.lines, head, line)
+	if o.More {
+		r.notes = append(r.notes, "There may be more. A higher limit for facts reads further.")
+	}
+	return nil
+}
+
+// levelName says which of so many levels this is, as the screen Themes does.
+func levelName(level, of int) string {
+	switch {
+	case of == 1:
+		return "the only level"
+	case level == 0:
+		return "the broadest level"
+	case level == of-1:
+		return "the finest level"
+	}
+	return fmt.Sprintf("level %d", level)
+}
+
+// told are the main findings of a theme, each with the numbers of its facts.
+func (r *run) told(t *knowledge.ThemeReport) (found []finding, lines []string, cited []int, err error) {
+	for i, f := range t.Findings {
+		facts, err := r.rd.byIDs(r.ctx, f.FactIDs, r.tx)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		marks := ""
+		for j := range facts {
+			n := r.cites.n(facts[j], "context")
+			if !slices.Contains(cited, n) {
+				found, cited = append(found, finding{fact: &facts[j]}), append(cited, n)
+			}
+			if j < groupLines {
+				marks += fmt.Sprintf(" [%d]", n)
+			}
+		}
+		if i < groupLines && marks != "" {
+			lines = append(lines, fmt.Sprintf("- %s%s.", strings.TrimSuffix(f.Text, "."), marks))
+		}
+	}
+	if rest := len(t.Findings) - len(lines); rest > 0 && len(lines) == groupLines {
+		lines = append(lines, fmt.Sprintf("- And %d more.", rest))
+	}
+	return found, lines, cited, nil
+}
+
+// themeGroup writes what one theme gives.
+func (r *run) themeGroup(t *knowledge.ThemeReport, score float64, found []finding, lines []string, cited []int) {
+	g := OverviewGroup{Name: t.Title, Entities: []Name{}, ThemeID: t.ID, Score: score, Size: t.Size, Citations: cited}
+	g.Facts, _, g.Documents = tally(found)
+	r.lines = append(r.lines, "", fmt.Sprintf("**%s** (score %.0f, %s from %s)", g.Name, score,
+		several(g.Facts, "fact"), several(g.Documents, "document")))
+	r.lines = append(r.lines, lines...)
+	r.overview.Groups = append(r.overview.Groups, g)
+}
+
+// Judge: a model reads the groups of an overview or the themes, in the two stages of the global search of GraphRAG. The
+// rules answer first, and theirs stands when the model fails. Then the model reads the groups in batches and gives
+// points, each with a score from 0 to 100 and the sources it rests on. A group without a point is dropped. Themes are
+// read from the broadest level down: only a theme that helps is opened, and when a finer one inside it helps too, that
+// one takes its place. Last, the best points go to the model once more, which writes one answer from them.
+
+const (
+	weighStep, joinPrompt = "weigh", "join"
+	// weighTokens is how many tokens of sources the model reads in the first stage, all batches together.
+	weighTokens = 60000
+	// batchTokens and batchGroups are the most that one batch holds. A large group is read in several.
+	batchTokens, batchGroups = 6000, 10
+	// pointTokens is how many tokens of points the second stage reads.
+	pointTokens = 8000
+	// atOnce is how many batches are read at the same time.
+	atOnce = 4
+	// mostThemes is how many themes are read for one question, of all levels together.
+	mostThemes = 60
+	// themeSources is how many facts of a theme are read.
+	themeSources = 12
+	// topPoints is how many points stand in for an answer that could not be written.
+	topPoints = 10
+	// longestWeighed is the most tokens the model may write about one batch, its thinking included.
+	longestWeighed = 6000
+)
+
+// Point is one thing that a group says about the question, as a model read it. Score is how much it helps, 0 to 100.
+type Point struct {
+	Text      string  `json:"text"`
+	Score     float64 `json:"score"`
+	Citations []int   `json:"citations"`
+}
+
+// weighed is a group as the model reads it. Inside are the finer themes of a theme, and whole the theme it was opened
+// from.
+type weighed struct {
+	OverviewGroup
+	about  string
+	inside []string
+	whole  *weighed
+	opened bool // a finer theme took its place
+}
+
+// judge is the state of one answer that a model judges.
+type judge struct {
+	r      *run
+	out    *Answer
+	e      *evidence
+	room   int // tokens of sources that may still be read
+	read   int // groups the model has judged
+	missed int // groups it has not, because of a limit or an error
+}
+
+// judges tells whether a model reads the groups: it is asked for, and there is one.
+func (r *run) judges() bool {
+	return r.a.Gen != nil && kset.LLMOn(r.ctx, weighStep) && kset.LLMOn(r.ctx, "answer")
+}
+
+// byRules adds the note that no model judged what was found, which goes when one has.
+func (r *run) byRules(note string) {
+	r.notes, r.unjudged = append(r.notes, note), note
+}
+
+// judge has a model judge the groups and write the answer. When it cannot, the answer by rules stands.
+func (r *run) judge(out *Answer) {
+	if !r.judges() {
+		why := orStr(kset.WhyOff(r.ctx, weighStep), kset.WhyOff(r.ctx, "answer"))
+		out.WriterNote = orStr(why, "No model is configured.") + " These groups were put in order by rules."
+		return
+	}
+	if r.overview == nil {
+		return
+	}
+	before := slices.Clone(r.cites.list)
+	j := &judge{r: r, out: out, e: r.newEvidence(0), room: basic.LimitOr(r.req.EvidenceTokens, weighTokens)}
+	groups, err := j.groups()
+	if err == nil {
+		err = j.write(groups)
+	}
+	if err != nil {
+		slog.WarnContext(r.ctx, "a language model did not judge an overview", "error", err)
+		r.cites.list = before
+		out.WriterNote = fmt.Sprintf("The model could not be used (%s), so rules put these groups in order.",
+			r.whyNot(err))
+		if errors.Is(err, errSmallBudget) {
+			out.WriterNote = "The token budget is too small for a model, so rules put these groups in order."
+		}
+	}
+}
+
+// groups is the first stage: the groups that help, the best first.
+func (j *judge) groups() ([]*weighed, error) {
+	var all []*weighed
+	var err error
+	if j.r.req.Mode == themesMode {
+		all, err = j.themes()
+	} else {
+		for _, g := range j.r.overview.Groups {
+			g.Score, g.Citations = 0, slices.Clone(g.Citations)
+			all = append(all, &weighed{OverviewGroup: g})
+		}
+		err = j.weigh(all)
+	}
+	all = slices.DeleteFunc(all, func(w *weighed) bool { return w.Score == 0 || w.opened })
+	slices.SortStableFunc(all, func(a, b *weighed) int { return cmp.Compare(b.Score, a.Score) })
+	return all[:min(len(all), basic.LimitOr(j.r.req.Groups, mostGroups))], err
+}
+
+// themes reads the themes from the broadest level down. With a level that was asked for, it reads that one alone.
+func (j *judge) themes() ([]*weighed, error) {
+	o, only := j.r.overview, j.r.req.Level != nil
+	if !only {
+		o.Level = 0
+	}
+	ids, err := j.first(o.Level)
+	if err != nil {
+		return nil, err
+	}
+	var all []*weighed
+	whole := map[string]*weighed{}
+	for {
+		room := mostThemes - len(all)
+		j.missed += max(0, len(ids)-room)
+		next, err := j.level(o.Level, ids[:min(len(ids), room)], whole)
+		if err != nil && len(all) > 0 {
+			slog.WarnContext(j.r.ctx, "the finer themes were not judged", "error", err)
+			return all, nil
+		}
+		all = append(all, next...)
+		if ids = finer(next, whole); err != nil || only || len(ids) == 0 {
+			return all, err
+		}
+		o.Level++
+	}
+}
+
+// first are the themes of a level: those with facts found for the question, then those with the most behind them.
+func (j *judge) first(level int) ([]string, error) {
+	in, _, err := j.r.scored(level)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, p := range in {
+		ids = append(ids, p.id)
+	}
+	list, err := j.r.a.Themes.Themes(j.r.ctx, j.r.point(), knowledge.ThemeQuery{Level: level, Limit: mostThemes})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range list.Items {
+		ids = append(ids, t.ID)
+	}
+	ids = unique(ids)
+	j.missed += max(0, list.Total-len(ids))
+	return ids, nil
+}
+
+// finer are the themes inside those that help, the best first. Whole remembers what each lies in.
+func finer(in []*weighed, whole map[string]*weighed) []string {
+	var out []string
+	in = slices.Clone(in)
+	slices.SortStableFunc(in, func(a, b *weighed) int { return cmp.Compare(b.Score, a.Score) })
+	for _, w := range in {
+		if w.Score == 0 {
+			break
+		}
+		for _, id := range w.inside {
+			whole[id], out = w, append(out, id)
+		}
+	}
+	return out
+}
+
+// level has the model judge the themes of one level. A theme that helps takes the place of the one it lies in.
+func (j *judge) level(level int, ids []string, whole map[string]*weighed) ([]*weighed, error) {
+	in, _, err := j.r.scored(level)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string][]finding{}
+	for _, p := range in {
+		found[p.id] = p.found
+	}
+	var out []*weighed
+	for _, id := range ids {
+		t, err := j.r.a.Themes.Theme(j.r.ctx, j.r.point(), id)
+		if err != nil {
+			return nil, err
+		}
+		w := &weighed{about: t.Summary, whole: whole[id]}
+		if t.Written != nil {
+			w.about = t.Written.Title + ". " + t.Written.Summary
+		}
+		w.Name, w.Entities, w.ThemeID, w.Size = t.Title, []Name{}, t.ID, t.Size
+		if w.Citations, err = j.sources(t, found[id]); err != nil {
+			return nil, err
+		}
+		for _, x := range t.Inside {
+			w.inside = append(w.inside, x.ID)
+		}
+		out = append(out, w)
+	}
+	if err := j.weigh(out); err != nil {
+		return nil, err
+	}
+	for _, w := range out {
+		if w.whole != nil && w.Score > 0 {
+			w.whole.opened = true
+		}
+	}
+	return out, nil
+}
+
+// sources are the numbers of the facts that stand for a theme: those found for the question, then those of its
+// findings.
+func (j *judge) sources(t *knowledge.ThemeReport, found []finding) ([]int, error) {
+	var out []int
+	for _, f := range found[:min(len(found), themeSources)] {
+		out = append(out, j.r.cites.n(*f.fact, "context"))
+	}
+	var ids []string
+	for _, f := range t.Findings {
+		ids = append(ids, f.FactIDs...)
+	}
+	ids = unique(ids)
+	facts, err := j.r.rd.byIDs(j.r.ctx, ids[:min(len(ids), themeSources)], j.r.tx)
+	for _, f := range facts {
+		out = append(out, j.r.cites.n(f, "context"))
+	}
+	out = unique(out)
+	return out[:min(len(out), themeSources)], err
+}
+
+// batch is what the model reads at once: groups by their number, with the sources shown of each.
+type batch struct {
+	text    strings.Builder
+	tokens  int
+	sources map[int]map[int]bool
+}
+
+// batches packs groups, each with its name, what it is about and its sources. What has no room is left out.
+func (j *judge) batches(groups []*weighed) []*batch {
+	var out []*batch
+	for i, w := range groups {
+		var at *batch
+		for _, n := range w.Citations {
+			row := j.e.row(j.r.cites.list[n-1]) + "\n"
+			size := agentloop.Tokens(row)
+			if size > j.room {
+				break
+			}
+			if at == nil && len(out) > 0 && len(out[len(out)-1].sources) < batchGroups {
+				at = out[len(out)-1]
+			}
+			if at == nil || at.tokens+size > batchTokens {
+				at = &batch{sources: map[int]map[int]bool{}}
+				out = append(out, at)
+			}
+			at.add(i, n, w, row)
+			j.room -= size
+		}
+		if at == nil {
+			j.missed++
+		} else {
+			j.read++
+		}
+	}
+	return out
+}
+
+// add writes one source of a group, with the name of the group before its first.
+func (b *batch) add(i, n int, w *weighed, row string) {
+	if b.sources[i] == nil {
+		b.sources[i] = map[int]bool{}
+		row = fmt.Sprintf("\nGroup %d: %s\n%s", i+1, w.Name, orStr(w.about, "Sources:")) + "\n" + row
+	}
+	b.sources[i][n] = true
+	b.text.WriteString(row)
+	b.tokens += agentloop.Tokens(row)
+}
+
+// weigh has the model judge groups, in batches. A batch that fails is left out, and the error is returned when all do.
+func (j *judge) weigh(groups []*weighed) error {
+	all := j.batches(groups)
+	got, errs := make([]*gatewayv1.GenerateResponse, len(all)), make([]error, len(all))
+	many := atOnce
+	if j.r.req.Tokens > 0 || j.r.req.BudgetUSD > 0 {
+		many = 1
+	}
+	for first := 0; first < len(all); first += many {
+		var wg sync.WaitGroup
+		last := min(len(all), first+many)
+		for i := first; i < last; i++ {
+			wg.Go(func() { got[i], errs[i] = j.ask(all[i]) })
+		}
+		wg.Wait()
+		for i := first; i < last; i++ {
+			j.take(groups, all[i], got[i])
+		}
+	}
+	failed := 0
+	for i, err := range errs {
+		if err != nil {
+			failed++
+			j.read, j.missed = j.read-len(all[i].sources), j.missed+len(all[i].sources)
+		}
+	}
+	j.r.rd.note(Read{"step": weighStep, "groups": len(groups), "found": len(slices.DeleteFunc(slices.Clone(groups),
+		func(w *weighed) bool { return w.Score == 0 }))})
+	if failed > 0 && failed == len(all) {
+		return errs[0]
+	}
+	return nil
+}
+
+// ask has the model judge one batch.
+func (j *judge) ask(b *batch) (*gatewayv1.GenerateResponse, error) {
+	if most := j.r.req.BudgetUSD; most > 0 && j.out.CostUSD >= most {
+		return nil, errSmallBudget
+	}
+	return j.r.a.generate(j.r.ctx, j.out, j.r.req, prompting{step: weighStep,
+		system: StepPrompt(j.r.ctx, weighStep).System, schema: pointsSchema(), most: longestWeighed,
+		input: prompts.Fill("ask/weigh_message", "question", j.out.Question, "today", nice(j.out.today),
+			"scope", j.out.scope(), "sources", strings.TrimSpace(b.text.String()))})
+}
+
+// take keeps the points that name sources which the model was shown with that group.
+func (j *judge) take(groups []*weighed, b *batch, got *gatewayv1.GenerateResponse) {
+	if got == nil {
+		return
+	}
+	j.out.spend(got.GetUsage())
+	j.out.Model = orStr(got.GetModel(), j.out.Model)
+	for _, v := range got.GetStructured().GetFields()["points"].GetListValue().GetValues() {
+		f := v.GetStructValue().GetFields()
+		i := int(f["group"].GetNumberValue()) - 1
+		text, nums := takeMarks(f["text"].GetStringValue())
+		for _, n := range f["sources"].GetListValue().GetValues() {
+			nums = append(nums, int(n.GetNumberValue()))
+		}
+		score := min(100, f["score"].GetNumberValue())
+		if text == "" || score <= 0 || len(nums) == 0 ||
+			slices.ContainsFunc(nums, func(n int) bool { return !b.sources[i][n] }) {
+			continue
+		}
+		w := groups[i]
+		w.Points = append(w.Points, Point{Text: text, Score: score, Citations: unique(nums)})
+		slices.SortStableFunc(w.Points, func(a, b Point) int { return cmp.Compare(b.Score, a.Score) })
+		w.Score = w.Points[0].Score
+	}
+}
+
+// pointsSchema is the structured output of the first stage.
+func pointsSchema() *structpb.Struct {
+	st, _ := structpb.NewStruct(map[string]any{"type": "object", "additionalProperties": false,
+		"required": []any{"points"},
+		"properties": map[string]any{"points": map[string]any{"type": "array", "items": map[string]any{
+			"type": "object", "additionalProperties": false, "required": []any{"group", "text", "score", "sources"},
+			"properties": map[string]any{"group": map[string]any{"type": "integer"},
+				"text": map[string]any{"type": "string"}, "score": map[string]any{"type": "integer"},
+				"sources": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}}}}})
+	return st
+}
+
+// write is the second stage: one answer from the best points.
+func (j *judge) write(groups []*weighed) error {
+	out := j.out
+	if len(groups) == 0 && j.missed == 0 {
+		j.r.unanswered(out, out.Model)
+		out.Overview = nil
+		return nil
+	}
+	if len(groups) == 0 {
+		return errors.New("it found nothing in the part that it could read")
+	}
+	var points []Point
+	from := map[string]string{}
+	for _, w := range groups {
+		for _, p := range w.Points {
+			points, from[p.Text] = append(points, p), w.Name
+		}
+	}
+	slices.SortStableFunc(points, func(a, b Point) int { return cmp.Compare(b.Score, a.Score) })
+	var rows strings.Builder
+	given, room := map[int]bool{}, pointTokens
+	for _, p := range points {
+		row := fmt.Sprintf("- score %.0f, from %q: %s\n", p.Score, from[p.Text],
+			Statement{Text: p.Text, Sources: p.Citations}.inText(false))
+		if room -= agentloop.Tokens(row); room < 0 {
+			break
+		}
+		rows.WriteString(row)
+		for _, n := range p.Citations {
+			given[n] = true
+		}
+	}
+	d, note := j.join(rows.String(), given)
+	if note != "" {
+		d = draft{enough: true}
+		for i, p := range points[:min(topPoints, len(points))] {
+			d.text += Statement{Text: "- " + p.Text, Sources: p.Citations}.inText(i > 0)
+		}
+	}
+	out.WriterNote, out.Writer = note, writerModel
+	out.Status = statusAnswered
+	if !d.enough || d.partly || d.absent {
+		out.Status = statusPartial
+	}
+	j.settle(groups, d.text)
+	return nil
+}
+
+// join asks the model for the answer. One that names a source which no point rests on is asked for once more. The note
+// says why there is none.
+func (j *judge) join(points string, given map[int]bool) (draft, string) {
+	const instead = "so the best points stand here as they are."
+	system := StepPrompt(j.r.ctx, joinPrompt).System
+	input := prompts.Fill("ask/join_message", "question", j.out.Question, "today", nice(j.out.today), "scope",
+		j.out.scope(), "sources", points)
+	again := ""
+	for range rounds {
+		d, err := j.r.a.draft(j.r.ctx, j.out, j.r.req, system, input+again)
+		if err != nil {
+			slog.WarnContext(j.r.ctx, "a language model did not join the points", "error", err)
+			return d, fmt.Sprintf("The model judged the groups but wrote no answer (%s), "+instead,
+				j.r.whyNot(err))
+		}
+		used, ok := 0, d.text != ""
+		renumbered(d.text, func(n int) int {
+			used, ok = used+1, ok && given[n]
+			return n
+		})
+		if ok && (used > 0 || d.absent) {
+			return d, ""
+		}
+		if d.text == "" {
+			break
+		}
+		again = "\n\n" + prompts.Fill("ask/cite_again", "answer", d.text)
+	}
+	return draft{}, "The model's answer did not keep to the numbered sources, " + instead
+}
+
+// settle puts the answer and the groups that help in the place of what the rules wrote, and numbers their sources from
+// 1 without a gap, those of the best group first.
+func (j *judge) settle(groups []*weighed, text string) {
+	r, now := j.r, map[int]int{}
+	var kept []Citation
+	number := func(n int) int {
+		if now[n] == 0 {
+			c := r.cites.list[n-1]
+			now[n] = len(kept) + 1
+			c.N = now[n]
+			kept = append(kept, c)
+		}
+		return now[n]
+	}
+	o := &Overview{More: r.overview.More, Levels: r.overview.Levels, Level: r.overview.Level, Weighed: j.read}
+	for _, w := range groups {
+		g := w.OverviewGroup
+		var ns []int
+		for i := range g.Points {
+			for k, n := range g.Points[i].Citations {
+				g.Points[i].Citations[k] = number(n)
+			}
+			ns = append(ns, g.Points[i].Citations...)
+		}
+		for _, n := range g.Citations {
+			ns = append(ns, number(n))
+		}
+		g.Citations = unique(ns)
+		g.Facts, g.Passages, g.Documents = countedOf(kept, g.Citations)
+		o.Groups = append(o.Groups, g)
+	}
+	all := make([]int, len(kept))
+	for i := range all {
+		all[i] = i + 1
+	}
+	o.Facts, o.Passages, o.Documents = countedOf(kept, all)
+	r.cites.list, r.overview = kept, o
+	j.out.Answer, j.out.Citations, j.out.Overview = renumbered(text, number), kept, o
+	notes := slices.DeleteFunc(slices.Clone(r.notes), func(n string) bool { return n == r.unjudged })
+	line := fmt.Sprintf("A model judged %s and kept %d.", several(j.read, j.thing()), len(groups))
+	if j.missed > 0 {
+		line += fmt.Sprintf(" It did not read %s more, because of a limit or an error.", several(j.missed, j.thing()))
+	}
+	j.out.Notes = append([]string{line}, notes...)
+}
+
+// thing is what the model judged.
+func (j *judge) thing() string {
+	if j.r.req.Mode == themesMode {
+		return "theme"
+	}
+	return "group"
+}
+
+// countedOf counts the facts, passages and documents behind numbers of a list of citations.
+func countedOf(from []Citation, ns []int) (facts, passages, documents int) {
+	seen := map[string]bool{}
+	for _, n := range ns {
+		c := from[n-1]
+		if c.Kind == kindPassage {
+			passages++
+		} else {
+			facts++
+		}
+		for _, q := range c.Evidence {
+			seen[q.DocID] = true
+		}
+	}
+	return facts, passages, len(seen)
+}
+
+// renumbered gives every source number in a text another one.
+func renumbered(text string, change func(n int) int) string {
+	return numbersRe.ReplaceAllStringFunc(text, func(m string) string {
+		var out strings.Builder
+		for x := range strings.SplitSeq(m[1:len(m)-1], ",") {
+			n, _ := strconv.Atoi(strings.TrimSpace(x))
+			fmt.Fprintf(&out, "[%d]", change(n))
+		}
+		return out.String()
+	})
 }
 
 // Reflect: a model that searches several times before it answers. It runs only when a question asks for it. The rules
@@ -5867,8 +6712,8 @@ func (v *verdict) check(known int) error {
 }
 
 // unique are numbers without repeats, in their order.
-func unique(ns []int) []int {
-	out := []int{}
+func unique[T comparable](ns []T) []T {
+	out := []T{}
 	for _, n := range ns {
 		if !slices.Contains(out, n) {
 			out = append(out, n)
@@ -5902,6 +6747,7 @@ func (r *run) settle(out *Answer, v verdict) error {
 	}
 	r.cites = &cites{list: kept}
 	out.Answer, out.Statements, out.Writer, out.WriterNote = text.String(), v.Statements, writerModel, ""
+	out.Standing = nil
 	out.Compare, out.More, out.Notes = nil, nil, basic.OrEmpty(r.u.Notes)
 	switch {
 	case !found:
@@ -6003,7 +6849,7 @@ func (t *toolbox) tool(name string,
 func (t *toolbox) tools() []agentloop.Tool {
 	var out []agentloop.Tool
 	if yes(t.r.req.Facts, true) {
-		out = append(out, t.reading("search_facts", t.searchFacts))
+		out = append(out, t.reading("search_facts", t.searchFacts), t.tool("count_facts", t.countFacts))
 	}
 	if yes(t.r.req.Passages, true) {
 		out = append(out, t.reading("search_passages", t.searchPassages), t.reading("read_around", t.readAround))
@@ -6115,6 +6961,52 @@ func (t *toolbox) searchFacts(in asked) ([]int, error) {
 	}
 	fs = slices.DeleteFunc(fs, func(f Fact) bool { return !overlapsWindow(f, from, to) })
 	return t.e.facts(fs[:min(most, len(fs))], "found"), nil
+}
+
+// counting are the arguments of count_facts.
+type counting struct {
+	Count string `json:"count"`
+	By    string `json:"by"`
+	Order string `json:"order"`
+	Limit int    `json:"limit"`
+}
+
+// countFacts counts or compares over all facts, so that a model never has to. It reads its arguments the way a question
+// is read, and gives the numbers with the sources of the first facts behind each.
+func (t *toolbox) countFacts(_ context.Context, raw json.RawMessage) (agentloop.Result, error) {
+	var in counting
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return agentloop.Result{Text: "The arguments do not fit: " + err.Error(), Failed: true}, nil
+	}
+	if _, ok := rankWords[in.Order]; !ok {
+		in.Order = "most"
+	}
+	q := "which " + in.By + " has the " + in.Order + " " + in.Count
+	g := t.r.lx.understand(q, nil, nil, nil).standing
+	if g == nil {
+		return agentloop.Result{Text: "Name a kind of thing or a property that is on record, for count and for by.",
+			Failed: true}, nil
+	}
+	g.top = min(max(in.Limit, 0), maxListed)
+	before := len(t.r.cites.list)
+	t.e.left, t.searched = 0, true
+	out, err := t.r.order(g)
+	if err != nil {
+		return agentloop.Result{}, err
+	}
+	if len(out.rows) == 0 {
+		return agentloop.Result{Text: out.nothing(t.r.scope)}, nil
+	}
+	rows, all := []string{out.headline(t.r.scope)}, []int(nil)
+	for i, x := range out.shown().Rows {
+		fs := out.rows[i].facts
+		ns := t.e.facts(fs[:min(rowFacts, len(fs))], "found")
+		all = append(all, ns...)
+		rows = append(rows, fmt.Sprintf("%s: %s, sources %v", x.Name, x.Value, ns))
+	}
+	rows = append(append(rows, out.how()), out.left...)
+	rows = append(rows, t.e.found(unique(all), before))
+	return agentloop.Result{Text: strings.Join(rows, "\n"), Detail: t.e.shown(unique(all))}, nil
 }
 
 // searchPassages finds passages.
@@ -6250,6 +7142,7 @@ type Answer struct {
 	Compare        *Comparison    `json:"compare"`
 	Timeline       *Timeline      `json:"timeline"`
 	Overview       *Overview      `json:"overview,omitempty"`
+	Standing       *Standing      `json:"standing,omitempty"`
 	Broad          bool           `json:"broad,omitempty"` // an overview may serve the question better
 	Ambiguous      []Choice       `json:"ambiguous"`
 	Notes          []string       `json:"notes"`
@@ -6555,17 +7448,7 @@ const quoted = 600
 func (e *evidence) cited(text string, ruled int, absent bool) (string, []Citation, bool) {
 	from := e.r.cites.list
 	used, ok := map[int]bool{}, true
-	each := func(change func(n int) int) string {
-		return numbersRe.ReplaceAllStringFunc(text, func(m string) string {
-			var out strings.Builder
-			for x := range strings.SplitSeq(m[1:len(m)-1], ",") {
-				n, _ := strconv.Atoi(strings.TrimSpace(x))
-				fmt.Fprintf(&out, "[%d]", change(n))
-			}
-			return out.String()
-		})
-	}
-	each(func(n int) int {
+	renumbered(text, func(n int) int {
 		used[n], ok = true, ok && n > 0 && n <= len(from)
 		return n
 	})
@@ -6588,7 +7471,7 @@ func (e *evidence) cited(text string, ruled int, absent bool) (string, []Citatio
 		}
 		kept = append(kept, c)
 	}
-	return each(func(n int) int { return now[n] }), kept, true
+	return renumbered(text, func(n int) int { return now[n] }), kept, true
 }
 
 // shorter cuts a quote to what an answer shows of it.
@@ -6834,6 +7717,9 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 	}
 	if in.flag("overview") {
 		q.Mode, q.MaxFacts, q.MaxPassages = overviewMode, toolOverview, toolOverview
+	}
+	if in.flag("themes") {
+		q.Mode = themesMode
 	}
 	var err error
 	if q.Ranking, err = in.ranking(); err != nil {
@@ -7386,9 +8272,10 @@ type understood struct {
 	YesNo      bool
 	Keywords   []string
 	unread     []string
-	loose      []*word  // words that are only like one in the name of a property the answer goes by
-	strange    []*word  // the words behind unread that are worth telling
-	missing    []string // names that nothing on record goes by, as the question writes them
+	loose      []*word   // words that are only like one in the name of a property the answer goes by
+	standing   *standing // what the question wants put in order, nil when nothing
+	strange    []*word   // the words behind unread that are worth telling
+	missing    []string  // names that nothing on record goes by, as the question writes them
 	// against holds the entities that stand behind "before" or "after", so that something is compared with them.
 	against map[string]bool
 }
@@ -7438,6 +8325,7 @@ func (lx *lexicon) understand(question string, spans [][2]int, ctxEnts, ctxProps
 		}
 	}
 	lx.unreadIn(question, free, u)
+	u.standing = lx.standingOf(question, words, u)
 	u.Entities, u.Classes = u.Entities[:min(3, len(u.Entities))], u.Classes[:min(3, len(u.Classes))]
 	return u
 }
@@ -8408,7 +9296,7 @@ func (r *run) wantsModel() bool {
 	switch r.req.Mode {
 	case "model", "claude":
 		return true
-	case "rules", overviewMode:
+	case "rules", overviewMode, themesMode:
 		return false
 	}
 	return kset.Effective(r.ctx).GetAsk().GetWriter() == "model"
@@ -8416,7 +9304,7 @@ func (r *run) wantsModel() bool {
 
 // writes tells whether a model words this answer in one go: it is asked for, and there is one.
 func (r *run) writes() bool {
-	return !r.req.Reflect && r.wantsModel() && r.a.Gen != nil && kset.LLMOn(r.ctx, "answer")
+	return !r.req.Reflect && r.standing == nil && r.wantsModel() && r.a.Gen != nil && kset.LLMOn(r.ctx, "answer")
 }
 
 // answerSchema is the structured output of the model writer.
@@ -8480,6 +9368,9 @@ const rounds = 2
 
 // whyRules says why no model writes: none is set up, or the settings turn it off.
 func (r *run) whyRules() string {
+	if r.standing != nil {
+		return "The numbers were counted from every fact on record."
+	}
 	if why := kset.WhyOff(r.ctx, "answer"); why != "" && r.a.Gen != nil {
 		return why
 	}
@@ -8536,7 +9427,8 @@ func (r *run) unanswered(out *Answer, model string) {
 func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 	var last draft
 	for i := 1; ; i++ {
-		d, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.told()))
+		d, err := r.a.draft(r.ctx, out, r.req, StepPrompt(r.ctx, "answer").System,
+			writerInput(out, e.told()))
 		switch {
 		case errors.Is(err, errSmallBudget) && i > 1:
 			return last, unfit
@@ -8588,8 +9480,8 @@ func (r *run) keepToSources(out *Answer, e *evidence, d draft, ruled int) (draft
 	if ok || d.text == "" {
 		return d, text, used, ok
 	}
-	again, err := r.a.draft(r.ctx, out, r.req, writerInput(out, e.told())+"\n\n"+prompts.Fill("ask/cite_again",
-		"answer", d.text))
+	again, err := r.a.draft(r.ctx, out, r.req, StepPrompt(r.ctx, "answer").System, writerInput(out,
+		e.told())+"\n\n"+prompts.Fill("ask/cite_again", "answer", d.text))
 	if err != nil {
 		return d, "", nil, false
 	}
@@ -8606,43 +9498,69 @@ func StepPrompt(ctx context.Context, step string) guidance.Prompt {
 	case reflectStep:
 		return guidance.Prompt{System: reflectSystem(ctx, guidance.Answers),
 			Message: prompts.Form("ask/reflect_message")}
+	case weighStep:
+		return guidance.Prompt{System: prompts.Text("ask/weigh"), Message: prompts.Form("ask/weigh_message")}
+	case joinPrompt:
+		return guidance.Prompt{System: guidance.Add(ctx, prompts.Fill("ask/join", "answers",
+			guidance.Standard(ctx, guidance.Answers)), guidance.Answers), Message: prompts.Form("ask/join_message")}
 	case documentStep:
 		return guidance.Prompt{System: documentSystem(ctx), Message: prompts.Form("ask/document_message")}
 	}
 	return guidance.Prompt{}
 }
 
-// draft asks the model for an answer once, with what writerInput wrote.
-func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string) (draft, error) {
-	spec := llmgateway.Resolve(ctx, "answer", q.Models)
+// prompting is one call of a model: the step it is for, what it is told and given, the fields it answers with, and the
+// most tokens it may write.
+type prompting struct {
+	step, system, input string
+	schema              *structpb.Struct
+	most                int32
+}
+
+// generate calls a model once, within what is left of the token budget after what the answer has used so far.
+func (a *Asker) generate(ctx context.Context, out *Answer, q Request, p prompting) (*gatewayv1.GenerateResponse,
+	error) {
 	sc, _ := scope.From(ctx)
-	system, budget := StepPrompt(ctx, "answer").System, q.BudgetUSD
+	budget := q.BudgetUSD
 	if q.RunID == "" {
 		budget = 0
 	}
-	room, ok := agentloop.Room(q.Tokens, out.InputTokens+out.OutputTokens+agentloop.Tokens(system+input),
-		longestAnswer)
+	room, ok := agentloop.Room(q.Tokens, out.InputTokens+out.OutputTokens+agentloop.Tokens(p.system+p.input), p.most)
 	if !ok {
-		return draft{}, errSmallBudget
+		return nil, errSmallBudget
 	}
-	req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: "answer",
+	spec := llmgateway.Resolve(ctx, p.step, q.Models)
+	resp, err := a.Gen.Generate(ctx, &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: p.step,
 		RunId: q.RunID, BudgetUsd: budget,
-		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: system,
+		Scope: &commonv1.Scope{Tenant: sc.Tenant, Namespace: sc.Namespace}}, Model: spec, System: p.system,
 		Messages: []*gatewayv1.Message{{Role: "user", Content: []*gatewayv1.ContentPart{
-			{Part: &gatewayv1.ContentPart_Text{Text: input}}}}},
-		OutputSchema: answerSchema(), MaxTokens: room}
-	resp, err := a.Gen.Generate(ctx, req)
-	if err != nil {
-		return draft{}, err
+			{Part: &gatewayv1.ContentPart_Text{Text: p.input}}}}},
+		OutputSchema: p.schema, MaxTokens: room})
+	if err == nil && resp.GetModel() == "" {
+		resp.Model = spec.GetModel()
 	}
-	u := resp.GetUsage()
+	return resp, err
+}
+
+// spend adds what one call of a model used.
+func (out *Answer) spend(u *gatewayv1.Usage) {
 	out.CostUSD += u.GetCostUsd()
 	out.Rounds++
 	out.InputTokens += int(u.GetInputTokens() + u.GetCacheReadTokens() + u.GetCacheWriteTokens())
 	out.OutputTokens += int(u.GetOutputTokens())
+}
+
+// draft asks the model for an answer once, with what writerInput wrote.
+func (a *Asker) draft(ctx context.Context, out *Answer, q Request, system, input string) (draft, error) {
+	resp, err := a.generate(ctx, out, q, prompting{step: "answer", system: system, input: input,
+		schema: answerSchema(), most: longestAnswer})
+	if err != nil {
+		return draft{}, err
+	}
+	out.spend(resp.GetUsage())
 	fields := resp.GetStructured().GetFields()
 	statements := fields["statements"].GetListValue().GetValues()
-	d := draft{enough: true, model: orStr(resp.GetModel(), spec.GetModel())}
+	d := draft{enough: true, model: resp.GetModel()}
 	d.told(statements)
 	if e, set := fields["enough"]; set {
 		d.enough = e.GetBoolValue()
@@ -8655,10 +9573,14 @@ func (a *Asker) draft(ctx context.Context, out *Answer, q Request, input string)
 
 // writerInput is the question, its scope and the numbered sources.
 func writerInput(out *Answer, rows string) string {
-	it := out.Interpretation
-	scopeLine := fmt.Sprintf("world: %s; knowledge: %s", it.Valid.Label, it.Known.Label)
-	return prompts.Fill("ask/answer_message", "question", out.Question, "today", nice(out.today), "scope", scopeLine,
+	return prompts.Fill("ask/answer_message", "question", out.Question, "today", nice(out.today), "scope", out.scope(),
 		"status", out.Status, "sources", rows)
+}
+
+// scope says which day in the world and which moment of knowledge the answer is about.
+func (out *Answer) scope() string {
+	it := out.Interpretation
+	return fmt.Sprintf("world: %s; knowledge: %s", it.Valid.Label, it.Known.Label)
 }
 
 // factRow is one numbered fact for the model writer. A denied fact that has a sentence is told by it alone: it
@@ -8877,4 +9799,732 @@ func (r *run) usableLines(x WrittenSection) (Citation, error) {
 	c.Text = strings.Join(text, " ")
 	c.Evidence, c.EvidenceCount = quotesOf(facts)
 	return c, nil
+}
+
+// Standings: which things have the most, the fewest, the highest or the latest of something, and how many of one thing
+// there are for each of another. The database counts the facts and every fact of a property is compared, so nothing is
+// left to chance or to a model. An answer shows what was counted and the facts behind each number.
+
+// standing is what a question wants put in order.
+type standing struct {
+	by     *knowledge.Class // the things that get a number, any when nil
+	of     *knowledge.Class // what is counted for them, whatever the facts link when nil
+	props  []knowledge.Property
+	named  bool // what is counted is the property itself, not only how the two are linked
+	values bool // count by the value or the far end of the facts, as for the most common plan
+	size   bool // compare the values themselves, as for the highest price
+	dates  bool // compare them as dates
+	least  bool // the smallest first
+	each   bool // all of them, as for incidents per customer
+	top    int  // how many are wanted, 0 when the question does not say
+}
+
+// rankWords are the words that put things in order, each with the order it asks for.
+var rankWords = map[string]standing{"most": {}, "fewest": {least: true}, "least": {least: true}, "top": {},
+	"highest": {size: true}, "largest": {size: true}, "biggest": {size: true}, "greatest": {size: true},
+	"longest": {size: true}, "lowest": {size: true, least: true}, "smallest": {size: true, least: true},
+	"shortest": {size: true, least: true}, "latest": {size: true, dates: true}, "newest": {size: true, dates: true},
+	"earliest": {size: true, dates: true, least: true}, "oldest": {size: true, dates: true, least: true}}
+
+var (
+	// eachWords stand before the kind of thing that each gets its number.
+	eachWords = wordSet("per each every")
+	// oftenWords turn "most" into a question about the value itself: the most common plan.
+	oftenWords = wordSet("common commonly frequent frequently popular often used")
+	// numberWords turn a size into a count: the highest number of incidents.
+	numberWords = wordSet("number count amount")
+	// notRanked are the words around "most" and "least" that make it mean something else: at least, most recent.
+	notRanked = wordSet("at of recent recently likely important")
+)
+
+// span is a class or a property named by words next to each other.
+type span struct {
+	form
+	at, n int
+}
+
+// standingOf reads what a question wants put in order, nil when it does not ask for that or names one thing.
+func (lx *lexicon) standingOf(question string, words []*word, u *understood) *standing {
+	if len(u.Entities)+len(u.Ambiguous)+len(u.missing) > 0 {
+		return nil
+	}
+	s := &scan{lx: lx, words: words, used: map[int]bool{}}
+	out := s.each()
+	if !u.Count || out == nil {
+		if out = s.ranked(); out == nil {
+			return nil
+		}
+	}
+	if !s.complete(out, question) {
+		return nil
+	}
+	u.strange = slices.DeleteFunc(u.strange, func(w *word) bool { return s.used[slices.Index(words, w)] })
+	u.loose = nil
+	return out
+}
+
+// scan looks for names among the words of a question, and notes which words it used.
+type scan struct {
+	lx    *lexicon
+	words []*word
+	used  map[int]bool
+}
+
+// next is the first class or property named by the words from one place to another, the longest when several begin
+// there.
+func (s *scan) next(from, to int) *span {
+	for at := max(from, 0); at < min(to, len(s.words)); at++ {
+		var best *span
+		for _, fs := range [][]form{s.lx.classes, s.lx.props} {
+			for _, f := range fs {
+				for _, x := range f.forms {
+					if s.reads(x, at, to) && (best == nil || len(x) > best.n) {
+						best = &span{f, at, len(x)}
+					}
+				}
+			}
+		}
+		if best != nil {
+			return best
+		}
+	}
+	return nil
+}
+
+// reads tells whether the words at a place are these stems, all before an end and none read as a time.
+func (s *scan) reads(stems []string, at, to int) bool {
+	if len(stems) == 0 || at+len(stems) > min(to, len(s.words)) {
+		return false
+	}
+	for i, x := range stems {
+		if w := s.words[at+i]; w.s != x || w.used == "time" || s.used[at+i] {
+			return false
+		}
+	}
+	return true
+}
+
+// take marks words as used.
+func (s *scan) take(at, n int) {
+	for i := range n {
+		s.used[at+i] = true
+	}
+}
+
+// kind takes the class of a span, nil when it is a property or nothing.
+func (s *scan) kind(x *span) *knowledge.Class {
+	if x == nil || x.c.ID == "" {
+		return nil
+	}
+	s.take(x.at, x.n)
+	return &x.c
+}
+
+// each reads "how many incidents per customer".
+func (s *scan) each() *standing {
+	for i, w := range s.words {
+		if !eachWords[w.n] {
+			continue
+		}
+		if by := s.next(i+1, len(s.words)); by != nil && by.at == i+1 && by.c.ID != "" {
+			out := &standing{each: true, by: s.kind(by)}
+			s.take(i, 1)
+			s.counted(out, s.next(0, i))
+			return out
+		}
+	}
+	return nil
+}
+
+// counted takes what is counted or compared.
+func (s *scan) counted(out *standing, x *span) {
+	if x == nil {
+		return
+	}
+	if out.of = s.kind(x); out.of == nil {
+		s.take(x.at, x.n)
+		out.props, out.named = []knowledge.Property{x.p}, true
+	}
+}
+
+// ranked reads "which customer has the most incidents" and "the top 5 customers by incidents".
+func (s *scan) ranked() *standing {
+	for i, w := range s.words {
+		rank, ok := rankWords[w.n]
+		if !ok || w.used != "" || notRanked[s.word(i-1)] || notRanked[s.word(i+1)] {
+			continue
+		}
+		s.take(i, 1)
+		if w.n == "top" {
+			return s.topOf(&rank, i+1)
+		}
+		return s.behindRank(&rank, i)
+	}
+	return nil
+}
+
+// behindRank reads what a word such as most puts in order, nil when that is something nobody knows.
+func (s *scan) behindRank(out *standing, i int) *standing {
+	at := i + 1
+	if numberWords[s.word(at)] && s.word(at+1) == "of" {
+		s.take(at, 1)
+		out.size, out.dates = false, false
+	}
+	if oftenWords[s.word(at)] {
+		s.take(at, 1)
+		out.values = true
+	} else {
+		out.by = s.kind(s.before(i))
+	}
+	found := s.next(at, len(s.words))
+	if out.by == nil && !out.values && !out.size && found != nil && s.unknown(at, found.at) {
+		return nil
+	}
+	s.counted(out, found)
+	if out.by == nil && !out.values {
+		s.behind(out, at)
+	}
+	return out
+}
+
+// unknown tells whether a word between two places means something that is not known, as in the most experienced
+// astronaut.
+func (s *scan) unknown(from, to int) bool {
+	return slices.ContainsFunc(s.words[min(from, to):to], func(w *word) bool {
+		return !stopWords[w.n] && !s.lx.vocab[w.s]
+	})
+}
+
+// word is a word of the question, nothing outside of it.
+func (s *scan) word(at int) string {
+	if at < 0 || at >= len(s.words) {
+		return ""
+	}
+	return s.words[at].n
+}
+
+// before is the class named before a place.
+func (s *scan) before(to int) *span {
+	x := s.next(0, to)
+	for x != nil && x.c.ID == "" {
+		x = s.next(x.at+x.n, to)
+	}
+	return x
+}
+
+// behind reads the things that get a number behind what is counted: the most incidents by customer.
+func (s *scan) behind(out *standing, from int) {
+	for i := from; i < len(s.words); i++ {
+		if n := s.words[i].n; n == "by" || eachWords[n] || n == "of" || n == "among" {
+			if x := s.next(i+1, len(s.words)); x != nil && x.at <= i+2 && x.c.ID != "" {
+				out.by = s.kind(x)
+				s.take(i, 1)
+				return
+			}
+		}
+	}
+}
+
+// topOf reads what stands behind "top": a number, the things, and behind "by" what puts them in order.
+func (s *scan) topOf(out *standing, at int) *standing {
+	if n, err := strconv.Atoi(s.word(at)); err == nil && n > 0 {
+		out.top = min(n, maxListed)
+		s.take(at, 1)
+	}
+	out.by = s.kind(s.next(at, len(s.words)))
+	for i := at; i < len(s.words); i++ {
+		if n := s.words[i].n; n == "by" || n == "with" {
+			s.counted(out, s.next(i+1, len(s.words)))
+			break
+		}
+	}
+	return out
+}
+
+// complete adds the properties that say how the two are linked, and tells whether there is enough to count or compare.
+func (s *scan) complete(out *standing, question string) bool {
+	if out.values && out.of != nil {
+		out.by, out.of, out.values = out.of, nil, false
+		return true
+	}
+	if !out.named {
+		var rest []*word
+		for i, w := range s.words {
+			if !s.used[i] && w.used == "" {
+				rest = append(rest, w)
+			}
+		}
+		out.props = topProps(s.lx.propsOf(question, rest))
+		for i, w := range s.words {
+			if used, _ := s.lx.wordsOf(out.props); len(out.props) > 0 && used[w.s] {
+				s.used[i] = true
+			}
+		}
+	}
+	if out.size {
+		out.props = slices.DeleteFunc(out.props, func(p knowledge.Property) bool { return p.Kind != "data" })
+		return len(out.props) > 0
+	}
+	return out.of != nil || len(out.props) > 0
+}
+
+// placed is one thing in an order, with its number and the facts behind it.
+type placed struct {
+	id, name string
+	n        int // how many, when things were counted
+	size     float64
+	facts    []Fact
+}
+
+// standings are things in order, and how they came about.
+type standings struct {
+	*standing
+	rows    []placed
+	total   int // the things that have a number
+	counted int // different things that were counted, or values compared
+	none    int // things of the kind that have nothing
+	left    []string
+}
+
+// shownRows is how many rows an answer lists when the question does not say, and rowFacts how many facts of each.
+const (
+	shownRows = 5
+	rowFacts  = 3
+)
+
+// order puts things in the order a question asks for.
+func (r *run) order(g *standing) (*standings, error) {
+	if g.size || (g.named && g.props[0].Kind == "data" && !g.values) {
+		if out, err := r.compared(g); err != nil || g.size || len(out.rows) > 0 {
+			return out, err
+		}
+	}
+	q := knowledge.TallyQuery{By: r.family(g.by), Of: r.family(g.of), Values: g.values, Least: g.least,
+		ValidFrom: r.vFrom, ValidTo: r.vTo, Past: r.period}
+	if !r.period && r.vAt == "" {
+		q.ValidFrom = r.tday
+	}
+	for _, p := range g.props {
+		q.Properties = append(q.Properties, p.ID)
+	}
+	got, err := r.tally(q)
+	if err != nil {
+		return nil, err
+	}
+	out := &standings{standing: g, total: len(got.Groups), counted: got.Counted, none: got.None}
+	for _, t := range got.Groups[:g.rows(len(got.Groups), func(i int) bool {
+		return got.Groups[i].N == got.Groups[0].N
+	})] {
+		p, err := r.behindNumber(g, q, t)
+		if err != nil {
+			return nil, err
+		}
+		out.rows = append(out.rows, p)
+	}
+	slices.SortStableFunc(out.rows, g.before)
+	return out, nil
+}
+
+// before compares two counted things by their place, equal ones by name.
+func (g *standing) before(a, b placed) int {
+	d := b.n - a.n
+	if g.least {
+		d = -d
+	}
+	return cmp.Or(d, cmp.Compare(a.name, b.name))
+}
+
+// tally counts at the point of the question.
+func (r *run) tally(q knowledge.TallyQuery) (*knowledge.Tally, error) {
+	t0 := time.Now()
+	got, err := r.a.B.K.Tally(store.WithView(r.ctx, r.point()), q)
+	if err == nil {
+		r.rd.note(Read{"step": "count", "valid_at": basic.NilIfBlank(r.vAt), "tx_at": basic.NilIfBlank(r.tx),
+			"found": got.Pairs, "ms": float64(time.Since(t0).Microseconds()) / 1000})
+	}
+	return got, err
+}
+
+// family are the ids of a class and those below it, nil for any class.
+func (r *run) family(c *knowledge.Class) map[string]bool {
+	if c == nil {
+		return nil
+	}
+	return r.o.Family(c.ID)
+}
+
+// rows is how many of some things in order to show: as many as asked for, and all that share the first place.
+func (g *standing) rows(all int, first func(int) bool) int {
+	n := basic.LimitOr(g.top, shownRows)
+	if g.each && g.top == 0 {
+		n = maxListed
+	}
+	for n < min(all, maxListed) && first(n) {
+		n++
+	}
+	return min(n, all)
+}
+
+// behindNumber reads the facts behind one number.
+func (r *run) behindNumber(g *standing, q knowledge.TallyQuery, t knowledge.Tallied) (placed, error) {
+	out := placed{id: t.ID, name: t.Value, n: t.N}
+	fq := search.FactQuery{EntityID: t.ID}
+	if t.ID == "" {
+		fq = search.FactQuery{PropertyID: g.props[0].ID}
+	}
+	fs, err := r.held(fq)
+	if err != nil {
+		return out, err
+	}
+	seen := map[string]bool{}
+	for _, f := range fs {
+		if len(q.Properties) > 0 && !slices.Contains(q.Properties, f.Property.ID) {
+			continue
+		}
+		name, other, ok := g.side(f, t, q)
+		if !ok || seen[other] {
+			continue
+		}
+		seen[other] = true
+		out.name = name
+		out.facts = append(out.facts, f)
+	}
+	return out, nil
+}
+
+// side tells whether a fact is behind the number of a thing, the name of the thing in it, and what it counted.
+func (g *standing) side(f Fact, t knowledge.Tallied, q knowledge.TallyQuery) (string, string, bool) {
+	object, far := knowledge.EntityView{}, value(f)
+	if f.Object != nil {
+		object, far = *f.Object, f.Object.ID
+	}
+	fits := func(by, of knowledge.EntityView) bool {
+		return (q.By == nil || q.By[by.ClassID]) && (q.Of == nil || q.Of[of.ClassID])
+	}
+	switch {
+	case g.values && t.ID == "":
+		return value(f), f.Subject.ID, f.Object == nil && string(f.ValueNorm) == t.Value
+	case g.values:
+		return object.Name, f.Subject.ID, object.ID == t.ID
+	case f.Subject.ID == t.ID && fits(*f.Subject, object):
+		return f.Subject.Name, far, true
+	}
+	return object.Name, f.Subject.ID, object.ID == t.ID && !fits(*f.Subject, object) && fits(object, *f.Subject)
+}
+
+// held reads all facts of a query that are stated and hold in the scope of the question.
+func (r *run) held(q search.FactQuery) ([]Fact, error) {
+	at, state := r.vAt, "live"
+	if r.vAt == "" {
+		at, state = "", "all"
+	}
+	fs, err := r.rd.facts(r.ctx, at, r.tx, state, 0, q)
+	if err != nil {
+		return nil, err
+	}
+	if r.vAt == "" {
+		fs = r.inScope(fs)
+	}
+	return slices.DeleteFunc(fs, func(f Fact) bool { return f.Subject == nil || stance(f) != "asserted" }), nil
+}
+
+// compared puts things in the order of the values of a property, each with its best one. Values that are no numbers or
+// have another unit than most are left out, and the answer says how many.
+func (r *run) compared(g *standing) (*standings, error) {
+	units, unread, err := r.sizes(g)
+	if err != nil {
+		return nil, err
+	}
+	out := &standings{standing: g}
+	all, unit := 0, ""
+	for _, u := range basic.SortedKeys(units) {
+		all += len(units[u])
+		if len(units[u]) > len(units[unit]) {
+			unit = u
+		}
+	}
+	if !g.size && unread > all {
+		return out, nil
+	}
+	rows := g.best(units[unit])
+	out.total, out.counted = len(rows), len(units[unit])
+	out.rows = rows[:g.rows(len(rows), func(i int) bool { return rows[i].size == rows[0].size })]
+	if unread > 0 {
+		out.left = append(out.left, fmt.Sprintf("Left out, because the value says no %s: %d.",
+			map[bool]string{true: "date", false: "number"}[g.dates], unread))
+	}
+	if other := all - len(units[unit]); other > 0 {
+		out.left = append(out.left, fmt.Sprintf("Left out, because the value is in another unit than %s: %d.",
+			orStr(unit, "the others"), other))
+	}
+	return out, nil
+}
+
+// sizes reads the values of the properties by their unit, and counts those that are no number or date.
+func (r *run) sizes(g *standing) (units map[string][]placed, unread int, err error) {
+	units = map[string][]placed{}
+	family := r.family(g.by)
+	for _, p := range g.props {
+		fs, err := r.held(search.FactQuery{PropertyID: p.ID})
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, f := range fs {
+			if family != nil && !family[f.Subject.ClassID] {
+				continue
+			}
+			size, unit, ok := r.sizeOf(g, value(f))
+			if !ok {
+				unread++
+				continue
+			}
+			units[unit] = append(units[unit], placed{id: f.Subject.ID, name: f.Subject.Name, size: size,
+				facts: []Fact{f}})
+		}
+	}
+	return units, unread, nil
+}
+
+// best puts things in the order of their sizes, each with its first one.
+func (g *standing) best(all []placed) []placed {
+	best := map[string]placed{}
+	sign := map[bool]float64{true: -1, false: 1}[g.least]
+	for _, x := range all {
+		if old, ok := best[x.id]; !ok || sign*x.size > sign*old.size {
+			best[x.id] = x
+		}
+	}
+	return slices.SortedFunc(maps.Values(best), func(a, b placed) int {
+		return cmp.Or(cmp.Compare(sign*b.size, sign*a.size), cmp.Compare(a.name, b.name), cmp.Compare(a.id, b.id))
+	})
+}
+
+var (
+	// sizeRe finds a number with the word that makes it a thousand or a million times larger, and its unit.
+	sizeRe = regexp.MustCompile(`(?i)([$€£])?\s*(-?\d[\d,]*(?:\.\d+)?)` +
+		`(?:(k|m|bn|b)\b|\s+(thousand|million|billion|trillion)\b)?` +
+		`[\s-]*([\pL%$€£]+)?`)
+	// times is how much larger such a word makes a number.
+	times = map[string]float64{"": 1, "k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9,
+		"billion": 1e9, "trillion": 1e12}
+	// seconds is how long a unit of time lasts.
+	seconds = map[string]float64{"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800,
+		"month": 2629746, "year": 31556952}
+	// money are other ways to write a currency.
+	money = map[string]string{"$": "USD", "€": "EUR", "£": "GBP", "dollar": "USD", "euro": "EUR", "pound": "GBP"}
+)
+
+// sizeOf reads how large a value is, and in which unit. Times of several units add up, so 3 days and 4 hours is more
+// than 3 days.
+func (r *run) sizeOf(g *standing, text string) (float64, string, bool) {
+	if g.dates {
+		t := dateIn(text, r.today)
+		if t == nil || t.Start.Year() <= 1 {
+			return 0, "", false
+		}
+		return float64(t.Start.Unix()), "", true
+	}
+	sum := 0.0
+	for i, x := range sizeRe.FindAllStringSubmatch(text, -1) {
+		n, err := strconv.ParseFloat(strings.ReplaceAll(x[2], ",", ""), 64)
+		if err != nil {
+			return 0, "", false
+		}
+		n *= times[strings.ToLower(x[3]+x[4])]
+		word := strings.ToLower(x[5])
+		if per := seconds[strings.TrimSuffix(word, "s")]; per > 0 {
+			sum += n * per
+			continue
+		}
+		if i > 0 {
+			break
+		}
+		unit := orStr(x[1], word)
+		return n, orStr(money[strings.TrimSuffix(unit, "s")], unit), true
+	}
+	return sum, "time", sum > 0
+}
+
+// stands answers a question for the most, the highest or how many there are for each.
+func (r *run) stands() (*Answer, error) {
+	g := r.u.standing
+	out, err := r.order(g)
+	if err != nil {
+		return nil, err
+	}
+	if len(out.rows) == 0 && len(g.props) > 0 && !g.named && g.of != nil && g.by != nil {
+		words := r.ptxt()
+		g.props = nil
+		if out, err = r.order(g); err != nil {
+			return nil, err
+		}
+		r.unsure = append(r.unsure, fmt.Sprintf("No “%s” links the two, so every link between them counts here.",
+			words))
+	}
+	r.standing = out.shown()
+	if len(out.rows) == 0 {
+		r.status, r.standing = statusNone, nil
+		r.lines = append(r.lines, out.nothing(r.scope))
+		r.notes = append(r.notes, out.left...)
+		return r.finish()
+	}
+	r.lines = append(r.lines, out.headline(r.scope))
+	for i, x := range out.rows {
+		var ns []string
+		for _, f := range x.facts[:min(rowFacts, len(x.facts))] {
+			n := r.cites.n(f, "answer")
+			ns = append(ns, fmt.Sprintf("[%d]", n))
+			r.standing.Rows[i].Citations = append(r.standing.Rows[i].Citations, n)
+		}
+		r.lines = append(r.lines, fmt.Sprintf("- **%s**: %s %s.", x.name, r.standing.Rows[i].Value,
+			strings.Join(ns, " ")))
+	}
+	if left := out.total - len(out.rows); left > 0 {
+		r.lines = append(r.lines, fmt.Sprintf("And %d more.", left))
+	}
+	r.notes = append(append(r.notes, out.how()), out.left...)
+	return r.finish()
+}
+
+// Standing is an answer in order, for a table or a chart.
+type Standing struct {
+	What  string        `json:"what"`         // what was counted or compared
+	By    string        `json:"by,omitempty"` // the kind of thing in the rows
+	Least bool          `json:"least"`
+	Sizes bool          `json:"sizes"` // the numbers are values, not counts
+	Total int           `json:"total"` // how many things have a number
+	None  int           `json:"none"`  // how many have nothing
+	Rows  []StandingRow `json:"rows"`
+}
+
+// StandingRow is one thing with its number. Citations are the sources of the first facts behind it.
+type StandingRow struct {
+	ID        string  `json:"id,omitempty"`
+	Name      string  `json:"name"`
+	N         float64 `json:"n"`
+	Value     string  `json:"value"`
+	Citations []int   `json:"citations"`
+}
+
+// shown is the order as an answer carries it.
+func (x *standings) shown() *Standing {
+	out := &Standing{What: x.what(), Least: x.least, Sizes: x.sized(), Total: x.total, None: x.none}
+	if x.by != nil {
+		out.By = x.by.Label
+	}
+	for _, p := range x.rows {
+		row := StandingRow{ID: p.id, Name: p.name, N: float64(p.n), Value: strconv.Itoa(p.n)}
+		if p.n == 0 {
+			row.N, row.Value = p.size, value(p.facts[0])
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out
+}
+
+// sized tells whether values were compared instead of things counted.
+func (x *standings) sized() bool { return len(x.rows) > 0 && x.rows[0].n == 0 }
+
+// what names what was counted or compared.
+func (x *standings) what() string {
+	if x.of != nil {
+		return x.of.Label
+	}
+	var names []string
+	for _, p := range x.props {
+		names = append(names, "“"+p.Label+"”")
+	}
+	return strings.Join(names, " or ")
+}
+
+// nothing says that there is nothing to put in order.
+func (x *standings) nothing(scope string) string {
+	if x.by != nil && x.what() != "" {
+		return fmt.Sprintf("No %s on record has any %s%s.", x.by.Label, x.what(), scope)
+	}
+	return fmt.Sprintf("There is nothing on record to count or compare here%s.", scope)
+}
+
+// headline says what comes first, or how many things have something.
+func (x *standings) headline(scope string) string {
+	if x.each {
+		return fmt.Sprintf("**%d** %s with any %s%s:", x.total, severalOf(x.by.Label, x.total), x.what(), scope)
+	}
+	first := x.rows[:1]
+	for len(first) < len(x.rows) && x.rows[len(first)].n == first[0].n && x.rows[len(first)].size == first[0].size {
+		first = x.rows[:len(first)+1]
+	}
+	names := make([]string, len(first))
+	for i, p := range first {
+		names[i] = "**" + p.name + "**"
+	}
+	who, comes := strings.Join(names, ", "), "comes"
+	if len(first) > 1 {
+		who, comes = strings.Join(names[:len(names)-1], ", ")+" and "+names[len(names)-1], "come"
+	}
+	place := "first"
+	if x.least {
+		place = "last"
+	}
+	if x.none > 0 && x.least && !x.sized() {
+		return fmt.Sprintf("**%d** %s without any %s%s. Of the others, %s %s last:", x.none,
+			severalOf(x.by.Label, x.none), x.what(), scope, who, comes)
+	}
+	if x.sized() && x.dates {
+		place = map[bool]string{true: "earliest", false: "latest"}[x.least]
+	}
+	return fmt.Sprintf("%s %s %s by %s%s:", who, comes, place, x.whatOf(), scope)
+}
+
+// whatOf is what was counted or compared, as the reason for a place.
+func (x *standings) whatOf() string {
+	switch {
+	case x.sized():
+		return x.what()
+	case x.of != nil:
+		return "number of " + severals(x.of.Label)
+	case x.what() == "":
+		return "number of links"
+	}
+	return "number of facts for " + x.what()
+}
+
+// severalOf is a label for so many things.
+func severalOf(label string, n int) string {
+	if n == 1 {
+		return label
+	}
+	return severals(label)
+}
+
+// severals is a label in the plural.
+func severals(label string) string {
+	for _, end := range []string{"s", "x", "ch", "sh"} {
+		if strings.HasSuffix(label, end) {
+			return label + "es"
+		}
+	}
+	before, ok := strings.CutSuffix(label, "y")
+	if ok && before != "" && !strings.Contains("aeiou", before[len(before)-1:]) {
+		return before + "ies"
+	}
+	return label + "s"
+}
+
+// how says what was counted or compared.
+func (x *standings) how() string {
+	if x.sized() {
+		return fmt.Sprintf("Every value of %s on record was compared, not only those that a search finds: %d.",
+			x.what(), x.counted)
+	}
+	what := "different things"
+	if x.of != nil {
+		what = "different " + severals(x.of.Label)
+	}
+	through := ""
+	if len(x.props) > 0 && x.of != nil {
+		through = " through " + (&standings{standing: &standing{props: x.props}}).what()
+	}
+	return fmt.Sprintf("Every fact on record was counted, not only those that a search finds: %d %s%s. What no fact "+
+		"says is not counted.", x.counted, what, through)
 }

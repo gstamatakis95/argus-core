@@ -26,8 +26,8 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <rect class="box agent" x="12" y="66" width="312" height="105" rx="8"/>
 <text class="strong" x="26" y="92">Who answers</text>
 <text class="small" x="26" y="114">You can choose</text>
-<text class="body" x="146" y="114">rules, a model, Reflect, or</text>
-<text class="body" x="146" y="134">an overview</text>
+<text class="body" x="146" y="114">rules, a model, Reflect,</text>
+<text class="body" x="146" y="134">an overview, or themes</text>
 <text class="small" x="26" y="154">If you do not</text>
 <text class="body" x="146" y="154">rules</text>
 <rect class="box agent" x="12" y="183" width="312" height="145" rx="8"/>

@@ -19,6 +19,7 @@
         {"file": "ontology.html", "live": "ontology"},
         {"file": "live-documents.html", "live": "live"},
         {"file": "records.html", "live": "records"},
+        {"file": "themes.html", "live": "themes"},
         {"file": "clusters.html", "live": "clusters"},
         {"file": "taxonomies.html", "live": "taxonomies"},
         {"file": "time.html", "label": "Look back in time", "live": "timeline"},

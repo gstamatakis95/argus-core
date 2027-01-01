@@ -39,8 +39,8 @@ services:
 
   argus:
     build: .
-    # To read with Claude add: --set, settings.extraction.backend=model, and set ANTHROPIC_API_KEY.
-    # docs/pages/configuration.html has every setting and the other providers.
+    # To read with a model, add a provider with its key on the screen Models of the workbench, which keeps the key
+    # encrypted. docs/pages/configuration.html has every setting.
     command: [demo]
     depends_on:
       postgres: {condition: service_healthy}
@@ -48,7 +48,6 @@ services:
     volumes: [files:/data]
     environment:
       ARGUS_DATABASE_URL: postgres://argus:argus@postgres:5432/argus?sslmode=disable
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
 volumes:
   pgdata:

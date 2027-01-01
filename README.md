@@ -73,6 +73,7 @@ Nearly everything Argus does is a well-known algorithm that runs without a langu
 | [Repeats, contradictions, time](docs/pages/algorithms.html#facts-that-repeat-or-change) | Edit distance, timelines of single values, interval union, bitemporal versions |
 | [Search](docs/pages/algorithms.html#search-and-ranking) | Full text search of Postgres with BM25, cosine of vectors with pgvector (HNSW), and distance in the graph, joined with Reciprocal Rank Fusion, then reranked |
 | [Graph traversal](docs/pages/algorithms.html#graph-traversal) | Breadth-first search from what the question names, as a recursive query in Postgres, at any point in time |
+| [Themes](docs/pages/algorithms.html#themes) | The Leiden method level by level, with modularity, and answers in two stages as in GraphRAG |
 | [Clusters: patterns](docs/pages/algorithms.html#patterns) | MinHash with locality-sensitive hashing, weighted Jaccard distance, average linkage |
 | [Clusters: topics](docs/pages/algorithms.html#topics) | Spherical k-means with k-means++, merged by Ward's criterion, a silhouette to find their number |
 | [Taxonomies](docs/pages/algorithms.html#taxonomies) | The same grouping level by level, then a nearest centroid classifier over TF-IDF that walks down the tree |
@@ -108,7 +109,7 @@ For a guided tour of every feature, press **Explore a sample** under the namespa
 
 Then drag your own files onto the window: calls, PDF, Word, slides, spreadsheets, JSON, Markdown, HTML.
 
-To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
+To extract with a model, add a provider with its key on the screen Models and start with `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
 
 ## How good is it
 
@@ -172,7 +173,7 @@ These need no code. They stand in [`argus.yaml`](https://argus-docs.argus-wiki.w
 ```go
 var cfg server.Config
 err := server.ReadFile("argus.yaml", nil, &cfg) // models, limits, algorithms, prompts
-_, err = cfg.Complete()                         // keys from the environment
+_, err = cfg.Complete()                         // reads the files with the keys
 
 srv, err := server.Open(ctx, server.Options{
 	DatabaseURL: url,

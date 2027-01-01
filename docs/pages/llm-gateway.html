@@ -13,7 +13,7 @@
 <table>
 <thead><tr><th>Who registers it</th><th>Where</th><th>Who can use it</th></tr></thead>
 <tbody>
-<tr><td>Whoever runs Argus</td><td><code>models.providers</code> in <a href="configuration.html#the-file">argus.yaml</a>, with the name of the variable that holds the key</td><td>All workspaces</td></tr>
+<tr><td>Whoever runs Argus</td><td><code>models.providers</code> in <a href="configuration.html#the-file">argus.yaml</a>, with the name of the file that holds the key</td><td>All workspaces</td></tr>
 <tr><td>Whoever may manage the settings of a workspace</td><td>The screen <strong>Models</strong>, or the call <code>PutProvider</code>, while Argus runs</td><td>That workspace</td></tr>
 </tbody>
 </table>
@@ -50,7 +50,7 @@
   "key": "..."}'
 </code></pre>
 <p><code>Providers</code> lists them, and <code>DeleteProvider</code> takes one away together with its key.</p>
-<p><strong>Keys.</strong> A key that people enter is kept encrypted, which takes <code>ARGUS_SECRETS_KEY</code>. Without it the form says so and takes no key. No screen and no call ever shows it again. It stays when you change limits or models. When the address or the kind changes, it has to be entered again, so that nobody can send it somewhere else.</p>
+<p><strong>Keys.</strong> A key that people enter is kept encrypted, with <a href="configuration.html#the-key-that-encrypts">a key that Argus makes itself</a>. When that one is damaged, the form says so and takes no key. No screen and no call ever shows it again. It stays when you change limits or models. When the address or the kind changes, it has to be entered again, so that nobody can send it somewhere else.</p>
 
 <p><strong>Models can be off.</strong> In a sample they are, so a provider that you add there is listed and not asked. The screen says so, and <strong>Turn models on</strong> changes it for the namespace. It is the setting <code>llm.off</code>, and takes the right to manage settings.</p>
 
@@ -72,20 +72,20 @@
 <p>Its <code>Info</code> says how it is registered: its name, limits and models, as above. The gateway does the rest, so a provider only passes a call on. It can stand in <code>models.routes</code> like any other, and no two may have the same name. The package <code>ports/llmgateway</code> has what most providers need: decisions by way of <code>Generate</code>, reading streams, and streams that break off. <code>providers.Claude()</code> in <code>ports/llmgateway/providers</code> has the current Claude models with their prices, for clouds that serve them.</p>
 
 <h3 id="openrouter">OpenRouter</h3>
-<p><a href="https://openrouter.ai">OpenRouter</a> serves the models of many companies with one key. Name the models you want to use, with the names of its <a href="https://openrouter.ai/models">list</a>:</p>
+<p><a href="https://openrouter.ai">OpenRouter</a> serves the models of many companies with one key. On the screen <strong>Models</strong>, add a provider of the kind OpenRouter, paste the key and list its models. To give it to all workspaces, put it into <code>argus.yaml</code> instead. Name the models you want to use, with the names of its <a href="https://openrouter.ai/models">list</a>:</p>
 <pre><code class="language-yaml">settings:
   extraction: {backend: model}
 models:
   providers:
     - name: openrouter
       kind: openrouter
-      key_env: OPENROUTER_API_KEY
+      key_file: ~/.argus/openrouter.key
       requests_per_minute: 20
       models:
         - {id: anthropic/claude-haiku-5.5, stands_for: [fast]}
         - {id: anthropic/claude-opus-5.6, stands_for: [strong, judge]}
 </code></pre>
-<p>The key itself stays in the environment, in the variable that <code>key_env</code> names.</p>
+<p>The key itself stays in the file that <code>key_file</code> names.</p>
 <p>OpenRouter reports what each call cost, and that is what Argus records. New accounts may ask some models only 20 times a minute. That is what <code>requests_per_minute</code> is for: calls wait for their turn instead of being refused.</p>
 
 <h2 id="choosing-a-model">Choosing a model</h2>
@@ -141,6 +141,8 @@ models:
 <tr><td><code>embed</code></td><td>Turns text into vectors</td><td>none, see <a href="ask-and-search.html">search</a></td></tr>
 <tr><td><code>rerank</code></td><td>Orders search results</td><td>Haiku</td></tr>
 <tr><td><code>answer</code>, <code>reflect</code></td><td>Answers questions</td><td>Haiku</td></tr>
+<tr><td><code>weigh</code></td><td>Scores the groups of an <a href="ask-and-search.html#let-a-model-judge">overview</a> or the <a href="themes.html">themes</a> for a question</td><td>Haiku</td></tr>
+<tr><td><code>theme_report</code></td><td>Writes the report of a <a href="themes.html#a-report-by-a-model">theme</a></td><td>Haiku</td></tr>
 <tr><td><code>document</code></td><td>Writes <a href="live-documents.html">live documents</a></td><td>Haiku</td></tr>
 <tr><td><code>name_topics</code>, <code>read_pattern</code>, <code>explain_cluster</code>, <code>check_clusters</code>, <code>regroup_clusters</code>, <code>report_clusters</code></td><td>Helps with <a href="clusters.html">clusters</a></td><td>Haiku</td></tr>
 <tr><td><code>draft_labels</code></td><td>Decides about the list of <a href="clusters.html#labels-by-a-language-model">labels</a></td><td>Opus</td></tr>
@@ -188,7 +190,7 @@ models:
     - {requests_per_minute: 100} # each workspace, so that nobody uses up everything
   providers:
     - {name: team, kind: anthropic, requests_per_minute: 1000} # what this key allows, for everybody together
-    - {name: long-runs, kind: anthropic, key_env: LONG_RUNS_KEY, requests_per_minute: 50}
+    - {name: long-runs, kind: anthropic, key_file: /etc/argus/long-runs.key, requests_per_minute: 50}
 </code></pre>
 <p>Leave out <code>model</code> to count all models of a provider together, and <code>provider</code> too to count everything. Agents read limits with the operation <code>get_model_limits</code> and change them with <code>set_model_limits</code>. A change reaches other processes within 5 seconds.</p>
 <p id="how-long"><strong>How long a call waits.</strong> A call that a person waits for gets a minute. When no provider has room by then, it fails with an error that says which limit it was and when the next turn is. Jobs and extraction runs wait up to 15 minutes. A call whose turn is too far away fails at once and does not wait first. Ask then answers by its rules without a model, and says so with the reason below the answer.</p>

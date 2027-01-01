@@ -617,7 +617,7 @@ const EmbedStep = "embed"
 
 // ErrNoProvider is returned when no registered provider serves a call.
 var ErrNoProvider = errors.New("llm: no provider serves this call, " +
-	"add one under models.providers or a route under models.routes")
+	"add one on the screen Models, under models.providers or a route under models.routes")
 
 // Gateway holds the providers, the hooks and the routes.
 type Gateway struct {
@@ -1817,6 +1817,8 @@ var Defaults = map[string]*commonv1.ModelSpec{
 	"draft_labels":     spec(strong, "medium", 12000),
 	"answer":           spec(fast, "low", 4000),
 	"reflect":          spec(fast, "medium", 8000),
+	"weigh":            spec(fast, "low", 6000),
+	"theme_report":     spec(fast, "medium", 6000),
 	"document":         spec(fast, "medium", 8000),
 	"grade":            spec(strong, "low", 4000),
 	"rerank":           spec(fast, "low", 2000),

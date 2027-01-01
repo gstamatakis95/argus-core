@@ -834,11 +834,48 @@ func (x *Explorer) Load(ctx context.Context) (*Lookups, error) {
 
 // load is Load without the memory.
 func (x *Explorer) load(ctx context.Context) (*Lookups, error) {
-	o, err := x.Registry.Schema(ctx)
+	rows, err := x.K.Rows(ctx, knowledge.Entities, store.Query{})
 	if err != nil {
 		return nil, err
 	}
-	rows, err := x.K.Rows(ctx, knowledge.Entities, store.Query{})
+	return x.lookups(ctx, rows)
+}
+
+// loadFor is Load for some facts only: it reads the entities they name, and those that took over from a merged one. An
+// explorer that reads once has all of them anyway.
+func (x *Explorer) loadFor(ctx context.Context, facts []store.Row) (*Lookups, error) {
+	if x.once != nil {
+		return x.Load(ctx)
+	}
+	var rows []store.Row
+	seen, next := map[string]bool{"": true}, []string{}
+	want := func(id string) {
+		if !seen[id] {
+			seen[id] = true
+			next = append(next, id)
+		}
+	}
+	for _, f := range facts {
+		want(store.Str(f, "subject_id"))
+		want(store.Str(f, "object_id"))
+	}
+	for len(next) > 0 {
+		got, err := x.K.Rows(ctx, knowledge.Entities, store.Query{Where: expr.In("id", next...)})
+		if err != nil {
+			return nil, err
+		}
+		next = nil
+		for _, e := range got {
+			want(store.Str(e, "merged_into"))
+		}
+		rows = append(rows, got...)
+	}
+	return x.lookups(ctx, rows)
+}
+
+// lookups puts the vocabulary, some entities and the review tags together.
+func (x *Explorer) lookups(ctx context.Context, rows []store.Row) (*Lookups, error) {
+	o, err := x.Registry.Schema(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1063,7 +1100,7 @@ func (x *Explorer) FactsNamed(ctx context.Context, ids []string) ([]knowledge.Ci
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	g, err := x.Load(ctx)
+	g, err := x.loadFor(ctx, rows)
 	if err != nil {
 		return nil, err
 	}

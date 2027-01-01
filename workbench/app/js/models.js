@@ -7,7 +7,7 @@ import { can, useTeam } from "./team.js"
 
 // What each model step does, for people.
 export const STEP = { extract: "Reading a text", cluster: "Grouping names", canon_types: "Sorting kinds of things", canon_preds: "Sorting relations", define: "Writing a definition", same_concept: "Comparing two classes or properties",
-  choose_parent: "Choosing a parent class", taxonomy: "Arranging classes", questions: "Asking what a text answers", repair: "Finding a better property", curate: "Editing the ontology on request", contradict: "Comparing two facts", summarize: "Writing a summary", answer: "Answering a question", reflect: "Reflecting on a question", document: "Writing a document",
+  choose_parent: "Choosing a parent class", taxonomy: "Arranging classes", questions: "Asking what a text answers", repair: "Finding a better property", curate: "Editing the ontology on request", contradict: "Comparing two facts", summarize: "Writing a summary", answer: "Answering a question", reflect: "Reflecting on a question", weigh: "Judging groups and themes", theme_report: "Writing about a theme", document: "Writing a document",
   rerank: "Ordering what a search found", verify: "Checking a fact against its text", grade: "Grading an answer", ask_model: "Answering in an automation", investigate: "Investigating in an automation",
   name_topics: "Naming clusters", read_pattern: "Naming the fields of a pattern", explain_cluster: "Explaining a cluster", check_clusters: "Checking clusters", regroup_clusters: "Grouping clusters by a wish", report_clusters: "Reporting what changed",
   draft_labels: "Proposing labels", label_documents: "Labelling documents", subjects: "Changing a taxonomy", file_documents: "Filing documents" }
@@ -89,7 +89,7 @@ function ProviderDialog({ p, noKeys, onClose }) {
       <label>Kind<select class="field" value=${f.kind} onChange=${put("kind")}>${Object.entries(KINDS).map(([k, [name]]) => html`<option value=${k}>${name}</option>`)}</select></label></div>
     <label>Address<input class="field" type="url" required=${address === "https://"} placeholder=${address} value=${f.url || ""} onInput=${put("url")}/></label>
     <label>Key<input class="field" type="password" autocomplete="off" disabled=${!!noKeys} placeholder=${p.has_key && !moved ? "The one you gave stays" : ""} value=${key} onInput=${e => setKey(e.target.value)}/>
-      <span class="help">${noKeys ? "Argus cannot keep a key here, because ARGUS_SECRETS_KEY is not set. Until the operator sets it, add only a provider that needs no key. One with a key can be registered in argus.yaml." : moved ? "The key you gave does not go to another address. Type it again." : "Stored encrypted. Nobody can read it back."}</span></label>
+      <span class="help">${noKeys ? `Argus cannot keep a key here: ${noKeys}. Until the operator repairs that, add only a provider that needs no key.` : moved ? "The key you gave does not go to another address. Type it again." : "Stored encrypted. Nobody can read it back."}</span></label>
     <div class="cols"><label>Requests a minute<input class="field" type="number" min="0" placeholder="No limit" value=${f.requests_per_minute} onInput=${put("requests_per_minute")}/></label>
       <label>Tokens a minute<input class="field" type="number" min="0" placeholder="No limit" value=${f.tokens_per_minute} onInput=${put("tokens_per_minute")}/></label>
       ${f.kind === "openai" && html`<label>Field for the longest answer<input class="field" placeholder="max_tokens" value=${f.max_tokens_field || ""} onInput=${put("max_tokens_field")}/></label>`}</div>

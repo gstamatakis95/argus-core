@@ -11,6 +11,41 @@ What changes from one version to the next. The newest is on top. Read the part U
 - `AskRequest` takes the mode `overview` and `limits.groups`, and the answer has `overview` with the groups, and `broad`. The agent tool `ask_graph` takes `overview`.
 - `limits.facts` and `limits.passages` go up to 500.
 
+### Themes, groups of linked entities
+
+- **Argus finds what hangs together in your graph.** Entities that are closely linked by facts form a theme, and large themes hold finer ones. Each has a report: a summary, a rating and its main findings with their sources. They follow the facts by themselves, and a day in the past shows the themes of that day. No model is called. [The guide](docs/pages/themes.html)
+- **New screen Themes**, beside Graph. The page of an entity lists the themes it is in.
+- **Ask a broad question with Themes.** Every theme of a level gives a partial answer with a score, and the best are joined.
+- New calls `KnowledgeService/ListThemes` and `GetTheme`. `AskRequest` takes the mode `themes` and `level`, and the agent tool `ask_graph` takes `themes`. The new stage `themes` has the algorithm `leiden`.
+- **Neighbours and paths are fast on large graphs.** The agent tool `neighbours` and `KnowledgeService/FindPaths` read only what lies around the entities they are asked about. On a million entities that takes 3 to 21 milliseconds, where it took 8 to 9 seconds.
+
+### A model can judge a broad question
+
+- **Let a model judge an overview or the themes.** It scores what each group says about the question, drops those that do not help, reads finer themes only inside the ones that do, and writes one answer with sources. It is off until you turn it on in Ask or set `judge` in a request. [The guide](docs/pages/ask-and-search.html#let-a-model-judge)
+- **A model can write the report of a theme**, with a title, a summary and findings that name their facts. It is shown while its facts stay the same, and deleted when one of them is purged. [The guide](docs/pages/themes.html#a-report-by-a-model)
+- New call `KnowledgeService/WriteThemeReport`, and the new model steps `weigh` and `theme_report`. The groups of an overview have `score` and `points`.
+
+### Counts and top lists
+
+- **"Which customer has the most incidents?" gets an exact answer.** Ask goes through every fact on record instead of the best few: the most, the fewest, the highest, the latest, the top 5, the most common, and how many for each. The answer says what was counted and shows the facts behind each number. No model is called. [The guide](docs/pages/ask-and-search.html#which-has-the-most)
+- A count that names no kind of thing and no property says that it covers only what the search found.
+- The answer has the table as `standing`. Reflect has the tool `count_facts`, so a model does not count by itself.
+
+### One environment variable
+
+- **Only `ARGUS_DATABASE_URL` is left.** Keys of model providers go on the screen Models, those of Slack and web hooks under Connections. Nothing has to be set up for that any more: Argus makes the key that encrypts them, and keeps it in `argus.key`. [Keys and passwords](docs/pages/configuration.html#keys-and-passwords)
+- **In `argus.yaml` a credential is a file** that holds only that, as Docker and Kubernetes mount them.
+
+**When you upgrade**, move each of these. A start says so when one of the first two is still set.
+
+| It was | Now |
+|---|---|
+| `ARGUS_SECRETS_KEY` | its value in the file that `secrets_key_file` names (`argus.key`). Without it, the keys that people entered before cannot be read |
+| `ARGUS_API_TOKEN` | its value in the file that `api_token_file` names |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` | not read any more: add the provider on the screen Models, or under `models.providers` with `key_file` |
+| `key_env`, `password_env` | `key_file`, `password_file` |
+| `otlp.headers_env` | `otlp.header_files` |
+
 ### Search in Postgres
 
 - **OpenSearch is gone. Postgres is all that Argus needs.** The search index is in the database, beside the data: the full text search of Postgres for words, and the extension pgvector for meaning. It is as good at finding as OpenSearch was, and an installation needs about a gigabyte less memory. [How it ranks](docs/pages/ask-and-search.html#how-the-index-ranks)
@@ -65,7 +100,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Choose the model on the screen that asks it.** Ask, Clusters, Taxonomies, Live documents, Answer tests, summaries, the runs on the Overview and a change in plain words each have a list of the models on offer, with prices. The answer says which model wrote it. Under Models a namespace sets the model of every step, also for what runs by itself. See [the guide](docs/pages/llm-gateway.html#on-a-screen-of-the-workbench).
 - **Register providers, and under each the models it may use.** A provider has a name, a kind (Anthropic, OpenAI and what speaks as it does, OpenRouter, HTTP or a plug-in), a key, limits and models. There can be any number of one kind, such as several Anthropic keys with other limits. Limits, pauses and spend are counted for each one. A model has settings of its own: name, effort, limits, longest answer, price and more. See [the guide](docs/pages/llm-gateway.html#registering-a-provider).
 - **A workspace registers its own** on the new screen Models or with `PutProvider`, while Argus runs. They take its calls first. Keys are kept encrypted and never shown again. The limits of a workspace are on this screen too.
-- **Turn models off and on for a namespace** on the screen Models. It says when they are off, as they are in every sample. When Argus has no `ARGUS_SECRETS_KEY`, the form for a provider says that it cannot keep a key, before anybody types one. `Providers` says why in `no_keys`.
+- **Turn models off and on for a namespace** on the screen Models. It says when they are off, as they are in every sample. When Argus cannot keep a key, the form for a provider says so before anybody types one, and `Providers` says why in `no_keys`.
 - **The models on offer are the registered ones.** `LLMGatewayService/Models` lists them for each step. Argus asks no provider for its list. Everybody who may ask may choose one of these, and another one still takes the right to manage settings. That is now also checked for models that are named in the message of a call.
 - **A provider that is over its limit does not hold a call up** when another one has the model. The call goes there at once.
 - **Each answer names its models** in the header `x-argus-models`. A labelling of documents keeps the model it was started with.
@@ -152,7 +187,6 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Alignments are not carried over.** Export them as SSSOM from v0.3.0 first when you need them. Argus leaves the schema `align` in the database, but does not read it, and does not empty it when a namespace is deleted. `DROP SCHEMA align CASCADE` removes it.
 - **Take `vocabularies`, `settings.align`, `discovery: {name: profile}` and `tree_block` out of `argus.yaml`.** The start names what it does not know. In the settings of namespaces they go by themselves.
 - **Write `models` in `argus.yaml` anew** if you have it. The start names what it does not know. `models` of a provider is now a list of models with an `id`, and what was a short name there is its `name`. Prices are `input_usd` and `output_usd` of the model in place of `models.prices`. `embed_model` is a model with `embeds: true`, and `no_effort` is `effort: none`. An entry under `models.limits` counts for each workspace, so `each_workspace` is gone, and a limit for everybody together stands at the provider or its model. [The guide](docs/pages/configuration.html#the-file) has every field.
-- **`OPENAI_API_KEY` alone adds no provider any more.** Register one of the kind `openai` with the models you use. `ANTHROPIC_API_KEY` alone still adds Anthropic with all current Claude models.
 - **OpenRouter is a kind of its own.** Its models have to be registered, as in [the guide](docs/pages/llm-gateway.html#openrouter).
 - In Go, a provider says its models and prices in `Info`. The method `Price`, `ModelMap`, `Prices` and the aliases are gone from `ports/llmgateway`, and the built-in providers are in `ports/llmgateway/providers`.
 - **Upgrade Argus before the programs that call it.** A program made for a newer version may send a JSON field that an older Argus refuses.

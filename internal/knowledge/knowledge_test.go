@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"net/http/httptest"
 	"os"
@@ -2389,3 +2390,140 @@ func TestSinceWhenAFactIsGone(t *testing.T) {
 }
 
 // What a fact looks like in an answer: its ends follow merges, and unknown parts read as null.
+
+// woven is a made-up graph of accounts with random links, of which the first account is set aside. It gives the links
+// that count, by both of their ends.
+func woven(t *testing.T, n, links int) (*env, map[string][]hop) {
+	e, r, adj := newEnv(t, nil), rand.New(rand.NewPCG(7, 7)), map[string][]hop{}
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = e.entity(fmt.Sprint("N", i), "c_acc")
+	}
+	must(e.k.update(e.ctx, Entities, expr.Eq("id", ids[0]), store.Row{"status": Waiting}))
+	for range links {
+		a, b := r.IntN(n), r.IntN(n)
+		id := e.put(raw{s: fmt.Sprint("N", a), p: "p_uses", o: fmt.Sprint("N", b), from: "2024-01-01"})
+		if a != 0 && b != 0 {
+			adj[ids[a]], adj[ids[b]] = append(adj[ids[a]], hop{id, ids[b]}), append(adj[ids[b]], hop{id, ids[a]})
+		}
+	}
+	return e, adj
+}
+
+// everyChain lists all chains of exactly so many facts between two entities, by trying every way there is.
+func everyChain(adj map[string][]hop, a, b string, length int) map[string]bool {
+	if length == 0 {
+		return map[string]bool{"": a == b}
+	}
+	out := map[string]bool{}
+	for _, h := range adj[a] {
+		for rest, ok := range everyChain(adj, h.other, b, length-1) {
+			if ok {
+				out[h.fact+" "+rest] = true
+			}
+		}
+	}
+	return out
+}
+
+// TestPathsAreTheShortestOnes compares the walk from both ends with trying every way, for many pairs of a random graph.
+func TestPathsAreTheShortestOnes(t *testing.T) {
+	e, adj := woven(t, 24, 34)
+	for i := 1; i < 24; i++ {
+		a, b := e.ids["N1"], e.ids[fmt.Sprint("N", i)]
+		want := map[string]bool{}
+		for length := 1; length <= 5 && len(want) == 0 && a != b; length++ {
+			want = everyChain(adj, a, b, length)
+		}
+		got := map[string]bool{}
+		for _, p := range must(e.k.Paths(e.ctx, a, b, 5, 1000)) {
+			chain := ""
+			for _, x := range p {
+				chain += x.FactID + " "
+			}
+			got[chain] = true
+		}
+		failIf(t, !maps.Equal(got, want), "from N1 to N%d: %v, want %v", i, got, want)
+		few := must(e.k.Paths(e.ctx, a, b, 5, 2))
+		failIf(t, len(few) != min(2, len(want)), "%d chains of %d for a limit of 2, to N%d", len(few), len(want), i)
+	}
+	failIf(t, len(must(e.k.Paths(e.ctx, e.ids["N0"], e.ids["N1"], 5, 3))) != 0, "a path to what is set aside")
+}
+
+// TestNeighboursByRing checks how far a neighbourhood goes, that it stops at its limit, and that it has every fact
+// between the entities it shows.
+func TestNeighboursByRing(t *testing.T) {
+	e, adj := woven(t, 24, 34)
+	start := e.ids["N1"]
+	near, ring := map[string]bool{start: true}, []string{start}
+	for depth := 1; depth <= 3; depth++ {
+		var next []string
+		for _, n := range ring {
+			for _, h := range adj[n] {
+				if !near[h.other] {
+					near[h.other] = true
+					next = append(next, h.other)
+				}
+			}
+		}
+		ring = next
+		ents, edges, err := e.k.Neighbours(e.ctx, start, depth, 0)
+		failIf(t, err != nil || len(ents) != len(near) || store.Str(ents[0], "id") != start,
+			"depth %d: %d entities, want %d, %v", depth, len(ents), len(near), err)
+		inside := map[string]bool{}
+		for n := range near {
+			for _, h := range adj[n] {
+				if near[h.other] {
+					inside[h.fact] = true
+				}
+			}
+		}
+		failIf(t, len(edges) != len(inside), "depth %d: %d facts, want %d", depth, len(edges), len(inside))
+	}
+	ents, _, err := e.k.Neighbours(e.ctx, start, 3, 4)
+	failIf(t, err != nil || len(ents) != 4, "a limit of 4 gives %d, %v", len(ents), err)
+}
+
+// TestTally counts each thing once for each end, by class, without what is set aside or no longer holds.
+func TestTally(t *testing.T) {
+	e := newEnv(t, nil)
+	for _, n := range []string{"A", "B", "C"} {
+		e.entity(n, "c_acc")
+	}
+	for _, n := range []string{"F1", "F2", "F3", "F4"} {
+		e.entity(n, "c_feature")
+	}
+	for _, f := range []raw{{s: "A", o: "F1"}, {s: "A", o: "F2"}, {s: "A", o: "F3"},
+		{s: "B", o: "F1"}, {s: "B", o: "F4"}} {
+		f.p, f.from = "p_uses", "2024-01-01"
+		e.put(f)
+	}
+	e.put(raw{s: "A", p: "p_uses", o: "F4", from: "2024-01-01", negated: true})
+	accounts, features := map[string]bool{"c_acc": true}, map[string]bool{"c_feature": true}
+	said := func(q TallyQuery) string {
+		got := must(e.k.Tally(e.ctx, q))
+		out := fmt.Sprintf("%d %d %d:", got.Counted, got.Pairs, got.None)
+		for _, g := range got.Groups {
+			out += fmt.Sprintf(" %s=%d", store.Str(must(e.k.Entity(e.ctx, g.ID)), "name"), g.N)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		want string
+		q    TallyQuery
+	}{
+		{"4 5 1: A=3 B=2", TallyQuery{By: accounts, Of: features}},
+		{"4 5 1: B=2 A=3", TallyQuery{By: accounts, Of: features, Least: true}},
+		{"0 0 3:", TallyQuery{By: accounts, Of: accounts}},
+		{"4 5 0: A=3 B=2", TallyQuery{Properties: []string{"p_uses"}}},
+		{"0 0 0:", TallyQuery{Properties: []string{"p_email"}}},
+		{"0 0 3:", TallyQuery{By: accounts, Of: features, ValidTo: "2023-01-01"}},
+		{"2 5 0: F1=2 ", TallyQuery{By: features, Of: accounts}},
+		{"2 5 0: F1=2 ", TallyQuery{Values: true}},
+	} {
+		got := said(c.q)
+		failIf(t, !strings.HasPrefix(got, c.want), "%+v gives %q, want %q", c.q, got, c.want)
+	}
+	must(e.k.update(e.ctx, Entities, expr.Eq("name", "F1"), store.Row{"status": Waiting}))
+	failIf(t, said(TallyQuery{By: accounts, Of: features}) != "3 3 1: A=2 B=1", "what waits is counted")
+}

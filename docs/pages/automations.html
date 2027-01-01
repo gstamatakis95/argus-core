@@ -68,7 +68,7 @@
 </tbody>
 </table>
 <p><code>ask-model</code> and <code>investigate</code> give back <code>summary</code>, <code>answer</code> and <code>unsure</code>. They need a <a href="llm-gateway.html">model</a> and cost money, at most <code>automations.budget_usd</code> per run, half a dollar unless you <a href="configuration.html#the-file">change it</a>.</p>
-<p>An administrator connects Slack, web hooks and MCP servers under <strong>Connections</strong>. Keys are stored encrypted with <code>ARGUS_SECRETS_KEY</code> and are never shown again. Of a web hook people see the host only, since the rest of the address can be a key. Addresses inside your own network are refused unless <a href="configuration.html#the-file"><code>automations.private_hosts</code></a> is true.</p>
+<p>An administrator connects Slack, web hooks and MCP servers under <strong>Connections</strong>. Keys are stored encrypted with <a href="configuration.html#the-key-that-encrypts">a key that Argus makes itself</a> and are never shown again. Of a web hook people see the host only, since the rest of the address can be a key. Addresses inside your own network are refused unless <a href="configuration.html#the-file"><code>automations.private_hosts</code></a> is true.</p>
 
 <h2 id="follow-what-happened">Follow what happened</h2>
 <p>Every run shows its change, its steps, what was sent and what came back.</p>

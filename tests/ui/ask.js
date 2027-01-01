@@ -126,6 +126,14 @@ async function main() {
   await t.locator(".ak-groups > li").nth(1).locator("button[aria-pressed=true]").waitFor()
   ok(await sources() !== first, "a group shows its own sources")
   await shot("06-overview")
+  await button("Themes").click()
+  t = await ask("What is this about?")
+  ok(/in \d+ themes? of the \w+ level/.test(await t.locator(".prose").first().innerText()), "themes answer and say how much was read")
+  ok(/score \d+ of 100, a theme of \d+ entities/.test(await t.locator(".ak-groups").innerText()), "each theme has its score and size")
+  await t.locator(".ak-groups h3 a").first().click()
+  await page.waitForFunction(() => /^#\/themes\/./.test(location.hash))
+  await page.goBack()
+  await page.waitForSelector(".composer textarea")
   await button("Overview").click()
   await button("Options").click()
   await page.fill(".ak-opts input[name=groups]", "2")
@@ -164,7 +172,9 @@ async function main() {
 
   // a question that was not read as a whole
   t = await ask("Which account has the most seats?")
-  ok(/Partial answer/.test(await t.locator(".reading").innerText()) && /not sure that it read the whole question.*“most”/.test(await t.innerText()), "an answer that is not sure says so and names what it left out")
+  ok(/comes first by “seat count”/.test(await t.locator(".prose").innerText()) && /Every value of .* was compared/.test(await t.innerText()) && await t.locator(".prose li").count() >= 3, "which has the most is counted over every fact, in order")
+  t = await ask("Which accounts have no seats?")
+  ok(/Partial answer/.test(await t.locator(".reading").innerText()) && /not sure that it read the whole question.*“no”/.test(await t.innerText()), "an answer that is not sure says so and names what it left out")
 
   // the model toggle without a model, the conversation after a reload, follow-up chips, the time bar
   await page.click(".composer .seg button:nth-child(2)")

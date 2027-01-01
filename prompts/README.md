@@ -63,6 +63,7 @@ Only where a namespace chooses the algorithms that ask a model, or a person asks
 | --- | --- |
 | [contradict](knowledge/contradict.txt), [message](knowledge/contradict_message.txt) | Decides whether a newer fact ends an older one |
 | [summarize](knowledge/summarize.txt), [message](knowledge/summarize_message.txt) | Writes the summary of an entity |
+| [theme_report](knowledge/theme_report.txt), [message](knowledge/theme_report_message.txt) | Writes the report of a theme, when a person asks for it |
 | [name_topics](clusters/name_topics.txt), [message](clusters/name_topics_message.txt) | Gives [topics of documents](../docs/pages/clusters.html) a name and a sentence. Only with `cluster_names=model` |
 | [read_pattern](clusters/read_pattern.txt), [message](clusters/read_pattern_message.txt) | Names the places where the documents of a [pattern](../docs/pages/clusters.html) differ, and says which are things and which are facts. Once for a pattern |
 | [explain](clusters/explain.txt), [message](clusters/explain_message.txt) | Says what a cluster of documents is about, what the cause may be and what to look at next |
@@ -75,6 +76,8 @@ Only where a namespace chooses the algorithms that ask a model, or a person asks
 | [report](clusters/report.txt), [message](clusters/report_message.txt) | Writes a short report about clusters that are new, growing or quiet |
 | [rerank](search/rerank.txt), [message](search/rerank_message.txt) | Orders search results |
 | [answer](ask/answer.txt), [message](ask/answer_message.txt) | Words the answer to a question |
+| [weigh](ask/weigh.txt), [message](ask/weigh_message.txt) | Reads groups of sources or themes and scores what each says about a broad question. Only when a question asks for it |
+| [join](ask/join.txt), [message](ask/join_message.txt) | Writes the answer to a broad question from the best of these points |
 | [cite_again](ask/cite_again.txt) | Asks once more when that answer does not name its sources |
 | [document](ask/document.txt), [message](ask/document_message.txt) | Writes a section of a [live document](../docs/pages/live-documents.html) |
 | [document_dispute](ask/document_dispute.txt), [document_happened](ask/document_happened.txt), [document_missing](ask/document_missing.txt) | What the writer of a section is told about two sources that contradict each other or of which one settles the other, and when it calls something missing without a search |

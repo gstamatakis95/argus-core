@@ -79,8 +79,8 @@
 <thead><tr><th>Walk</th><th>Used by</th><th>How far</th></tr></thead>
 <tbody>
 <tr><td>Around the anchors</td><td>Search and Ask</td><td>2 links for a search, 3 for Ask, at most 50 links out of each entity and 20,000 steps in all. <a href="ask-and-search.html#tune-the-search">You can change it</a> for a question or a namespace</td></tr>
-<tr><td>Neighbours of an entity</td><td>The graph on the screen, agents</td><td>1 to 3 links, at most 200 entities</td></tr>
-<tr><td>Shortest paths between two entities</td><td>"How are these connected?"</td><td>4 links unless you say more, 6 at most. All ways of the shortest length are found, and 3 are shown</td></tr>
+<tr><td>Neighbours of an entity</td><td>The graph on the screen, agents</td><td>1 to 3 links, at most 200 entities. Each ring is one read, so it takes as long in a large graph as in a small one</td></tr>
+<tr><td>Shortest paths between two entities</td><td>"How are these connected?"</td><td>4 links unless you say more, 6 at most. It is a <strong>bidirectional search</strong>: it starts at both ends and always goes on at the one with fewer entities. 3 of the shortest ways are shown</td></tr>
 </tbody>
 </table>
 <ul>
@@ -89,7 +89,20 @@
 <li>A search leaves out entities and facts that the walk did not reach, and Ask only entities. So a question about Acme finds a person two links away, and not a person of the same name elsewhere. Each result says which links led to it.</li>
 <li>For patterns of your own there is <a href="query-and-export.html">SPARQL</a>.</li>
 </ul>
-<p>This is the local half of what is called <strong>GraphRAG</strong>: start at what the question names and collect what is around it, with its texts. The other half, dividing the whole graph into communities and writing a summary of each, is not there. For questions about everything at once, use <a href="#clusters">clusters</a> of the documents.</p>
+<p>This is the local half of what is called <strong>GraphRAG</strong>: start at what the question names and collect what is around it, with its texts. The other half, dividing the whole graph into communities and reporting on each, is called <a href="#themes">themes</a> here.</p>
+
+<h2 id="themes">Themes</h2>
+<p><a href="themes.html">Themes</a> are groups of entities with many links inside and few to the outside.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-themes-phone.svg">
+<img src="../diagrams/algorithm-themes.svg" alt="The Leiden method moves things to where their links are, cuts groups that do not hang together, shrinks each group to one thing, and repeats"></picture>
+<ol>
+<li><strong>Weigh the links.</strong> A fact between two entities is a link. It counts once for each document that says it.</li>
+<li><strong>Find groups</strong> with the <strong>Leiden</strong> method. Each entity moves to the group where it has more links than chance would give it, which is what <strong>modularity</strong> measures. Every group is then cut into parts that hang together, each part becomes one thing, and the same starts again with fewer things.</li>
+<li><strong>Split again.</strong> A group of more than 10 entities is taken by itself and split in the same way, up to 6 levels deep.</li>
+<li><strong>Stay close to what was there.</strong> After a change, new entities join the groups they are linked to most. New groups replace the earlier ones only when modularity grows by more than 0.01, so a theme does not change its members for nothing.</li>
+<li><strong>Rate each group</strong> by its facts, on a scale where twice as many are one step. A fact that only hangs one entity on counts a fifth.</li>
+</ol>
+<p>A broad question is answered from themes in two stages, <strong>map and reduce</strong>: every theme of a level gets a score for the question, and the best give their findings. With a model, the score comes from reading each theme, and only those that help are opened into finer ones. <a href="themes.html#ask-with-themes">How that works</a></p>
 
 <h2 id="answering-a-question">Answering a question</h2>
 <ol>
@@ -205,6 +218,7 @@ make bench ALGO="discovery=:min_docs=3,min_pairs=4,dedupe=:typos=false"
 <tr><td><code>summaries</code></td><td><code>model</code></td><td>Has a language model write the sentences, each citing its facts.</td><td></td></tr>
 <tr><td><code>review_order</code></td><td><code>learned</code></td><td>Puts first the facts that are likely wrong, matter most and teach the most about the rest, with a random spot check now and then.</td><td><code>fix=0.7</code> <code>learn=0.2</code> <code>risk=0.1</code> <code>impact_floor=0.5</code> <code>learn_scale=3</code> <code>spot_every=5</code></td></tr>
 <tr><td><code>patterns</code></td><td><code>shared_words</code></td><td>Groups documents that share most of their runs of words. Numbers, names with digits and other parts that vary do not count. <code>run</code> is the words of a run, <code>varied</code> how many different words in one place make that place vary, <code>words</code> how much of a document is read, <code>compared</code> how many texts of one family are compared with each other, <code>alike</code> the share of its word pairs that a text needs in common with the first of a family to join it. Texts come in one at a time. Calls no model.</td><td><code>run=3</code> <code>varied=5</code> <code>words=500</code> <code>compared=400</code> <code>alike=0.5</code></td></tr>
+<tr><td><code>themes</code></td><td><code>leiden</code></td><td>Finds <a href="themes.html">groups of linked entities</a> and splits large ones again, level by level. <code>largest</code> is how many entities a theme may have before it is split, <code>resolution</code> makes more and smaller themes when it is higher, <code>depth</code> is how many levels there are at most. Calls no model.</td><td><code>largest=10</code> <code>resolution=1</code> <code>depth=6</code></td></tr>
 <tr><td><code>topics</code></td><td><code>kmeans</code></td><td>Makes several small groups for each topic you ask for, merges the closest, and puts each pattern or single document to the nearest centre. An <a href="ask-and-search.html#overview">overview</a> in Ask groups its facts and passages with it too. <code>small</code> is how many small groups, <code>restarts</code> is how often it begins anew, <code>rounds</code> how often the centres move at most, <code>sample</code> how many documents place them. Calls no model.</td><td><code>restarts=2</code> <code>rounds=25</code> <code>sample=4000</code> <code>small=4</code></td></tr>
 <tr><td><code>cluster_names</code></td><td><code>words</code></td><td>Calls a topic by the words that tell it from the others. Calls no model.</td><td></td></tr>
 <tr><td><code>cluster_names</code></td><td><code>model</code></td><td>Has a language model give topics a name and a sentence, and say which are about the same subject. It moves no document. <code>at_once</code> is the topics of one call, <code>examples</code> the documents it sees of each, <code>chars</code> how much of a document.</td><td><code>at_once=20</code> <code>examples=3</code> <code>chars=300</code></td></tr>

@@ -604,6 +604,34 @@
        "b"
       ]
      }
+    },
+    {
+     "name": "list_themes",
+     "at": "argus.knowledge.v1.KnowledgeService/ListThemes",
+     "does": "The themes of the graph: groups of closely linked entities, in levels from broad to fine. level 0 is the broadest. parent_id lists the finer themes inside one, entity_id those of an entity on every level.",
+     "reads": true
+    },
+    {
+     "name": "get_theme",
+     "at": "argus.knowledge.v1.KnowledgeService/GetTheme",
+     "does": "What a theme is about: a summary, its main findings with their facts, its entities, and the themes around it.",
+     "reads": true,
+     "input": {
+      "required": [
+       "id"
+      ]
+     }
+    },
+    {
+     "name": "write_theme_report",
+     "at": "argus.knowledge.v1.KnowledgeService/WriteThemeReport",
+     "does": "Have a model write the report of a theme from its facts: a title, a summary, a rating and findings. This costs. get_theme shows it as written while the facts stay the same.",
+     "undo": "The report does not touch any fact, so there is nothing to undo. Run it again for another one.",
+     "input": {
+      "required": [
+       "id"
+      ]
+     }
     }
    ]
   },
@@ -626,7 +654,7 @@
     {
      "name": "ask_question",
      "at": "argus.ask.v1.AskService/Ask",
-     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs), reflect (a model searches several times first, which costs more) or overview (no model, many sources in groups, for a question about everything). Everything else is optional.",
+     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs), reflect (a model searches several times first, which costs more), overview (no model, many sources in groups, for a question about everything) or themes (no model, the groups of linked entities that fit, for a question about the whole graph). Everything else is optional.",
      "reads": true
     },
     {

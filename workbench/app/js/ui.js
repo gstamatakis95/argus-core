@@ -181,7 +181,7 @@ const WRITES = /^(Accept|Add|Answer|Apply|AskFor|Assign|Bulk|Calibrate|Cancel|Ch
 
 // The steps that the models of a call take, for the calls that a person waits for. ModelPick chooses the model of a step.
 const DISCOVER = ["extract", "canon_types", "canon_preds", "taxonomy", "same_concept", "choose_parent", "define"]
-const STEPS_OF = { Ask: ["answer", "reflect"], CreateDraft: ["curate"], RefreshSummary: ["summarize"], AskForChanges: ["subjects"], StartPopulation: ["extract"], StartDiscovery: DISCOVER,
+const STEPS_OF = { Ask: ["answer", "reflect", "weigh"], CreateDraft: ["curate"], RefreshSummary: ["summarize"], WriteThemeReport: ["theme_report"], AskForChanges: ["subjects"], StartPopulation: ["extract"], StartDiscovery: DISCOVER,
   GetClusterNews: ["report_clusters"], CheckClusters: ["check_clusters"], RegroupClusters: ["regroup_clusters"], ExplainCluster: ["explain_cluster"], ReadPattern: ["read_pattern"],
   StartLabelling: ["label_documents", "draft_labels"], ChangeLabelling: ["label_documents"] }
 export const stepsOf = method => STEPS_OF[method]
