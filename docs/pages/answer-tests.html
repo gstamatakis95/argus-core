@@ -11,6 +11,7 @@
 <tr><td>Facts the answer must cite</td><td>Acme Corp, subscribes to, Summit</td><td>no</td></tr>
 <tr><td>That argus should not know</td><td>Who founded Acme Corp?</td><td>no</td></tr>
 <tr><td>A SPARQL query and its rows</td><td>all accounts on Summit</td><td>no</td></tr>
+<tr><td>Words of the passage that it comes from</td><td>upgraded to the Summit plan</td><td>no</td></tr>
 <tr><td>The expected answer in your words</td><td>Acme Corp is on Summit.</td><td>yes</td></tr>
 <tr><td>What must hold for the answer</td><td>It names the day of the change.</td><td>yes</td></tr>
 </tbody>
@@ -18,7 +19,7 @@
 <p>A cited value with a digit has to be written as you wrote it, apart from upper case, spaces and the commas of thousands: <code>1,200</code> is <code>1200</code>, but <code>1/2</code> is not <code>12</code> and <code>$100</code> is not <code>€100</code>. Values without a digit may differ in their signs as well.</p>
 <p>The worst check decides. A question is only right when every check was graded and is right.</p>
 <p>There are four ways to add questions: by hand on the <strong>Answer tests</strong> screen, from a CSV or JSON file, with <strong>Save as test</strong> under an answer on the Ask screen, or from a wrong answer that an agent reported and you accepted.</p>
-<p>A CSV file names its columns in the first row. Only <code>question</code> is needed. The others are <code>answer</code>, <code>statements</code>, <code>facts</code>, <code>unknown</code>, <code>as_of</code>, <code>tags</code> and <code>about</code>. A fact is written as subject, property and value with bars between them.</p>
+<p>A CSV file names its columns in the first row. Only <code>question</code> is needed. The others are <code>answer</code>, <code>statements</code>, <code>facts</code>, <code>unknown</code>, <code>as_of</code>, <code>tags</code> and <code>about</code> and <code>source</code>. A fact is written as subject, property and value with bars between them.</p>
 <pre><code class="language-csv">question,answer,facts,unknown
 Which plan is Acme Corp on?,Acme Corp is on Summit.,Acme Corp | subscribes to | Summit,
 Who founded Acme Corp?,,,yes
@@ -34,6 +35,9 @@ Who founded Acme Corp?,,,yes
 <p>Start a run with an earlier one to compare with. If a model took part and the verdict of a question changed, it is asked up to three times and the most frequent verdict counts, so one odd answer does not raise an alarm.</p>
 <p>The comparison lists first what got worse. It refuses two runs that different models graded.</p>
 <p>To try a risky change safely, <a href="workbench.html#clone-a-namespace">clone the namespace</a>, change the clone, and run the same dataset against both.</p>
+
+<h2 id="compare-two-presets">Compare two presets</h2>
+<p>The same questions can say which settings find the right source. <a href="pipeline.html#compare-two-presets">Compare presets</a> searches each question twice and shows where its source comes in the results. It asks no model and writes no answer, so it takes seconds. A question takes part when it names the words of its source, or else a fact.</p>
 
 <h2 id="who-sees-what">Who sees what</h2>
 <p>A dataset belongs to the tenant, not to one namespace. The exception is one with <code>only_in</code>, such as the questions of <a href="samples.html">the sample</a>: it is listed in that namespace only, and deleted with it. Deleting a namespace also deletes the runs that were asked there. The answers come from a namespace, so they stay with the people who may ask there.</p>

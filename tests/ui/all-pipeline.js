@@ -14,7 +14,7 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
     await open(view)
     await calm()
   }
-  const list = await calls(base)("NamespacesService/List"), sample = list.namespaces.find(n => n.name.startsWith("artemis")).name
+  const sample = await calls.sample(base)
   const rpc = calls(base, () => ({ "x-argus-namespace": sample, "x-argus-actor": "Maria%20Keller" }))
   const enter = ns => page.context().addCookies([{ name: "argus_ns", value: ns, url: base }])
   const knob = name => page.locator(`[name="${name}"]`), last = name => knob(name).last(), shown = async name => (await last(name).getAttribute("aria-valuetext"))

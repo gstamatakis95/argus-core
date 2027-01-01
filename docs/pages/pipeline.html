@@ -1,0 +1,74 @@
+<h1>The pipeline</h1>
+<p>A document goes through seven steps before you can ask about it, and a question goes through seven more before it is answered. The pipeline shows all of them on one page, with who does each step and how careful it is. Beside each step is a screen that shows it at work on your own data, so you can see what a setting does before you save it.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/pipeline-screens-phone.svg">
+<img src="../diagrams/pipeline-screens.svg" alt="The stages are in three parts. For each part there is a question you may have and the screens that answer it. Three more screens are about all parts at once."></picture>
+
+<h2 id="all-stages">All stages</h2>
+<p>Open <strong>Pipeline</strong> in the menu, under Setup. Press a stage and the pane beside it shows what it does and every setting that it has.</p>
+<img src="../img/pipeline/01-stages.png" alt="The stages from top to bottom beside a pipe that splits into three for words, meaning and the graph, and a pane with the settings of the stage Graph">
+<ul>
+<li><strong>A change is a draft first.</strong> It stays while you look at the other screens, and they already use it. Nothing changes for others until somebody presses <strong>Save for this namespace</strong>.</li>
+<li><strong>Each setting says where its value comes from</strong>: the standard, the operator, the workspace or this namespace. The nearest one counts. <a href="configuration.html">Settings</a> explains the order.</li>
+<li><strong>Saving makes one more version</strong> of the settings. Take it back under History.</li>
+<li>Whoever may not manage the settings can look at everything and try changes, but not save them.</li>
+</ul>
+<p><strong>Models for each step</strong> is the same pipeline by who does the work: which model takes which step, how many tokens it read and wrote this month, and what happens without one. Everything here also works <a href="without-a-model.html">without a model</a>.</p>
+
+<h2 id="explain-a-question">Explain a question</h2>
+<p>When an answer is wrong, the right passage got lost somewhere on the way. Write the question, and below it some words of the passage that should have been found. The screen shows how many results each step kept, how long it took, and the place of your passage at each one.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/explain-funnel-phone.svg">
+<img src="../diagrams/explain-funnel.svg" alt="Four steps that get narrower: found, joined, put in order, given to the answer. The right source is in place 48, then 74, then 2, and stays at 2."></picture>
+<p>This example is from the sample that comes with Argus. The source was the 48th result by words and was not found by vectors at all. The reranker put it in second place.</p>
+<img src="../img/pipeline/02-explain.png" alt="A question with the steps of its search, the time of each, and the place of the source, with the settings of each step beside it">
+<p><strong>Graph walk</strong> shows one of the three ways to find things. It starts at the names in the question and follows the links. Press a number of links to see how many things are within reach, and what would be too far. <a href="ask-and-search.html#tune-the-search">Tune the search</a> explains each setting.</p>
+<img src="../img/pipeline/03-walk.png" alt="A walk in the graph from the names in the question, with a column for each number of links">
+
+<h2 id="explain-a-document">Explain a document</h2>
+<p>How many facts were read from one document, and why are not all of them in use? The screen shows what each step let through: quotes that are not in the text, facts that fit no class, facts that were known already, and those that wait for a person.</p>
+<img src="../img/pipeline/04-document.png" alt="The facts of one document from step to step, with how many are left and why the others went">
+<p><strong>From words to ontology</strong> shows how words in documents became classes and properties. A class is as full as the things behind it. Press one to see where it comes from and what depends on it.</p>
+<img src="../img/pipeline/05-ontology.png" alt="Words in the documents on the left, the classes they became in the middle, and the properties with their facts on the right">
+<p><strong>Same or different</strong> shows pairs of names that are close. Each pair stands by how alike the names are and how much else they share. The limits are lines on the picture, so you see which pairs become one, which wait for a person and which stay apart.</p>
+<img src="../img/pipeline/08-same.png" alt="Pairs of names on a plane, by how alike the names are and what they share, with the limits as lines">
+
+<h2 id="groups-and-subjects">Groups and subjects</h2>
+<p>Documents that use the same words come together in <a href="clusters.html">clusters</a>. Four screens show how.</p>
+<table>
+<thead><tr><th>Screen</th><th>What you see</th></tr></thead>
+<tbody>
+<tr><td>Groups of documents</td><td>A map of the groups, what joined each one, and what changes with another number of groups</td></tr>
+<tr><td>From few to many</td><td>How groups split and join when there are more or fewer of them</td></tr>
+<tr><td>Inside a group</td><td>Which texts count as one wording, and at which limit they would</td></tr>
+<tr><td>Subjects</td><td>The tree of a <a href="taxonomies.html">taxonomy</a>, and how many documents each subject holds</td></tr>
+</tbody>
+</table>
+<img src="../img/pipeline/06-groups.png" alt="A map of the groups of documents, with the picked one described below it and what joined the groups beside it">
+<img src="../img/pipeline/07-levels.png" alt="Groups in columns, from few to many, with bands that show where the documents of each group go">
+
+<h2 id="presets">Presets</h2>
+<p>A preset is a set of settings under a name. Save the settings of today before you try something, or keep one for each kind of question.</p>
+<ul>
+<li>A preset belongs to the workspace, so all its namespaces can use it.</li>
+<li>It holds the parts you choose: how questions are answered, how documents are read, how documents are grouped.</li>
+<li>Models, limits and <a href="guidance.html">guidance</a> are never in one, because they depend on the keys and the data of a namespace.</li>
+<li>Download one as a file, and add it in another Argus.</li>
+<li>Loading one makes one more version of the settings, so you can take it back.</li>
+</ul>
+
+<h2 id="compare-two-presets">Compare two presets</h2>
+<p>Which settings are better? Let both search the same questions. For each question Argus looks for the source of the right answer and compares its place.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/preset-trial-phone.svg">
+<img src="../diagrams/preset-trial.svg" alt="Your questions are searched with preset A and with preset B. Each question is then better, as before or worse. When B is better you load it."></picture>
+<img src="../img/pipeline/09-compare.png" alt="Two presets side by side with how many sources each found, and a line for each question from its place with A to its place with B">
+<p>The questions are those of <a href="answer-tests.html">Answer tests</a>. Each one that names words of its source takes part, or else its first fact. No model is asked and nothing is written, so you can try as often as you like. With a handful of questions one lucky result decides, so write down twenty or more before you trust the difference.</p>
+
+<h2 id="use-it-from-code">Use it from code</h2>
+<table>
+<thead><tr><th>Call</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td><code>SettingsService/ListPresets</code>, <code>PutPreset</code>, <code>LoadPreset</code>, <code>DeletePreset</code></td><td>The presets of the workspace</td></tr>
+<tr><td><code>AnswerTestsService/TryPresets</code></td><td>The place of each source with up to a few presets</td></tr>
+<tr><td><code>SearchService/Search</code> with <code>trace</code></td><td>Each step of a search, its time, and what it kept</td></tr>
+<tr><td><code>ExtractionService/GetReading</code></td><td>What was read from a document, and what became of it</td></tr>
+</tbody>
+</table>

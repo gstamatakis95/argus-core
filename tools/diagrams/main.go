@@ -115,6 +115,9 @@ var book = draw.Book{
 	"sorting-scores":       {Wide: sortingScores, Phone: sortingScoresPhone},
 	"cluster-from":         {Wide: clusterFrom, Phone: clusterFromPhone},
 	"cluster-labels":       {Wide: clusterLabels, Phone: clusterLabelsPhone},
+	"pipeline-screens":     {Wide: pipelineScreens, Phone: pipelineScreensPhone},
+	"explain-funnel":       {Wide: explainFunnel, Phone: explainFunnelPhone},
+	"preset-trial":         {Wide: presetTrial, Phone: presetTrialPhone},
 	"cluster-levels":       {Wide: clusterLevels, Phone: clusterLevelsPhone},
 	"cluster-measures":     {Wide: clusterMeasures, Phone: clusterMeasuresPhone},
 	"cluster-facts":        {Wide: clusterFacts, Phone: clusterFactsPhone},
@@ -1406,6 +1409,142 @@ func cloneStepsPhone(p *phone) {
 		p.Box(draw.Store, "Ready", "open it from the namespace menu")
 		p.Box(draw.Quiet, "Failed", "A step keeps failing: start it again under the same name")
 	})
+}
+
+// The drawings of docs/pages/pipeline.html: which screen shows which part, how a search loses and keeps results, and
+// how two presets are compared.
+
+// pipelineParts are the three parts of the pipeline, the stages of each, and the screens that show them at work.
+var pipelineParts = []struct{ name, stages, asks, screens string }{
+	{"Documents come in", "Read, extract, verify, ontology, map, tidy, index", "What did it do with this document?",
+		"Explain a document, From words to ontology, Same or different"},
+	{"Groups", "Groups, subjects", "Which documents belong together?",
+		"Groups of documents, From few to many, Inside a group, Subjects"},
+	{"Questions are answered", "Question, words, meaning, graph, rank, rerank, answer", "Why did it answer that?",
+		"Explain a question, Graph walk"},
+}
+
+// pipelineOver are the screens about all parts at once.
+var pipelineOver = [][2]string{{"Models for each step", "who does the work"}, {"Presets", "all settings under a name"},
+	{"Compare presets", "which settings find more"}}
+
+// pipelineScreens shows each part of the pipeline with the question it raises and the screens that answer it.
+func pipelineScreens() *canvas {
+	c := draw.New(960, 480, "Each part of the pipeline has screens that show it at work")
+	c.Text(30, 40, draw.Heading, "The stages")
+	c.Text(352, 40, draw.Heading, "You wonder")
+	c.Text(630, 40, draw.Heading, "You open")
+	for i, p := range pipelineParts {
+		y := 58 + float64(i)*108
+		a := c.Box(30, y, 280, 90, draw.Agent, p.name, p.stages)
+		b := c.Box(352, y+10, 236, 70, draw.People, p.asks)
+		d := c.Box(630, y, 300, 90, draw.Store, p.screens)
+		c.Across("", a.Right(0), b.X)
+		c.Across("", b.Right(0), d.X)
+	}
+	for i, o := range pipelineOver {
+		c.Box(30+float64(i)*306, 396, 288, 64, draw.Plain, o[0], o[1])
+	}
+	return c
+}
+
+// pipelineScreensPhone is pipelineScreens for a phone.
+func pipelineScreensPhone(p *phone) {
+	p.Say(draw.Small, "The stages, what you wonder, and what you open.")
+	for _, x := range pipelineParts {
+		p.Skip()
+		p.Box(draw.Agent, x.name, x.stages)
+		p.Down("")
+		p.Box(draw.People, x.asks)
+		p.Down("")
+		p.Box(draw.Store, x.screens)
+	}
+	p.Skip()
+	for _, o := range pipelineOver {
+		p.Box(draw.Plain, o[0], o[1])
+	}
+}
+
+// funnelSteps are the steps of a search, how wide the funnel is there, and the place of the right source.
+var funnelSteps = []struct {
+	name, holds, place string
+	wide               float64
+}{
+	{"Found", "124 by words, 87 by vectors, 51 in the graph", "48 by words", 560},
+	{"Joined", "One list of 154, each thing once", "74", 420},
+	{"Put in order", "The reranker reads them once more", "2", 300},
+	{"Given to the answer", "The best 25", "2", 130},
+}
+
+const funnelTold = "With fewer results from each method the source is lost at the first step. " +
+	"No later step brings it back."
+
+// explainFunnel shows a search that narrows down, and where the right source stands at each step.
+func explainFunnel() *canvas {
+	c := draw.New(960, 430, "A search narrows down, and the right source moves through it")
+	c.Text(190, 40, draw.Heading, "What it keeps")
+	c.Text(776, 40, draw.Heading, "Place of the source")
+	for i, s := range funnelSteps {
+		y := 58 + float64(i)*78
+		c.Text(30, y+34, draw.Strong, s.name)
+		c.Box(470-s.wide/2, y, s.wide, 56, draw.Agent, s.holds)
+		c.Box(776, y+6, 154, 44, draw.Store, s.place)
+	}
+	c.Note(30, 396, 900, draw.Body, funnelTold)
+	return c
+}
+
+// explainFunnelPhone is explainFunnel for a phone.
+func explainFunnelPhone(p *phone) {
+	for i, s := range funnelSteps {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Card(draw.Agent, s.name, [2]string{"What it keeps", s.holds}, [2]string{"Place of the source", s.place})
+	}
+	p.Say(draw.Body, funnelTold)
+}
+
+// presetEnds are what comes out of comparing two presets.
+var presetEnds = []string{"Better", "As before", "Worse"}
+
+const (
+	presetAsk  = "Your questions"
+	presetKnow = "each with the words of its source"
+	presetPut  = "Load B"
+	presetUndo = "one more version, undo takes it back"
+)
+
+// presetTrial shows one set of questions searched with two presets, and what follows from it.
+func presetTrial() *canvas {
+	c := draw.New(960, 300, "Two presets search the same questions, and the place of each source is compared")
+	q := c.Box(30, 105, 210, 90, draw.Source, presetAsk, presetKnow)
+	a := c.Box(300, 40, 190, 76, draw.Agent, "Preset A", "as it is now")
+	b := c.Box(300, 184, 190, 76, draw.Agent, "Preset B", "what you try")
+	c.Arrow("", q.Right(0), pt{X: 270, Y: 150}, pt{X: 270, Y: 78}, a.Left(0))
+	c.Arrow("", q.Right(0), pt{X: 270, Y: 150}, pt{X: 270, Y: 222}, b.Left(0))
+	c.Area(556, 36, 158, 228, "")
+	for i, e := range presetEnds {
+		c.Box(570, 52+float64(i)*70, 130, 54, draw.Plain, e)
+	}
+	c.Across("", a.Right(0), 556)
+	c.Across("", b.Right(0), 556)
+	c.Across("", pt{X: 714, Y: 150}, 750)
+	c.Box(750, 105, 180, 90, draw.Store, presetPut, presetUndo)
+	return c
+}
+
+// presetTrialPhone is presetTrial for a phone.
+func presetTrialPhone(p *phone) {
+	p.Box(draw.Source, presetAsk, presetKnow)
+	p.Down("")
+	p.Pair(draw.Agent, []string{"Preset A", "as it is now"}, []string{"Preset B", "what you try"})
+	p.Down("")
+	for _, e := range presetEnds {
+		p.Box(draw.Plain, e)
+	}
+	p.Down("")
+	p.Box(draw.Store, presetPut, presetUndo)
 }
 
 // The drawings of docs/pages/clusters.html: the two levels, what the measures say, what pinning does, and what a

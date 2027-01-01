@@ -144,7 +144,7 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await choose("Standard", "", page.locator(".pane").first())
   await press("Save for this namespace")
   await check("and the standard one again", async () => !(await rpc("SettingsService/Get", {})).settings.llm?.models?.steps?.answer)
-  await rpc("SettingsService/Put", { merge: true, settings: { ask: { writer: "auto" } } })
+  await rpc("SettingsService/Put", { merge: true, settings: { ask: { writer: null } } })
 
   // ---- answer tests ----
   const author = { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" }, plans = await rpc("AnswerTestsService/PutDataset", { name: "Plans", author })

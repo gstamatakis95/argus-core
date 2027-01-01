@@ -20,6 +20,9 @@ import (
 //go:embed img/checks/01-progress.png img/checks/02-trust.png img/checks/03-history.png
 //go:embed img/clusters/01-topics.png img/clusters/02-pattern.png img/clusters/03-over-time.png
 //go:embed img/clusters/04-number.png
+//go:embed img/pipeline/01-stages.png img/pipeline/02-explain.png img/pipeline/03-walk.png
+//go:embed img/pipeline/04-document.png img/pipeline/05-ontology.png img/pipeline/06-groups.png
+//go:embed img/pipeline/07-levels.png img/pipeline/08-same.png img/pipeline/09-compare.png
 //go:embed img/taxonomies/01-tree.png img/taxonomies/02-subject.png img/taxonomies/03-preview.png
 //go:embed img/records/01-records.png img/records/04-mapping.png
 //go:embed img/models/ask.png img/models/everybody.png img/models/providers.png img/models/provider.png

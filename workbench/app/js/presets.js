@@ -121,7 +121,7 @@ export function CompareView({ query }) {
     found.reload()
   }
   return html`<${Loading} state=${state}>${() => html`<${Loading} state=${sets}>${() => html`<${Loading} state=${found}>${() => {
-    if (!d.presets) return html`<${Frame} title="Compare presets" lede="Two presets on the same questions." s=${s}><${Empty} title="There are no questions to try them on">Make a set of questions in <a class="link" href=${href("tests")}>Answer tests</a>. A question that names its source can be compared without a model.<//><//>`
+    if (!d.presets) return html`<${Frame} title="Compare presets" lede="Two presets on the same questions." s=${s}><${Empty} title="There are no questions to try them on"><p>Make a set of questions in <a class="link" href=${href("tests")}>Answer tests</a>. A question that names its source can be compared without a model.</p><//><//>`
     const [ta, tb] = d.presets, fits = kind => kind === "fact" ? ta.facts : Math.max(ta.passages, tb.passages), last = Math.max(20, Math.min(50, Math.max(...d.questions.flatMap(q => q.places), 0)))
     const rows = [...d.questions].sort((x, y) => Math.abs(moved(y.places, last)) - Math.abs(moved(x.places, last))), q = rows.find(x => x.id === query.on) || rows[0], up = rows.filter(x => moved(x.places, last) > 0).length, down = rows.filter(x => moved(x.places, last) < 0).length, diff = differs(ta, tb), preset = list.data.find(p => p.name === b)
     return html`<${Frame} title="Compare presets" lede="Two presets on the same questions, by where the source of the right answer comes in the results." s=${s} label="The question" open=${!!query.on} onClose=${() => set({ on: "" })} actions=${html`<button type="button" class="btn" onClick=${() => set({ a: b, b: a })}>Swap A and B</button>`}

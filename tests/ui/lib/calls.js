@@ -14,3 +14,12 @@ module.exports = (base, headers = as) => async (call, body = {}, ...more) => {
   return r.json()
 }
 module.exports.address = address
+// The namespace of the sample that a new user finds, once all of it is there. That takes a few seconds after the start.
+module.exports.sample = async base => {
+  for (let n = 0; n < 120; n++) {
+    const s = (await module.exports(base)("NamespacesService/ListSamples")).samples.find(s => s.id === "artemis")
+    if (s?.state === "ready") return s.namespace
+    await new Promise(done => setTimeout(done, 500))
+  }
+  throw new Error("the sample is not ready after a minute")
+}

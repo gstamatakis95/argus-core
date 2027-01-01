@@ -189,7 +189,7 @@ export function SubjectsView({ id }) {
         <div class="row pl-do"><${ToStandard} s=${s} paths=${parts.flatMap(([, part]) => sets(part))}/></div>`}>
       ${t ? html`${list.length > 1 && html`<label class="find pl-ask"><span class="sr">Taxonomy</span><select class="field" name="taxonomy" value=${t.id} onChange=${e => go("subjects", e.target.value)}>${list.map(k => html`<option value=${k.id}>${k.name}</option>`)}</select></label>`}
         <${Says} n=${t.name} of=${`${plural(t.subjects.length, "subject")}, ${plural(t.measures?.levels || 1, "level")}`}>${t.filed === t.documents ? `All ${many(t.documents)} documents have a place.` : `${many(t.documents - t.filed)} of ${many(t.documents)} documents fit nowhere yet.`} ${empty.length ? `${empty.join(" and ")} ${empty.length === 1 ? "is" : "are"} still empty.` : ""}<//>
-        <${Filed} t=${t}/><${Shades} label="Documents in a year" from="few" to="many"/>` : html`<${Empty} title="There is no tree yet">A tree of subjects is drafted from the groups of your documents. <a class="link" href=${href("taxonomies")}>Make one</a><//>`}<//>`
+        <${Filed} t=${t}/><${Shades} label="Documents in a year" from="few" to="many"/>` : html`<${Empty} title="There is no tree yet"><p>A tree of subjects is drafted from the groups of your documents. <a class="link" href=${href("taxonomies")}>Make one</a></p><//>`}<//>`
   }}<//>`}<//>`
 }
 
