@@ -2,6 +2,7 @@
 import { SampleCard } from "./samples.js"
 import { PageHead } from "./parts.js"
 import { AddFiles, AddText } from "./uploads.js"
+import { EvidenceButton } from "./ontology.js"
 import { inWords, named, html, useState, act, can, useData, Loading, Status, STATUSES, STATUS_LABEL, href, plural, when, toast, extract, ontologyCall, benchCall, ModelPick, modelOf, stepsOf } from "./ui.js"
 
 function Progress({ label, counts, to }) {
@@ -36,7 +37,7 @@ function Runs({ summary }) {
   }
   return html`<div class="stack"><div class="row">
       ${mayRun && html`<button class="btn" disabled=${!!busy} onClick=${() => run("population", "StartPopulation", { only_new: true }, r => `Read the new sources: ${plural(r.facts_written, "fact")} recorded, ${r.facts_flagged} flagged for a look${withModel(r)}`)}>${busy === "population" ? "Reading sources" : "Extract facts from new sources"}</button>
-      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", "StartDiscovery", {}, r => r.registry_changeset_id ? `Discovery made ${plural(r.statements_applied, "schema change")}. They are live, see Review${withModel(r)}.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button>`}
+      <button class="btn" disabled=${!!busy} onClick=${() => run("discovery", "StartDiscovery", {}, r => r.registry_changeset_id ? `Discovery made ${plural(r.statements_applied, "schema change")}. They are live, see Review${withModel(r)}.` : "Discovery found nothing new to add")}>${busy === "discovery" ? "Looking for new classes" : "Look for new classes and properties"}</button><${EvidenceButton}/>`}
       <button class="btn" disabled=${!!busy} onClick=${validate}>${busy === "validate" ? "Checking" : "Check consistency"}</button></div>
     ${mayRun && summary.backend === "model" && html`<${ModelPick} steps=${stepsOf("StartPopulation")} label="Model that reads sources"/><${ModelPick} steps=${CLASSES} label="Model that looks for classes"/>`}
     ${mayRun && html`<p class="help">Results are live as soon as a run finishes${summary.review_mode === "gated" ? " (this deployment holds low-confidence items for review first)" : ""}. Whatever you have reviewed or locked is left alone.</p>

@@ -4,6 +4,12 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Say how much evidence a class needs
+
+- **How often something has to come up before it joins the ontology is a setting now**: examples, documents and pairs. Press **Evidence needed** on the Ontology or the Overview, move a slider, and see what it means for what was read so far before you save. [The guide](docs/pages/ontology.html#how-much-evidence-it-takes)
+- **The limit can grow with your documents**, as a share of them. That keeps slips out of large collections of speech and scans. It is off unless you choose it.
+- The settings have a new part `evidence`, for the whole program, a workspace, a namespace or one request. `ExtractionService/PreviewEvidence` tries limits without changing anything. The algorithm `discovery` has the new parameter `min_share`.
+
 ### One environment variable
 
 - **Only `ARGUS_DATABASE_URL` is left.** Keys of model providers go on the screen Models, those of Slack and web hooks under Connections. Nothing has to be set up for that any more: Argus makes the key that encrypts them, and keeps it in `argus.key`. [Keys and passwords](docs/pages/configuration.html#keys-and-passwords)

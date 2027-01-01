@@ -50,6 +50,55 @@ person(async ({ page, open, here, button, link, field, dialog, press, says, lead
   await field("Relation names").check()
   await check("and come back", async () => await page.locator(".gedge:not(.isa) text").count() > 5)
 
+  // ---- how much has to speak for a new class or property ----
+  const needs = page.locator(".evidence"), kept = async () => (await rpc("SettingsService/Get", {})).settings?.evidence
+  const slide = (knob, value) => needs.locator(`[name=${knob}]`).evaluate((el, v) => {
+    el.value = v
+    el.dispatchEvent(new Event("input", { bubbles: true }))
+    el.dispatchEvent(new Event("change", { bubbles: true }))
+  }, String(value))
+  const lists = needs.locator(".ev-list"), less = async () => Number(/^(\d+) of/.exec(await lists.last().locator("summary").innerText())[1])
+  await open("overview")
+  await press("Evidence needed")
+  await needs.locator("[name=documents]").waitFor()
+  await check("the Overview opens the limits too", async () => await needs.locator("[name=documents]").inputValue() === "2")
+  await press("Close", needs)
+  await open("ontology")
+  await closes("Evidence needed", () => press("Evidence needed"), "Close")
+  await press("Evidence needed")
+  await needs.locator("[name=documents]").waitFor()
+  const fewer = await less(), standard = { examples: 2, documents: 2, pairs: 3, link_pairs: 2, document_share: 0 }
+  await check("the sliders stand at the standard", async () => (await Promise.all(Object.entries(standard).map(async ([k, v]) => Number(await needs.locator(`[name=${k}]`).inputValue()) === v))).every(Boolean))
+  await check("there is nothing to save yet", () => button("Save for this namespace").isDisabled())
+  for (const [knob, value] of [["examples", 6], ["pairs", 12], ["link_pairs", 4], ["documents", 9]]) await slide(knob, value)
+  await check("higher limits leave more with less", async () => await less() > fewer)
+  await lists.last().locator("summary").click()
+  await check("which are listed with what speaks for them", async () => /\d+ (example|pair)s? in \d+ document/.test(await lists.last().locator("tr").first().innerText()))
+  await lists.first().locator("summary").click()
+  await check("and so is what would be new", async () => await lists.first().locator("tr, p").count() > 0)
+  await press("Discard", needs)
+  await check("Discard puts all back", async () => await needs.locator("[name=documents]").inputValue() === "2" && await less() === fewer && !await kept())
+  await slide("document_share", 0.1)
+  await check("a share says how many documents that is", async () => /Of your \d+ documents, \d+ have to say so/.test(await needs.innerText()))
+  await press("Save for this namespace", needs)
+  await says("Saved. It counts from the next look for new classes on.")
+  await check("the namespace has it", async () => (await kept())?.document_share === 0.1)
+  await press("Use the standard of Argus", needs)
+  await says("The standard of Argus counts again")
+  await check("and has none again", async () => !await kept())
+  await slide("documents", 9)
+  const first = lists.last().locator("tbody a").first(), leadsTo = await first.getAttribute("href")
+  await lists.last().evaluate(el => { el.open = true })
+  await first.click()
+  await check("a name in the list leads to it", async () => here() === leadsTo && !await needs.count(), here())
+  await rpc("SettingsService/Put", { merge: true, settings: { algorithms: { discovery: { params: { min_docs: 3 } } } } })
+  await press("Evidence needed")
+  await check("a parameter of the algorithm wins, and it says so", async () => /win over what you save here/.test(await needs.innerText()) && await needs.locator("[name=documents]").inputValue() === "3")
+  await press("Close", needs)
+  const { settings: whole } = await rpc("SettingsService/Get", {})
+  delete whole.algorithms
+  await rpc("SettingsService/Put", { settings: whole })
+
   // ---- the values that a property may have ----
   await open(`ontology/${(await prop("priority")).id}`)
   const allowed = inspector.locator("dd", { has: page.getByLabel("Add a value") }), had = (await prop("priority")).enum_values

@@ -24,6 +24,8 @@ var book = draw.Book{
 	"features-map":         {Wide: featuresMap, Phone: featuresMapPhone},
 	"correct-fact":         {Wide: correctFact, Phone: correctFactPhone},
 	"ontology-ways":        {Wide: ontologyWays, Phone: ontologyWaysPhone},
+	"evidence-needed":      {Wide: evidenceNeeded, Phone: evidenceNeededPhone},
+	"evidence-share":       {Wide: evidenceShare, Phone: evidenceSharePhone},
 	"checkup":              {Wide: checkup, Phone: checkupPhone},
 	"phase-out":            {Wide: phaseOut, Phone: phaseOutPhone},
 	"good-for":             {Wide: goodFor, Phone: goodForPhone},
@@ -6170,6 +6172,105 @@ func plannedChangePhone(p *phone) {
 	p.Box(draw.Plain, "The edit is refused", "Whoever made it is told why, right away.")
 	p.Down("")
 	p.Box(draw.People, "An agent's edit goes to review", "A person has the last word.")
+}
+
+// neededParts are the way of a new word into the ontology.
+var neededParts = []part{
+	{draw.Agent, "A new word", "“warehouse”, said about Lyon and Gent"},
+	{draw.Plain, "Enough evidence?", "2 examples in 2 documents"},
+	{draw.Store, "A new class", "in the next version, and undo takes it back"},
+	{draw.Quiet, "It waits", "Its source lists it, and the next look counts again"},
+}
+
+// neededGrows is how many documents have to say so as they become more, with the share of 5% and without.
+var neededGrows = []part{
+	{draw.Plain, "20 documents", "2 have to say so, with 5% too"},
+	{draw.Plain, "100 documents", "2, or 5 with 5%"},
+	{draw.Plain, "1,000 documents", "2, or 50 with 5%"},
+}
+
+// evidenceNeeded shows what a word has to bring to become a class, and how the limit can grow.
+func evidenceNeeded() *canvas {
+	c := draw.New(960, 330, "How a new word becomes a class")
+	at := func(x, y, w, h float64, p part) draw.Rect { return c.Box(x, y, w, h, p.tone, p.name, p.text) }
+	word, ask := at(30, 30, 250, 90, neededParts[0]), at(330, 30, 230, 90, neededParts[1])
+	yes, no := at(660, 14, 270, 76, neededParts[2]), at(660, 116, 270, 76, neededParts[3])
+	c.Across("", word.Right(0), ask.X)
+	c.Across("yes", ask.Right(-14), yes.X)
+	c.Arrow("no", ask.Bottom(0), pt{X: ask.Bottom(0).X, Y: 154}, no.Left(0))
+	for i, p := range neededGrows {
+		at(30+float64(i)*305, 224, 290, 76, p)
+	}
+	return c
+}
+
+// evidenceNeededPhone is evidenceNeeded for a phone.
+func evidenceNeededPhone(p *phone) {
+	for i, s := range neededParts[:2] {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(s.tone, s.name, s.text)
+	}
+	p.Branch(func() {
+		p.Box(neededParts[2].tone, "Yes: "+neededParts[2].name, neededParts[2].text)
+		p.Box(neededParts[3].tone, "No: "+neededParts[3].name, neededParts[3].text)
+	})
+	p.Skip()
+	for _, s := range neededGrows {
+		p.Box(s.tone, s.name, s.text)
+	}
+}
+
+// shareScores are how right the classes were with slips in the texts, for the fixed limit and two shares.
+var shareScores = []struct {
+	name   string
+	scores [3]float64
+}{
+	{"Insurance, 143 documents", [3]float64{0.80, 0.92, 1.00}},
+	{"Software, 151 documents", [3]float64{0.67, 0.76, 0.90}},
+	{"Insurance, 443 documents", [3]float64{0.65, 0.85, 0.92}},
+	{"Software, 451 documents", [3]float64{0.60, 0.70, 0.90}},
+}
+
+// shareTones and shareNames are the three limits that were compared.
+var (
+	shareTones = []draw.Tone{draw.People, draw.Agent, draw.Store}
+	shareNames = []string{"2 documents", "2%", "5%"}
+)
+
+// shareNote says how to read the scores.
+const shareNote = "1.00 is every class found and none too many. Made-up documents with made-up slips."
+
+// evidenceShare compares the classes found with a fixed limit and with one that grows.
+func evidenceShare() *canvas {
+	c := draw.New(960, 470, "How right the classes are when one word in 20 is misread")
+	for i, s := range shareScores {
+		y := 24 + float64(i)*104
+		c.Text(30, y+48, draw.Strong, s.name)
+		for j, v := range s.scores {
+			c.Text(260, y+float64(j)*28+17, draw.Small, shareNames[j])
+			c.Bar(350, y+float64(j)*28, v*520, 22, shareTones[j])
+			c.Text(360+v*520, y+float64(j)*28+17, draw.Small, fmt.Sprintf("%.2f", v))
+		}
+	}
+	c.Note(30, 452, 900, draw.Small, shareNote)
+	return c
+}
+
+// evidenceSharePhone is evidenceShare for a phone.
+func evidenceSharePhone(p *phone) {
+	for _, s := range shareScores {
+		r := p.Reserve(120)
+		p.Text(r.X, r.Y+16, draw.Strong, s.name)
+		for j, v := range s.scores {
+			y := r.Y + 28 + float64(j)*28
+			p.Text(r.X, y+17, draw.Small, shareNames[j])
+			p.Bar(r.X+90, y, v*170, 22, shareTones[j])
+			p.Text(r.X+98+v*170, y+17, draw.Small, fmt.Sprintf("%.2f", v))
+		}
+	}
+	p.Say(draw.Small, shareNote)
 }
 
 // checkupParts are what the checkup compares and what comes of it.

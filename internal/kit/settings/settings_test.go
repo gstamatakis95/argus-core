@@ -183,6 +183,21 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// TestEvidenceLimits refuses support that nothing or everything would have.
+func TestEvidenceLimits(t *testing.T) {
+	for _, e := range []*settingsv1.Evidence{{Examples: proto.Int32(0)}, {Documents: proto.Int32(1001)},
+		{Pairs: proto.Int32(-1)}, {LinkPairs: proto.Int32(0)}, {DocumentShare: proto.Float64(0.51)},
+		{DocumentShare: proto.Float64(-0.1)}, {DocumentShare: proto.Float64(math.NaN())}} {
+		if Validate(&settingsv1.Settings{Evidence: e}) == nil {
+			t.Errorf("%v passed", e)
+		}
+	}
+	half := &settingsv1.Evidence{DocumentShare: proto.Float64(0.5)}
+	if err := Validate(&settingsv1.Settings{Evidence: half}); err != nil {
+		t.Error(err)
+	}
+}
+
 // TestGuardGivesNamespaceBudget hands the namespace's budget to a call that has none of its own.
 func TestGuardGivesNamespaceBudget(t *testing.T) {
 	prev := Current()
