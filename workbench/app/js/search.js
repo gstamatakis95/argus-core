@@ -98,7 +98,7 @@ export function SearchView({ query }) {
   const q = query.q || "", kind = KINDS[query.kind] ? query.kind : "", [text, setText] = useState(q), [ranking, setRanking] = useState({}), [open, setOpen] = useState(false), input = useRef()
   useEffect(() => setText(q), [q])
   useEffect(() => input.current.focus(), [])
-  useEffect(() => { loadRankings().catch(() => {}) }, [])
+  useData(loadRankings, [])   // the standard says how long to wait
   const [next, stop] = useStop(), { timeout_ms, ...how } = ranking
   const state = useData(() => q ? searchCall("Search", { query: q, ranking: how, ...timeout_ms && { timeout_ms }, limit: 30, ...kind && { kinds: [kind] } }, null, { signal: next(), most: patience(ranking, "search") }) : Promise.resolve({ results: [], anchors: [] }), [q, kind, JSON.stringify(ranking)])
   const n = Object.keys(ranking).length, e = !state.loading && state.error, more = longer(ranking, "search")
