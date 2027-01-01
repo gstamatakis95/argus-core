@@ -114,13 +114,13 @@
 <table>
 <thead><tr><th>Way to ask</th><th>Pieces read</th><th>Kinds found, by words only</th><th>Kinds found, by meaning too</th></tr></thead>
 <tbody>
-<tr><td>A plain answer</td><td>2</td><td>3%</td><td>6%</td></tr>
-<tr><td>A plain answer with a limit of 25</td><td>18 to 25</td><td>29%</td><td>34%</td></tr>
-<tr><td>An overview</td><td>100</td><td>70%</td><td>83%</td></tr>
-<tr><td>An overview with a limit of 300</td><td>300</td><td>78%</td><td>96%</td></tr>
+<tr><td>A plain answer</td><td>2</td><td>5%</td><td>6%</td></tr>
+<tr><td>A plain answer with a limit of 25</td><td>19 to 20</td><td>37%</td><td>38%</td></tr>
+<tr><td>An overview</td><td>92 to 100</td><td>70%</td><td>83%</td></tr>
+<tr><td>An overview with a limit of 300</td><td>210 to 300</td><td>77%</td><td>96%</td></tr>
 </tbody>
 </table>
-<p>By meaning is with a small free model, bge-small. Of the pieces an overview read, 28% were about the subject of the question by words only, and 40% by meaning too.</p>
+<p>By meaning is with a small free model, bge-small. Of the pieces an overview read, 28% were about the subject of the question by words only, and 40% by meaning too. An overview took about 0.2 seconds, with Postgres on the same machine.</p>
 <p>Try it yourself with <code>make bench-public S=overviews</code>. Reading more finds more kinds, and brings in more that does not belong. The test says nothing about how well people like the groups.</p>
 
 <h2 id="options-of-a-question">Options of a question</h2>
