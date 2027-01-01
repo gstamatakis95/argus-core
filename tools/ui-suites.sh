@@ -48,8 +48,8 @@ db_url() {
 run_one() {
   local s=$1 port=$2 db="ui_${1//-/_}_$2_$$" env_extra=() flags=() pid rc plugin=
   [ "$s" = team ] && flags=(--alerts=false)
-  # the suites count what is there, so only the one about the sample gets it like a new user does
-  [ "$s" = samples ] || flags+=(--set no_sample=true)
+  # the suites count what is there, so only those about the sample get it like a new user does
+  case $s in samples | all-pipeline | all-presets) ;; *) flags+=(--set no_sample=true) ;; esac
   # nobody signs in and the tests act as people of the demo's team, but for the suites about signing in
   case $s in signin | all-signin | password) ;; *) flags+=(--team --set sign_in.open=true) ;; esac
   # a rule calls a web hook on this machine, and the key of the web hook is stored

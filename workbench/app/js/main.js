@@ -41,6 +41,7 @@ import { AutomationsView } from "./automations.js"
 import { PipelineView, StepsView } from "./pipeline.js"
 import { ExplainView, WalkView, ReadingView, FormedView } from "./explain.js"
 import { GroupsView, LevelsView, WordingView, SubjectsView, SameView } from "./grouping.js"
+import { PresetsView, CompareView } from "./presets.js"
 import { NamespacePicker, tellGone } from "./namespace.js"
 import { Tour, SamplesDialog } from "./samples.js"
 
@@ -217,6 +218,8 @@ const VIEWS = {
   wording: ({ id, query }) => html`<${WordingView} id=${id} query=${query}/>`,
   subjects: ({ id }) => html`<${SubjectsView} id=${id}/>`,
   same: ({ query }) => html`<${SameView} query=${query}/>`,
+  presets: ({ query }) => html`<${PresetsView} query=${query}/>`,
+  compare: ({ query }) => html`<${CompareView} query=${query}/>`,
   steps: ({ query }) => html`<${StepsView} query=${query}/>`,
   parts: () => html`<${PartsView}/>`,
 }

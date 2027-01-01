@@ -618,7 +618,7 @@ func checkPreset(m *settingsv1.PutPresetRequest) error {
 }
 
 // held are the settings that go into a preset: those of a file, which may hold nothing else, or what all layers of
-// the namespace say above the defaults.
+// the namespace say above the defaults, with changes that nobody saved yet.
 func (s *Settings) held(ctx context.Context, m *settingsv1.PutPresetRequest) (*settingsv1.Settings, error) {
 	in := func(path string) bool { return slices.Contains(m.Parts, partOf(path)) }
 	if m.Settings != nil {
@@ -640,7 +640,11 @@ func (s *Settings) held(ctx context.Context, m *settingsv1.PutPresetRequest) (*s
 	for _, name := range []string{kset.LayerDeployment, kset.LayerTenant, kset.LayerNamespace} {
 		kset.Merge(out, layers[name], name, nil)
 	}
+	kset.Merge(out, m.Changes, kset.LayerNamespace, nil)
 	sift(out, in)
+	if err := kset.Validate(out); err != nil {
+		return nil, fault.As(fault.ErrInvalid, err)
+	}
 	return out, nil
 }
 

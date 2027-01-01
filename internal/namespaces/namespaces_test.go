@@ -717,6 +717,21 @@ func TestADraftOfAPreset(t *testing.T) {
 	}
 }
 
+// TestAPresetOfChanges keeps what the namespace has with changes that nobody saved yet, and only those of its parts.
+func TestAPresetOfChanges(t *testing.T) {
+	h := shelf{t, newService(t)}
+	put(t, h.s, "kb1", &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: new(int32(4)), FanOut: new(int32(9))}}, false)
+	p, err := h.s.PutPreset(context.Background(), &settingsv1.PutPresetRequest{Scope: h.in("kb1"), Name: "Nearer",
+		Parts: []string{"asking"}, Changes: &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: new(int32(1))},
+			Review: &settingsv1.Review{CommitThreshold: new(0.9)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := p.GetSettings(); s.GetSearch().GetMaxHops() != 1 || s.GetSearch().GetFanOut() != 9 || s.GetReview() != nil {
+		t.Fatalf("kept %v", s)
+	}
+}
+
 // TestWhatIsNoPreset refuses names, parts and settings that cannot be kept, and a name that nobody gave.
 func TestWhatIsNoPreset(t *testing.T) {
 	h, ctx := shelf{t, newService(t)}, context.Background()

@@ -1,0 +1,160 @@
+// Browser test: the settings as a pipeline, used like somebody who tunes it. Every stage is opened and moved, a question
+// is followed through the search, the walk in the graph and a document are looked at, and so are the classes that the
+// words became. A change is tried first, taken along to the next screen, saved, and taken back.
+//
+//   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
+//   node tests/ui/all-pipeline.js http://127.0.0.1:8767 [screenshot-dir]
+//
+// Needs Node 18+ and Playwright, and the sample, which a new user finds.
+const person = require("./lib/person.js")
+const calls = require("./lib/calls.js")
+
+person(async ({ page, open, press, check, says, here, links, snap, calm, base, pane }) => {
+  const list = await calls(base)("NamespacesService/List"), sample = list.namespaces.find(n => n.name.startsWith("artemis")).name
+  const rpc = calls(base, () => ({ "x-argus-namespace": sample, "x-argus-actor": "Maria%20Keller" }))
+  const enter = ns => page.context().addCookies([{ name: "argus_ns", value: ns, url: base }])
+  const knob = name => page.locator(`[name="${name}"]`), last = name => knob(name).last(), shown = async name => (await last(name).getAttribute("aria-valuetext"))
+  const own = async () => (await rpc("SettingsService/Get")).settings || {}, bar = page.getByRole("region", { name: "Changes" })
+  await enter(sample)
+
+  // ---- all stages
+  await open("pipeline")
+  await check("sixteen stages or more in a row", async () => await page.locator(".pl-stage:not(.pl-heads)").count() >= 16)
+  await check("the graph between them is as large as it is", () => page.locator(".pl-tank", { hasText: "150 documents" }).count())
+  await page.locator(".pl-stage", { hasText: "Extract" }).getByRole("button", { name: "Extract", exact: true }).click()
+  await check("a stage is open beside the list", () => pane.getByRole("heading", { name: "Extract" }).isVisible())
+  await page.locator(".pl-stage", { hasText: "Files into pieces" }).locator(".pl-pipe, [aria-label]").first().click()
+  await check("its picture opens it too", () => pane.getByRole("heading", { name: "Read", exact: true }).isVisible())
+  await last("extraction.read_new").selectOption("all")
+  await check("a change is kept aside", () => bar.getByText("1 change not saved yet").isVisible())
+  await check("and nobody else works with it", async () => !(await own()).extraction?.read_new)
+  await press("Forget")
+  await check("it is forgotten", async () => !await bar.count() && await last("extraction.read_new").inputValue() === "uploads")
+  await open("pipeline?stage=graph")
+  await last("search.max_hops").fill("4")
+  await last("search.fan_out").fill("5")
+  await check("the sliders say what they stand for", async () => await shown("search.max_hops") === "4" && await shown("search.fan_out") === "100")
+  await page.locator(".pl-pipe").first().waitFor()
+  await snap("01-pipeline")
+  await page.getByRole("link", { name: "See a walk" }).click()
+  await check("the next screen still has the changes", () => bar.getByText("2 changes not saved yet").isVisible())
+  await press("Save for this namespace")
+  await says("Saved. Everybody")
+  await check("they are the settings now", async () => (await own()).search?.max_hops === 4 && (await own()).search?.fan_out === 100)
+  await check("the ladder says who set it", () => pane.locator(".pl-ladder .on", { hasText: "Namespace" }).isVisible())
+  await press("Back to the standard", pane)
+  await press("Save for this namespace")
+  await says("Saved. Everybody")
+  await check("and then they are gone", async () => (await own()).search?.max_hops == null)
+  await open("pipeline?stage=rerank")
+  await last("search.reranker").selectOption("near")
+  await check("who does a stage can be changed", () => bar.isVisible())
+  await press("Forget")
+  await links(() => open("pipeline?stage=rerank"))
+  await page.setViewportSize({ width: 390, height: 800 })
+  await open("pipeline")
+  await page.locator(".pl-open").click()
+  await check("on a phone a button opens the settings", () => pane.getByRole("heading").first().isVisible())
+  await pane.getByRole("button", { name: /Close/ }).first().click()
+  await check("and they close", async () => !await pane.isVisible())
+  for (const view of ["pipeline?stage=graph", "steps?step=answer", "formed?on=Mission"]) {
+    await open(view)
+    await pane.getByRole("button", { name: /Close/ }).first().click()
+    await check(`${view} closes`, () => !/[?]/.test(here()), here())
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // ---- models for each step
+  await open("steps")
+  await page.getByRole("button", { name: /^Rerank/ }).click()
+  await check("a step says what happens without a model", () => pane.getByText("What holds the rare words").isVisible())
+  const off = async () => !!(await own()).llm?.off, before = await off()
+  await press(before ? "Let models work again" : "Switch all models off")
+  await check("all models can be switched", async () => await off() !== before)
+  await press(before ? "Switch all models off" : "Let models work again")
+  await check("and back", async () => await off() === before)
+  await links(() => open("steps"))
+
+  // ---- a question
+  await open("explain")
+  const row = id => page.locator(`[data-level="${id}"]`), dot = page.locator(".pl-dot")
+  await check("a question of the tests is there to begin with", async () => (await page.getByLabel("Question", { exact: true }).inputValue()).length > 5)
+  await check("its source is followed through the stages", async () => await dot.count() >= 5)
+  await check("and its place is known for each change", async () => await page.locator(".pl-places .num").count() > 7 && await page.locator(".pl-places [aria-busy=true]").count() === 0)
+  const place = () => page.locator(".pl-places li").first().locator(".num").innerText(), was = await place()
+  await page.locator(".pl-places").getByRole("button", { name: "Near first" }).click()
+  await check("a change that was pressed is kept", async () => await knob("search.reranker").first().inputValue() === "near" && await place() !== was)
+  await press("Forget")
+  await check("and the place comes back", async () => await place() === was, was)
+  await row("find").locator("input").fill("20")
+  await check("a knob runs the search again", () => row("find").getByText(/20 passages|left behind/).first().isVisible())
+  await press("Forget")
+  await press("Write the answer")
+  await check("the answer comes last, with what it cites", async () => await row("answer").getByText("cited").isVisible() && await page.locator(".pl-answer").isVisible())
+  await snap("02-explain")
+  await page.locator(".pl-found button").nth(2).click()
+  await check("another passage can be followed", () => /src=id/.test(here()))
+  await page.getByLabel("Words of the source").fill("words that nobody wrote")
+  await press("Follow")
+  await check("one that is not there is said to be lost", () => page.getByText("The source of the answer was not found").isVisible())
+  await page.getByLabel("A question of the answer tests").selectOption({ index: 2 })
+  await check("a question of the tests is picked", () => !/src=/.test(here()) && /q=/.test(here()))
+  await calm()
+  await page.locator(".pl .quote").click()
+  await check("the source opens", async () => await page.locator(".drawer").count() > 0 || /facts/.test(here()))
+  await open("explain?q=Who%20is%20the%20commander%20of%20Artemis%20III%3F")
+  await page.getByLabel("Question", { exact: true }).fill("What does AstroRad protect against?")
+  await press("Explain")
+  await check("a question of one's own", () => here().includes("AstroRad"))
+  await links(() => open("explain"))
+
+  // ---- the walk
+  await open("walk")
+  await check("the walk starts at a name of the question", () => page.locator(".pl-node.start").first().isVisible())
+  const nodes = await page.locator(".pl-node").count()
+  await page.getByRole("button", { name: /^\d+\s*1$/ }).click()
+  await check("fewer links reach less", async () => await page.locator(".pl-node").count() < nodes && await shown("search.max_hops") === "1")
+  await press("Forget")
+  await snap("03-walk")
+  await links(() => open("walk"))
+
+  // ---- a document
+  await open("reading")
+  await check("a document with a reading is open", () => page.getByText(/facts were read/).isVisible())
+  await page.locator(".pl-table").getByRole("button", { name: "85%" }).click()
+  await check("the limit moves", async () => await shown("review.commit_threshold") === "85% sure")
+  await press("Forget")
+  await snap("04-reading")
+  const { items } = await rpc("SourcesService/ListSources", { limit: 200 }), read = {}
+  for (const d of items.filter(d => d.facts).slice(0, 60)) {
+    const r = await rpc("ExtractionService/GetReading", { document_id: d.id }).catch(() => ({}))
+    for (const k of ["no_place", "flagged"]) if (r[k]) read[k] = read[k] || d.id
+  }
+  for (const id of new Set(Object.values(read))) await links(() => open(`reading/${id}`))
+  await page.locator("[name=document]").selectOption({ index: 3 })
+  await check("another document", () => /reading\/./.test(here()))
+
+  // ---- from words to ontology
+  await open("formed")
+  const cls = page.locator(".pl-class"), prop = page.locator(".pl-prop")
+  await check("classes and properties with what is behind them", async () => await cls.count() > 8 && await prop.count() > 15)
+  await cls.first().click()
+  await check("a class is open", () => pane.getByText("Things of this class").isVisible())
+  await prop.first().click()
+  await check("a property is open", () => pane.getByText("Takes").isVisible())
+  await snap("05-formed")
+  await pane.getByRole("button", { name: "3 or more" }).click()
+  await check("the count behind a class moves", async () => await shown("algorithms.discovery.params.min_instances") === "3")
+  await press("Forget")
+  await links(() => open(`formed?on=${encodeURIComponent(here().split("on=")[1] || "")}`))
+
+  // ---- where there is nothing yet
+  await calls(base)("NamespacesService/Create", { name: "nothing" })
+  await enter("nothing")
+  await page.reload()
+  await open("reading")
+  await check("a namespace with no documents says so", () => page.getByText("Nothing was read yet").isVisible())
+  await links(() => open("reading"))
+  await open("explain")
+  await check("and asks for a question", () => page.getByText("Ask something").isVisible())
+}, { fine: /status of [45]/ })

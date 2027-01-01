@@ -267,6 +267,8 @@ message PutPresetRequest {
   repeated string parts = 4;
   Settings settings = 5;
   argus.common.v1.Author author = 6;
+  // Changes that are not saved yet, laid over what the namespace has now. What belongs to no part is left out.
+  Settings changes = 7;
 }
 
 message DeletePresetRequest { argus.common.v1.Scope scope = 1; string name = 2; }

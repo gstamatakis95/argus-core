@@ -2238,13 +2238,15 @@ func (x *ListPresetsResponse) GetPresets() []*Preset {
 // PutPreset saves the settings that the namespace has now for the parts, all parts when none is named. With settings,
 // such as those of a file, it saves these. A preset of the same name is replaced.
 type PutPresetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	GoodFor       string                 `protobuf:"bytes,3,opt,name=good_for,json=goodFor,proto3" json:"good_for,omitempty"`
-	Parts         []string               `protobuf:"bytes,4,rep,name=parts,proto3" json:"parts,omitempty"`
-	Settings      *Settings              `protobuf:"bytes,5,opt,name=settings,proto3" json:"settings,omitempty"`
-	Author        *v1.Author             `protobuf:"bytes,6,opt,name=author,proto3" json:"author,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Scope    *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Name     string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	GoodFor  string                 `protobuf:"bytes,3,opt,name=good_for,json=goodFor,proto3" json:"good_for,omitempty"`
+	Parts    []string               `protobuf:"bytes,4,rep,name=parts,proto3" json:"parts,omitempty"`
+	Settings *Settings              `protobuf:"bytes,5,opt,name=settings,proto3" json:"settings,omitempty"`
+	Author   *v1.Author             `protobuf:"bytes,6,opt,name=author,proto3" json:"author,omitempty"`
+	// Changes that are not saved yet, laid over what the namespace has now. What belongs to no part is left out.
+	Changes       *Settings `protobuf:"bytes,7,opt,name=changes,proto3" json:"changes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2317,6 +2319,13 @@ func (x *PutPresetRequest) GetSettings() *Settings {
 func (x *PutPresetRequest) GetAuthor() *v1.Author {
 	if x != nil {
 		return x.Author
+	}
+	return nil
+}
+
+func (x *PutPresetRequest) GetChanges() *Settings {
+	if x != nil {
+		return x.Changes
 	}
 	return nil
 }
@@ -2724,14 +2733,15 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\x12ListPresetsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"J\n" +
 	"\x13ListPresetsResponse\x123\n" +
-	"\apresets\x18\x01 \x03(\v2\x19.argus.settings.v1.PresetR\apresets\"\xef\x01\n" +
+	"\apresets\x18\x01 \x03(\v2\x19.argus.settings.v1.PresetR\apresets\"\xa6\x02\n" +
 	"\x10PutPresetRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x19\n" +
 	"\bgood_for\x18\x03 \x01(\tR\agoodFor\x12\x14\n" +
 	"\x05parts\x18\x04 \x03(\tR\x05parts\x127\n" +
 	"\bsettings\x18\x05 \x01(\v2\x1b.argus.settings.v1.SettingsR\bsettings\x12/\n" +
-	"\x06author\x18\x06 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"W\n" +
+	"\x06author\x18\x06 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\x125\n" +
+	"\achanges\x18\a \x01(\v2\x1b.argus.settings.v1.SettingsR\achanges\"W\n" +
 	"\x13DeletePresetRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"\x16\n" +
@@ -2866,40 +2876,41 @@ var file_argus_settings_v1_settings_proto_depIdxs = []int32{
 	41, // 49: argus.settings.v1.PutPresetRequest.scope:type_name -> argus.common.v1.Scope
 	11, // 50: argus.settings.v1.PutPresetRequest.settings:type_name -> argus.settings.v1.Settings
 	42, // 51: argus.settings.v1.PutPresetRequest.author:type_name -> argus.common.v1.Author
-	41, // 52: argus.settings.v1.DeletePresetRequest.scope:type_name -> argus.common.v1.Scope
-	41, // 53: argus.settings.v1.LoadPresetRequest.scope:type_name -> argus.common.v1.Scope
-	42, // 54: argus.settings.v1.LoadPresetRequest.author:type_name -> argus.common.v1.Author
-	8,  // 55: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
-	11, // 56: argus.settings.v1.EffectiveResponse.LayersEntry.value:type_name -> argus.settings.v1.Settings
-	12, // 57: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
-	14, // 58: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
-	15, // 59: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
-	17, // 60: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
-	20, // 61: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
-	23, // 62: argus.settings.v1.SettingsService.PreviewGuidance:input_type -> argus.settings.v1.PreviewGuidanceRequest
-	25, // 63: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
-	27, // 64: argus.settings.v1.SettingsService.ListAlgorithms:input_type -> argus.settings.v1.ListAlgorithmsRequest
-	30, // 65: argus.settings.v1.SettingsService.ListPresets:input_type -> argus.settings.v1.ListPresetsRequest
-	32, // 66: argus.settings.v1.SettingsService.PutPreset:input_type -> argus.settings.v1.PutPresetRequest
-	33, // 67: argus.settings.v1.SettingsService.DeletePreset:input_type -> argus.settings.v1.DeletePresetRequest
-	35, // 68: argus.settings.v1.SettingsService.LoadPreset:input_type -> argus.settings.v1.LoadPresetRequest
-	13, // 69: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
-	13, // 70: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
-	16, // 71: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
-	18, // 72: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
-	21, // 73: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
-	24, // 74: argus.settings.v1.SettingsService.PreviewGuidance:output_type -> argus.settings.v1.PreviewGuidanceResponse
-	21, // 75: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
-	28, // 76: argus.settings.v1.SettingsService.ListAlgorithms:output_type -> argus.settings.v1.ListAlgorithmsResponse
-	31, // 77: argus.settings.v1.SettingsService.ListPresets:output_type -> argus.settings.v1.ListPresetsResponse
-	29, // 78: argus.settings.v1.SettingsService.PutPreset:output_type -> argus.settings.v1.Preset
-	34, // 79: argus.settings.v1.SettingsService.DeletePreset:output_type -> argus.settings.v1.DeletePresetResponse
-	13, // 80: argus.settings.v1.SettingsService.LoadPreset:output_type -> argus.settings.v1.GetResponse
-	69, // [69:81] is the sub-list for method output_type
-	57, // [57:69] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	11, // 52: argus.settings.v1.PutPresetRequest.changes:type_name -> argus.settings.v1.Settings
+	41, // 53: argus.settings.v1.DeletePresetRequest.scope:type_name -> argus.common.v1.Scope
+	41, // 54: argus.settings.v1.LoadPresetRequest.scope:type_name -> argus.common.v1.Scope
+	42, // 55: argus.settings.v1.LoadPresetRequest.author:type_name -> argus.common.v1.Author
+	8,  // 56: argus.settings.v1.Settings.AlgorithmsEntry.value:type_name -> argus.settings.v1.Algorithm
+	11, // 57: argus.settings.v1.EffectiveResponse.LayersEntry.value:type_name -> argus.settings.v1.Settings
+	12, // 58: argus.settings.v1.SettingsService.Get:input_type -> argus.settings.v1.GetRequest
+	14, // 59: argus.settings.v1.SettingsService.Put:input_type -> argus.settings.v1.PutRequest
+	15, // 60: argus.settings.v1.SettingsService.Effective:input_type -> argus.settings.v1.EffectiveRequest
+	17, // 61: argus.settings.v1.SettingsService.History:input_type -> argus.settings.v1.HistoryRequest
+	20, // 62: argus.settings.v1.SettingsService.GetGuidance:input_type -> argus.settings.v1.GetGuidanceRequest
+	23, // 63: argus.settings.v1.SettingsService.PreviewGuidance:input_type -> argus.settings.v1.PreviewGuidanceRequest
+	25, // 64: argus.settings.v1.SettingsService.SetGuidance:input_type -> argus.settings.v1.SetGuidanceRequest
+	27, // 65: argus.settings.v1.SettingsService.ListAlgorithms:input_type -> argus.settings.v1.ListAlgorithmsRequest
+	30, // 66: argus.settings.v1.SettingsService.ListPresets:input_type -> argus.settings.v1.ListPresetsRequest
+	32, // 67: argus.settings.v1.SettingsService.PutPreset:input_type -> argus.settings.v1.PutPresetRequest
+	33, // 68: argus.settings.v1.SettingsService.DeletePreset:input_type -> argus.settings.v1.DeletePresetRequest
+	35, // 69: argus.settings.v1.SettingsService.LoadPreset:input_type -> argus.settings.v1.LoadPresetRequest
+	13, // 70: argus.settings.v1.SettingsService.Get:output_type -> argus.settings.v1.GetResponse
+	13, // 71: argus.settings.v1.SettingsService.Put:output_type -> argus.settings.v1.GetResponse
+	16, // 72: argus.settings.v1.SettingsService.Effective:output_type -> argus.settings.v1.EffectiveResponse
+	18, // 73: argus.settings.v1.SettingsService.History:output_type -> argus.settings.v1.HistoryResponse
+	21, // 74: argus.settings.v1.SettingsService.GetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	24, // 75: argus.settings.v1.SettingsService.PreviewGuidance:output_type -> argus.settings.v1.PreviewGuidanceResponse
+	21, // 76: argus.settings.v1.SettingsService.SetGuidance:output_type -> argus.settings.v1.GetGuidanceResponse
+	28, // 77: argus.settings.v1.SettingsService.ListAlgorithms:output_type -> argus.settings.v1.ListAlgorithmsResponse
+	31, // 78: argus.settings.v1.SettingsService.ListPresets:output_type -> argus.settings.v1.ListPresetsResponse
+	29, // 79: argus.settings.v1.SettingsService.PutPreset:output_type -> argus.settings.v1.Preset
+	34, // 80: argus.settings.v1.SettingsService.DeletePreset:output_type -> argus.settings.v1.DeletePresetResponse
+	13, // 81: argus.settings.v1.SettingsService.LoadPreset:output_type -> argus.settings.v1.GetResponse
+	70, // [70:82] is the sub-list for method output_type
+	58, // [58:70] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_argus_settings_v1_settings_proto_init() }

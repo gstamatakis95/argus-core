@@ -7,7 +7,6 @@ import { Frame, Says, Sign, Knob, DoneBy, WhichModel, Ladder, ToStandard, KNOBS,
 import { many, useTip } from "./pictures.js"
 
 const testCall = service("argus.answertests.v1.AnswerTestsService")
-const KINDS = ["fact", "passage", "entity"]
 // As many facts as Ask gives to an answer, moreFacts of internal/answers/ask. How many passages is a setting.
 const FACTS = 15
 const fold = t => String(t || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/\s+/).join(" ").trim()
@@ -29,7 +28,13 @@ const isIt = (r, src) => {
   const all = fold(`${r.subject} ${r.property} ${r.object} ${r.text}`)
   return r.kind === "fact" && src.split(" | ").every(p => all.includes(fold(p)))
 }
-const search = (query, ranking) => searchCall("Search", { query, kinds: KINDS, limit: 500, trace: true, ranking })
+// Searches for each kind by itself, as Ask does, and puts what came out together as one.
+const search = async (query, ranking, kinds = ["fact", "passage"]) => {
+  const all = await Promise.all(kinds.map(k => searchCall("Search", { query, kinds: [k], limit: 500, trace: true, ranking }))), sum = {}
+  for (const { step, took_ms } of all.flatMap(d => d.trace.steps)) sum[step] = (sum[step] || 0) + took_ms
+  const [first] = all, trace = { ...first.trace, steps: Object.entries(sum).map(([step, took_ms]) => ({ step, took_ms })), took_ms: all.reduce((n, d) => n + d.trace.took_ms, 0), retrievers: all.flatMap(d => d.trace.retrievers) }
+  return { ...first, trace, results: all.flatMap(d => d.results) }
+}
 // The results of one kind in the order of a stage, and the place of the source among them, from 1, or 0.
 const inOrder = (rows, kind, by) => rows.filter(r => r.kind === kind && by(r)).sort((a, b) => by(a) - by(b))
 const placeIn = (rows, src) => rows.findIndex(r => isIt(r, src)) + 1
@@ -170,8 +175,8 @@ export function ExplainView({ query }) {
   return html`<${Loading} state=${state}>${() => html`<${Frame} title="Explain a question" lede="What each stage of a search lets through for one question, and what a change of a setting does to it. Nothing changes for anybody else until you save." s=${s} label="The source" side=${d && html`<${Followed} s=${s} q=${q} src=${src} d=${d}/>`}
       actions=${q && html`<a class="btn" href=${href("walk", null, { q })}>See the walk in the graph</a>`}>
     <${Question} view="explain" q=${q} tests=${tests} main="Explain"/>
-    ${!q && ready ? html`<${Empty} title="Ask something">Type a question to see how Argus finds the answer.<//>` : html`<${Loading} state=${found}>${() => d && html`<${Says} n=${ms(d.trace.took_ms)} of="for the whole search">${w ? cut(w.answer.replace(/\*\*|\s*\[\d+\]|\n- /g, x => x.startsWith("\n") ? " " : ""), 320) : fate(s, d, src)}<//>
-      <${Funnel} label="What each stage let through" heads=${["Stage", "What it let through", "Time", "What decides here"]} inA=${journey(d, src).kind === "fact"} rows=${levels({ s, d, src, totals, w, busy, write })}/>
+    ${!q && ready ? html`<${Empty} title="Ask something">Type a question to see how Argus finds the answer.<//>` : html`<${Loading} state=${found}>${() => d && html`<${Says} n=${ms(d.trace.took_ms)} of="for the whole search">${fate(s, d, src)}<//>
+      <${Funnel} label="What each stage let through" heads=${["Stage", "What it let through", "Time", "What decides here"]} inA=${journey(d, src).kind === "fact"} rows=${levels({ s, d, src, totals, w, busy, write })}/>${w && html`<div class="pl-answer"><h2>The answer</h2><p>${w.answer.replace(/\*\*|\s*\[\d+\]/g, "")}</p></div>`}
       <p class="pl-key small dim"><span><i class="a"></i>Facts</span><span><i class="b"></i>Passages</span><span><i class="line"></i>The source of the answer</span><span>Searching asks no model unless a stage here is set to one.</span></p>`}<//>`}<//>`}<//>`
 }
 
@@ -211,7 +216,7 @@ function Reached({ far, hops, onPick }) {
 
 export function WalkView({ query }) {
   const { state, s } = useSettings(), { tests, ready, q } = useQuestion(query), ranking = s ? JSON.stringify(s.ranking()) : ""
-  const found = useData(() => q && s ? search(q, s.ranking()) : Promise.resolve(null), [q, ranking]), far = useData(() => q && s ? search(q, s.ranking({ max_hops: 6 })).then(d => d.trace.walk?.entities || []) : Promise.resolve([]), [q, ranking]), d = found.data, walk = d?.trace.walk
+  const found = useData(() => q && s ? search(q, s.ranking(), ["fact", "passage", "entity"]) : Promise.resolve(null), [q, ranking]), far = useData(() => q && s ? search(q, s.ranking({ max_hops: 6 }), ["fact"]).then(d => d.trace.walk?.entities || []) : Promise.resolve([]), [q, ranking]), d = found.data, walk = d?.trace.walk
   const paths = stage("graph").knobs, guesses = (walk?.nodes || []).filter(n => !n.hops && n.via !== "name"), led = new Set((walk?.nodes || []).map(n => n.from)), lost = guesses.filter(n => !led.has(n.id)).length
   return html`<${Loading} state=${state}>${() => html`<${Frame} title="Graph walk" lede="Where the walk goes from the names in a question, link by link, and what its list adds to words and meaning." s=${s} label="The walk" actions=${q && html`<a class="btn" href=${href("explain", null, { q })}>Explain the whole question</a>`}
       side=${html`<h2>Graph</h2><p class="dim">How it walks, and what its list is worth</p><h3>The walk</h3><div class="pl-set">${paths.slice(0, 3).map(p => html`<${Knob} s=${s} path=${p} key=${p}/>`)}</div>

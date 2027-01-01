@@ -4,6 +4,7 @@
 import { html, useState, useData, useBusy, act, can, href, plural, settingsCall, gatewayCall, searchCall, benchCall, ModelPick, Loading, Caret } from "./ui.js"
 import { PageHead, Pane } from "./parts.js"
 import { many, useWidth } from "./pictures.js"
+import { currentNamespace } from "./namespace.js"
 
 // ---- the settings and who set them ------------------------------------------------------------------------------------
 const at = (o, path) => path.split(".").reduce((x, k) => x?.[k], o)
@@ -86,6 +87,16 @@ class Settings {
     const s = this.data.models[step]
     return this.data.llm_steps_off.includes(step) || !s?.choices?.length ? null : this.get(`llm.models.steps.${step}`) || s.standard
   }
+  // What is changed and not saved yet, as settings. A change that goes back says what would count then.
+  drafted() {
+    const out = {}
+    for (const path of Object.keys(this.draft)) {
+      const stage = Object.keys(CHOSEN).find(k => CHOSEN[k] === path)
+      putAt(out, path, this.get(path))
+      if (stage && this.data.settings.algorithms?.[stage]?.name) putAt(out, `algorithms.${stage}.name`, this.get(path))
+    }
+    return out
+  }
   async save() {
     const { settings = {} } = await settingsCall("Get")
     for (const [path, v] of Object.entries(this.draft)) {
@@ -97,9 +108,11 @@ class Settings {
   }
 }
 
+// What is changed and not saved yet by namespace, so that it is still there on the next screen.
+const drafts = {}
 // The settings for a screen: `state` for Loading, and `s` once they are there.
 export function useSettings() {
-  const state = useData(loadAll, []), [draft, setDraft] = useState({})
+  const own = currentNamespace(), state = useData(loadAll, []), [draft, show] = useState(drafts[own] || {}), setDraft = d => show(drafts[own] = d)
   return { state, s: state.data && new Settings(state.data, draft, setDraft) }
 }
 
