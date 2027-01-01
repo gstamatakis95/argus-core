@@ -2225,6 +2225,20 @@ type joint struct {
 	at   float32
 }
 
+// Tree joins a few leaves step by step, the most alike first. A joint names them by their places in the list.
+func (f *Forest) Tree(leaves []int) []joint {
+	d, weight := newSquare(len(leaves)), make([]float64, len(leaves))
+	for i, a := range leaves {
+		weight[i] = float64(f.Leaves[a].Texts)
+		for j, b := range leaves {
+			if i != j {
+				d.row(i)[j] = float32(f.Between(a, b))
+			}
+		}
+	}
+	return link(d, weight)
+}
+
 // square is a table of distances between n things.
 type square struct {
 	n int

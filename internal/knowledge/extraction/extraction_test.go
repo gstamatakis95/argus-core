@@ -617,6 +617,7 @@ func TestADroppedDocumentIsFollowedAndLearnedFromOnce(t *testing.T) {
 			t.Fatalf("after %+v", p)
 		}
 		l.checkQuotes(id)
+		checkReading(t, l.s, id)
 		other := l.progress(l.ids[l.fx.Train[1]])
 		if other.State != "done" || other.Facts == 0 {
 			t.Fatalf("a run reads everything that waits: %+v", other)
@@ -2486,6 +2487,30 @@ func populate(t *testing.T, s *Service, fx *fixture) string {
 		t.Fatalf("population %v", p)
 	}
 	return p.GetId()
+}
+
+// checkReading fails unless what is kept about the reading of a document adds up, and one that was never read has none.
+func checkReading(t *testing.T, s *Service, id string) {
+	t.Helper()
+	r, err := s.GetReading(context.Background(), &extractionv1.GetReadingRequest{DocumentId: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left := r.GetRead() - r.GetNotInText() - r.GetNoPlace(); r.GetPieces() == 0 || r.GetAt() == "" || left <= 0 ||
+		r.GetUsable()+r.GetWaiting()+r.GetRefused()+r.GetKnown() > left {
+		t.Errorf("reading %v", r)
+	}
+	var steps []string
+	for _, x := range r.GetSteps() {
+		steps = append(steps, x.GetStep())
+	}
+	if !slices.Equal(steps, []string{"read", "verify", "map", "write"}) {
+		t.Errorf("steps %v", steps)
+	}
+	_, err = s.GetReading(context.Background(), &extractionv1.GetReadingRequest{DocumentId: "doc_none"})
+	if rpc.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("a document that was never read: %v", err)
+	}
 }
 
 // checkRuns fails unless the three runs are listed and only the population before discovery failed.

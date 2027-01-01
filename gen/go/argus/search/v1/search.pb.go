@@ -428,6 +428,7 @@ type RankingsResponse struct {
 	Rerankers     []string               `protobuf:"bytes,2,rep,name=rerankers,proto3" json:"rerankers,omitempty"`
 	Search        string                 `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"` // the recipe of a search that names none
 	Ask           string                 `protobuf:"bytes,4,opt,name=ask,proto3" json:"ask,omitempty"`       // the recipe of a question that names none
+	Plain         []*v11.Ranking         `protobuf:"bytes,5,rep,name=plain,proto3" json:"plain,omitempty"`   // each recipe as Argus has it, whatever the settings say
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -488,6 +489,13 @@ func (x *RankingsResponse) GetAsk() string {
 		return x.Ask
 	}
 	return ""
+}
+
+func (x *RankingsResponse) GetPlain() []*v11.Ranking {
+	if x != nil {
+		return x.Plain
+	}
+	return nil
 }
 
 type SimilarRequest struct {
@@ -964,12 +972,13 @@ const file_argus_search_v1_search_proto_rawDesc = "" +
 	"\x05score\x18\x03 \x01(\x01R\x05score\x12\x10\n" +
 	"\x03via\x18\x04 \x01(\tR\x03via\"?\n" +
 	"\x0fRankingsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\x90\x01\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\xc2\x01\n" +
 	"\x10RankingsResponse\x124\n" +
 	"\arecipes\x18\x01 \x03(\v2\x1a.argus.settings.v1.RankingR\arecipes\x12\x1c\n" +
 	"\trerankers\x18\x02 \x03(\tR\trerankers\x12\x16\n" +
 	"\x06search\x18\x03 \x01(\tR\x06search\x12\x10\n" +
-	"\x03ask\x18\x04 \x01(\tR\x03ask\"\xa2\x01\n" +
+	"\x03ask\x18\x04 \x01(\tR\x03ask\x120\n" +
+	"\x05plain\x18\x05 \x03(\v2\x1a.argus.settings.v1.RankingR\x05plain\"\xa2\x01\n" +
 	"\x0eSimilarRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1b\n" +
 	"\tentity_id\x18\x02 \x01(\tR\bentityId\x12\x14\n" +
@@ -1055,31 +1064,32 @@ var file_argus_search_v1_search_proto_depIdxs = []int32{
 	18, // 5: argus.search.v1.SearchResponse.trace:type_name -> google.protobuf.Struct
 	15, // 6: argus.search.v1.RankingsRequest.scope:type_name -> argus.common.v1.Scope
 	17, // 7: argus.search.v1.RankingsResponse.recipes:type_name -> argus.settings.v1.Ranking
-	15, // 8: argus.search.v1.SimilarRequest.scope:type_name -> argus.common.v1.Scope
-	16, // 9: argus.search.v1.SimilarRequest.models:type_name -> argus.common.v1.Models
-	15, // 10: argus.search.v1.StatusRequest.scope:type_name -> argus.common.v1.Scope
-	12, // 11: argus.search.v1.StatusResponse.documents:type_name -> argus.search.v1.StatusResponse.DocumentsEntry
-	15, // 12: argus.search.v1.ReindexRequest.scope:type_name -> argus.common.v1.Scope
-	13, // 13: argus.search.v1.ReindexResponse.documents:type_name -> argus.search.v1.ReindexResponse.DocumentsEntry
-	19, // 14: argus.search.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
-	14, // 15: argus.search.v1.EmbedResponse.vectors:type_name -> argus.search.v1.EmbedResponse.Vector
-	0,  // 16: argus.search.v1.SearchService.Search:input_type -> argus.search.v1.SearchRequest
-	3,  // 17: argus.search.v1.SearchService.Rankings:input_type -> argus.search.v1.RankingsRequest
-	5,  // 18: argus.search.v1.SearchService.Similar:input_type -> argus.search.v1.SimilarRequest
-	6,  // 19: argus.search.v1.SearchService.Status:input_type -> argus.search.v1.StatusRequest
-	8,  // 20: argus.search.v1.SearchService.Reindex:input_type -> argus.search.v1.ReindexRequest
-	10, // 21: argus.search.v1.SearchService.Embed:input_type -> argus.search.v1.EmbedRequest
-	1,  // 22: argus.search.v1.SearchService.Search:output_type -> argus.search.v1.SearchResponse
-	4,  // 23: argus.search.v1.SearchService.Rankings:output_type -> argus.search.v1.RankingsResponse
-	1,  // 24: argus.search.v1.SearchService.Similar:output_type -> argus.search.v1.SearchResponse
-	7,  // 25: argus.search.v1.SearchService.Status:output_type -> argus.search.v1.StatusResponse
-	9,  // 26: argus.search.v1.SearchService.Reindex:output_type -> argus.search.v1.ReindexResponse
-	11, // 27: argus.search.v1.SearchService.Embed:output_type -> argus.search.v1.EmbedResponse
-	22, // [22:28] is the sub-list for method output_type
-	16, // [16:22] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	17, // 8: argus.search.v1.RankingsResponse.plain:type_name -> argus.settings.v1.Ranking
+	15, // 9: argus.search.v1.SimilarRequest.scope:type_name -> argus.common.v1.Scope
+	16, // 10: argus.search.v1.SimilarRequest.models:type_name -> argus.common.v1.Models
+	15, // 11: argus.search.v1.StatusRequest.scope:type_name -> argus.common.v1.Scope
+	12, // 12: argus.search.v1.StatusResponse.documents:type_name -> argus.search.v1.StatusResponse.DocumentsEntry
+	15, // 13: argus.search.v1.ReindexRequest.scope:type_name -> argus.common.v1.Scope
+	13, // 14: argus.search.v1.ReindexResponse.documents:type_name -> argus.search.v1.ReindexResponse.DocumentsEntry
+	19, // 15: argus.search.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
+	14, // 16: argus.search.v1.EmbedResponse.vectors:type_name -> argus.search.v1.EmbedResponse.Vector
+	0,  // 17: argus.search.v1.SearchService.Search:input_type -> argus.search.v1.SearchRequest
+	3,  // 18: argus.search.v1.SearchService.Rankings:input_type -> argus.search.v1.RankingsRequest
+	5,  // 19: argus.search.v1.SearchService.Similar:input_type -> argus.search.v1.SimilarRequest
+	6,  // 20: argus.search.v1.SearchService.Status:input_type -> argus.search.v1.StatusRequest
+	8,  // 21: argus.search.v1.SearchService.Reindex:input_type -> argus.search.v1.ReindexRequest
+	10, // 22: argus.search.v1.SearchService.Embed:input_type -> argus.search.v1.EmbedRequest
+	1,  // 23: argus.search.v1.SearchService.Search:output_type -> argus.search.v1.SearchResponse
+	4,  // 24: argus.search.v1.SearchService.Rankings:output_type -> argus.search.v1.RankingsResponse
+	1,  // 25: argus.search.v1.SearchService.Similar:output_type -> argus.search.v1.SearchResponse
+	7,  // 26: argus.search.v1.SearchService.Status:output_type -> argus.search.v1.StatusResponse
+	9,  // 27: argus.search.v1.SearchService.Reindex:output_type -> argus.search.v1.ReindexResponse
+	11, // 28: argus.search.v1.SearchService.Embed:output_type -> argus.search.v1.EmbedResponse
+	23, // [23:29] is the sub-list for method output_type
+	17, // [17:23] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_argus_search_v1_search_proto_init() }

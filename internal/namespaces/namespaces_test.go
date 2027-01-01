@@ -625,3 +625,157 @@ func TestMergesAtOnce(t *testing.T) {
 		t.Fatalf("a merge was lost: %v %v", v, err)
 	}
 }
+
+// Presets: the settings of some parts of the work under a name, for every namespace of a workspace.
+
+// shelf is the settings of one workspace, with a shortcut for each call about presets.
+type shelf struct {
+	*testing.T
+	s *Settings
+}
+
+// in is a namespace of tenant acme.
+func (shelf) in(ns string) *commonv1.Scope { return &commonv1.Scope{Tenant: "acme", Namespace: ns} }
+
+// keep saves the settings of a namespace as a preset.
+func (h shelf) keep(ns, name string, parts ...string) *settingsv1.Preset {
+	h.Helper()
+	p, err := h.s.PutPreset(context.Background(), &settingsv1.PutPresetRequest{Scope: h.in(ns), Name: name, Parts: parts,
+		Author: &commonv1.Author{Kind: commonv1.AuthorKind_AUTHOR_KIND_HUMAN, Id: "m1"}})
+	if err != nil {
+		h.Fatal(err)
+	}
+	return p
+}
+
+// load gives a namespace the settings of a preset.
+func (h shelf) load(ns, name string) *settingsv1.Settings {
+	h.Helper()
+	got, err := h.s.LoadPreset(context.Background(), &settingsv1.LoadPresetRequest{Scope: h.in(ns), Name: name})
+	if err != nil {
+		h.Fatal(err)
+	}
+	return got.GetSettings()
+}
+
+// listed is a preset as a namespace sees it, nil when there is none.
+func (h shelf) listed(ns, name string) *settingsv1.Preset {
+	h.Helper()
+	got, err := h.s.ListPresets(context.Background(), &settingsv1.ListPresetsRequest{Scope: h.in(ns)})
+	if err != nil {
+		h.Fatal(err)
+	}
+	for _, p := range got.GetPresets() {
+		if p.GetName() == name {
+			return p
+		}
+	}
+	return nil
+}
+
+// TestAPresetMovesSettings saves how one namespace searches and loads it in another: what the preset does not hold of
+// its part goes back to the standard, and the models and the other parts stay.
+func TestAPresetMovesSettings(t *testing.T) {
+	h := shelf{t, newService(t)}
+	put(t, h.s, "kb1", &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)},
+		Search: &settingsv1.Search{MaxHops: new(int32(4))}}, false)
+	put(t, h.s, "kb2", &settingsv1.Settings{Search: &settingsv1.Search{FanOut: new(int32(9))},
+		Review: &settingsv1.Review{CommitThreshold: new(0.9)}}, false)
+	if p := h.keep("kb1", "Far", "asking"); !p.GetWhole() || p.GetSettings().GetLlm() != nil {
+		t.Fatalf("kept %v", p)
+	}
+	if got := h.listed("kb2", "Far").GetChanges(); !slices.Equal(got, []string{"search.fan_out", "search.max_hops"}) {
+		t.Fatalf("it would change %v", got)
+	}
+	got := h.load("kb2", "Far")
+	if got.GetSearch().GetMaxHops() != 4 || got.GetSearch().FanOut != nil || got.GetReview().GetCommitThreshold() != 0.9 ||
+		got.GetLlm() != nil {
+		t.Fatalf("loaded %v", got)
+	}
+	if left := h.listed("kb2", "Far").GetChanges(); len(left) != 0 {
+		t.Fatalf("after loading it would still change %v", left)
+	}
+	if got := h.load("kb2", "Near first").GetSearch(); got.GetReranker() != "near" || got.GetMaxHops() != 4 {
+		t.Fatalf("one that comes with argus changes only what it names, got %v", got)
+	}
+}
+
+// TestADraftOfAPreset resolves settings with a preset and saves nothing.
+func TestADraftOfAPreset(t *testing.T) {
+	h := shelf{t, newService(t)}
+	sc := scope.Scope{Tenant: "acme", Namespace: "kb1"}
+	ctx, err := h.s.WithPreset(scope.With(context.Background(), sc), "Near first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eff, _, err := h.s.Resolver.Resolve(ctx, nil); err != nil || eff.GetSearch().GetReranker() != "near" {
+		t.Fatal(eff, err)
+	}
+	got, err := h.s.Get(context.Background(), &settingsv1.GetRequest{Scope: h.in("kb1")})
+	if err != nil || got.GetSettings().GetSearch() != nil {
+		t.Fatal(got, err)
+	}
+}
+
+// TestWhatIsNoPreset refuses names, parts and settings that cannot be kept, and a name that nobody gave.
+func TestWhatIsNoPreset(t *testing.T) {
+	h, ctx := shelf{t, newService(t)}, context.Background()
+	for name, m := range map[string]*settingsv1.PutPresetRequest{
+		"no name":      {Parts: []string{"asking"}},
+		"taken":        {Name: "near first", Parts: []string{"asking"}},
+		"unknown part": {Name: "Mine", Parts: []string{"spending"}},
+		"a model":      {Name: "Mine", Settings: &settingsv1.Settings{Llm: &settingsv1.LLM{Off: new(true)}}},
+	} {
+		m.Scope = h.in("kb1")
+		if _, err := h.s.PutPreset(ctx, m); rpc.CodeOf(err) != connect.CodeInvalidArgument &&
+			rpc.CodeOf(err) != connect.CodeAlreadyExists && rpc.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	_, err := h.s.LoadPreset(ctx, &settingsv1.LoadPresetRequest{Scope: h.in("kb1"), Name: "Nobody's"})
+	if rpc.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("an unknown one: %v", err)
+	}
+	if _, err := h.s.DeletePreset(ctx, &settingsv1.DeletePresetRequest{Scope: h.in("kb1"), Name: "Near first"}); err == nil {
+		t.Error("one that comes with argus was deleted")
+	}
+}
+
+// TestPresetsGo deletes one preset, and the rest with their workspace.
+func TestPresetsGo(t *testing.T) {
+	h, ctx := shelf{t, newService(t)}, context.Background()
+	put(t, h.s, "kb1", &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: new(int32(4))}}, false)
+	h.keep("kb1", "One", "asking")
+	h.keep("kb1", "Two", "asking", "grouping")
+	if _, err := h.s.DeletePreset(ctx, &settingsv1.DeletePresetRequest{Scope: h.in("kb2"), Name: "One"}); err != nil {
+		t.Fatal(err)
+	}
+	if h.listed("kb1", "One") != nil || h.listed("kb1", "Two") == nil {
+		t.Fatal("the wrong one is gone")
+	}
+	if err := h.s.Store.EraseTenant(ctx, "other"); err != nil || h.listed("kb1", "Two") == nil {
+		t.Fatal("another workspace took it along", err)
+	}
+	if err := h.s.Store.EraseTenant(ctx, "acme"); err != nil || h.listed("kb1", "Two") != nil {
+		t.Fatal("it outlives its workspace", err)
+	}
+}
+
+// TestAlgorithmsAreListed names the algorithms of a stage with the one that runs when nobody chooses.
+func TestAlgorithmsAreListed(t *testing.T) {
+	got, err := newService(t).Algorithms(context.Background(), &settingsv1.ListAlgorithmsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	standard := map[string]int{}
+	for _, a := range got.GetAlgorithms() {
+		if a.GetStandard() {
+			standard[a.GetStage()]++
+		}
+	}
+	for stage, n := range standard {
+		if n != 1 {
+			t.Errorf("%s has %d standard algorithms", stage, n)
+		}
+	}
+}

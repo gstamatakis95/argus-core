@@ -63,6 +63,7 @@ message RankingsResponse {
   repeated string rerankers = 2;
   string search = 3;  // the recipe of a search that names none
   string ask = 4;     // the recipe of a question that names none
+  repeated argus.settings.v1.Ranking plain = 5;  // each recipe as Argus has it, whatever the settings say
 }
 
 message SimilarRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 limit = 3; argus.common.v1.Models models = 4; }

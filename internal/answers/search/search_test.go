@@ -490,3 +490,40 @@ func TestARankingOutOfRange(t *testing.T) {
 		}
 	}
 }
+
+// TestATraceShowsTheWork times each step of a search, lists who the walk reached and over which fact, and says at which
+// place a result stood before the reranker.
+func TestATraceShowsTheWork(t *testing.T) {
+	b, ctx, name := ranked(t)
+	res, err := b.Search(ctx, search.Request{Q: name, Limit: 50, Trace: true,
+		Ranking: &settingsv1.Ranking{MaxHops: new(int32(2)), Recipe: new("ask")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := res["trace"].(map[string]any)
+	var steps []string
+	for _, s := range tr["steps"].([]map[string]any) {
+		steps = append(steps, s["step"].(string))
+	}
+	if !slices.Equal(steps, []string{"question", "graph", "find", "join", "rerank"}) {
+		t.Errorf("steps %v", steps)
+	}
+	walk := tr["walk"].(map[string]any)
+	hops := map[int]int{}
+	for _, n := range walk["nodes"].([]map[string]any) {
+		h := n["hops"].(int)
+		hops[h]++
+		if (h == 0) != (n["from"] == nil) || (h == 0) != (n["fact"] == nil) {
+			t.Errorf("a node %d links away: %v", h, n)
+		}
+	}
+	for h, n := range walk["entities"].([]int) {
+		if hops[h] != n {
+			t.Errorf("%d links away: %d entities, %d nodes", h, n, hops[h])
+		}
+	}
+	rows := res["results"].([]map[string]any)
+	if len(rows) == 0 || rows[0]["joined"].(int) < 1 {
+		t.Errorf("no place before the reranker: %v", rows)
+	}
+}

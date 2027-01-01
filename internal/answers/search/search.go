@@ -3204,7 +3204,9 @@ func (b *Bound) rankings(ctx context.Context, _ *searchv1.RankingsRequest) (*sea
 		if err != nil {
 			return nil, err
 		}
-		out.Recipes = append(out.Recipes, r)
+		plain := recipes[name]
+		plain.Reranker = Rerankers.Known(plain.Reranker)
+		out.Recipes, out.Plain = append(out.Recipes, r), append(out.Plain, plain.ranking())
 	}
 	for _, x := range Rerankers.Algorithms() {
 		out.Rerankers = append(out.Rerankers, x.Name)

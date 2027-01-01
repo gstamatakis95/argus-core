@@ -471,6 +471,40 @@ func TestCallsWithoutARunHaveTheirOwnCap(t *testing.T) {
 	}
 }
 
+// TestTokensByStep counts what each step asked of a model in the scope, in memory and in the database.
+func TestTokensByStep(t *testing.T) {
+	for name, ledger := range map[string]Ledger{"memory": &memoryLedger{},
+		"database": dbLedger{DB: dbtest.Schema(t, Migrations()...)}} {
+		s := llmgateway.New(nil)
+		s.Register(claude(t, &upstream{answer: claudeAnswer}))
+		s.Use(llmgateway.Budget{Ledger: ledger, DefaultCap: 1})
+		c, ctx := domain(t, s, ledger, 1), context.Background()
+		for _, step := range []string{"verify", "answer", "verify"} {
+			req := &gatewayv1.GenerateRequest{Context: &gatewayv1.CallContext{Step: step}}
+			if _, err := c.Generate(ctx, connect.NewRequest(req)); err != nil {
+				t.Fatal(name, err)
+			}
+		}
+		of := func(since string) []*gatewayv1.StepTokens {
+			got, err := c.Tokens(ctx, connect.NewRequest(&gatewayv1.TokensRequest{Since: since}))
+			if err != nil {
+				t.Fatal(name, err)
+			}
+			return got.Msg.GetSteps()
+		}
+		if got := of(""); len(got) != 2 || got[0].GetStep() != "answer" || got[1].GetCalls() != 2 ||
+			got[1].GetInputTokens() != 2000 || got[1].GetOutputTokens() != 400 {
+			t.Errorf("%s: %v", name, got)
+		}
+		if got := of("2999-01-01T00:00:00Z"); len(got) != 0 {
+			t.Errorf("%s: calls of the future %v", name, got)
+		}
+		if _, err := c.Tokens(ctx, connect.NewRequest(&gatewayv1.TokensRequest{Since: "May"})); err == nil {
+			t.Errorf("%s: May is no instant", name)
+		}
+	}
+}
+
 // brokenDB is a database with one table that takes no new rows.
 type brokenDB struct {
 	db.DB
