@@ -2,8 +2,9 @@
 // words and arrows on a canvas by hand. The package keeps the look the same everywhere (type, colour, light and dark
 // mode) and refuses a drawing in which text spills out of its box or two things sit on top of each other.
 //
-// Colour has one meaning in every diagram: yellow is what people said or wrote, blue is work an agent does, green is
-// what is stored, and rose is a person. Grey is everything else.
+// The look is the one of the workbench: white sheets, fine lines and one typeface. Colour has one meaning in every
+// diagram, in the edge of a box: yellow is what people said or wrote, blue is work an agent does, green is what is
+// stored, and rose is a person. Grey is everything else.
 package draw
 
 import (
@@ -167,7 +168,7 @@ func (c *Canvas) Shape(x, y, w, h float64, tone Tone, name string) Rect {
 		}
 	}
 	c.boxes, c.names = append(c.boxes, r), append(c.names, name)
-	fmt.Fprintf(&c.body, `<rect class="box %s" x="%s" y="%s" width="%s" height="%s" rx="8"/>`+"\n",
+	fmt.Fprintf(&c.body, `<rect class="box %s" x="%s" y="%s" width="%s" height="%s" rx="3"/>`+"\n",
 		tone, num(x), num(y), num(w), num(h))
 	return r
 }
@@ -213,7 +214,7 @@ func anchorAttr(anchor string) string {
 	return ` text-anchor="` + anchor + `"`
 }
 
-// Quote writes someone's own words in the reading face. Words between square brackets are marked, the way the
+// Quote writes someone's own words, larger than the rest. Words between square brackets are marked, the way the
 // workbench marks the sentence a fact came from. It returns the areas of the marks, in order.
 func (c *Canvas) Quote(x, y float64, text string) []Rect {
 	var marks []Rect
@@ -223,7 +224,7 @@ func (c *Canvas) Quote(x, y float64, text string) []Rect {
 		w := Width(part, Said)
 		lead := Width(part, Said) - Width(strings.TrimLeft(part, " "), Said)
 		if marked {
-			m := Rect{at - 2, y - 18, w + 4, 25}
+			m := Rect{at - 2, y - 16, w + 4, 22}
 			marks = append(marks, m)
 			fmt.Fprintf(&c.body, `<rect class="mark" x="%s" y="%s" width="%s" height="%s" rx="3"/>`+"\n",
 				num(m.X), num(m.Y), num(m.W), num(m.H))
@@ -263,6 +264,83 @@ func (c *Canvas) Dot(p Point, tone Tone) {
 func (c *Canvas) Bar(x, y, w, h float64, tone Tone) {
 	fmt.Fprintf(&c.body, `<rect class="bar %s" x="%s" y="%s" width="%s" height="%s" rx="3"/>`+"\n",
 		tone, num(x), num(y), num(w), num(h))
+}
+
+// Fill draws an area in the light colour of its tone: an amount, or the ground that things stand on.
+func (c *Canvas) Fill(x, y, w, h float64, tone Tone) {
+	fmt.Fprintf(&c.body, `<rect class="fill %s" x="%s" y="%s" width="%s" height="%s"/>`+"\n",
+		tone, num(x), num(y), num(w), num(h))
+}
+
+// Stack draws an amount where it is counted, a shade darker than the bands that lead to it and away.
+func (c *Canvas) Stack(x, y, w, h float64, tone Tone) {
+	c.Fill(x, y, w, h, tone)
+	fmt.Fprintf(&c.body, `<rect class="bar %s" opacity=".4" x="%s" y="%s" width="%s" height="%s"/>`+"\n",
+		tone, num(x), num(y), num(w), num(h))
+}
+
+// Band draws what flows from one upright edge to another, as thick at each end as the amount there. Both points are
+// the top of their edge. A band is light, so that words and lines can stand on it.
+func (c *Canvas) Band(from Point, thick float64, to Point, then float64, tone Tone) {
+	m := (from.X + to.X) / 2
+	fmt.Fprintf(&c.body, `<path class="fill %s" d="M%sC%s %s %s %s %sV%sC%s %s %s %s %s %sZ"/>`+"\n", tone, from,
+		num(m), num(from.Y), num(m), num(to.Y), to, num(to.Y+then), num(m), num(to.Y+then), num(m), num(from.Y+thick),
+		num(from.X), num(from.Y+thick))
+}
+
+// Thread follows one thing through a drawing: a line in the colour of a mark, with a dot wherever it was seen.
+func (c *Canvas) Thread(points ...Point) {
+	var d strings.Builder
+	fmt.Fprintf(&d, "M%s", points[0])
+	for i, p := range points[1:] {
+		m := (points[i].X + p.X) / 2
+		fmt.Fprintf(&d, "C%s %s %s %s %s", num(m), num(points[i].Y), num(m), num(p.Y), p)
+	}
+	fmt.Fprintf(&c.body, `<path class="thread under" d="%[1]s"/><path class="thread" d="%[1]s"/>`+"\n", d.String())
+	for _, p := range points {
+		fmt.Fprintf(&c.body, `<circle class="seen" cx="%s" cy="%s" r="5.5"/>`+"\n", num(p.X), num(p.Y))
+	}
+}
+
+// Step is one thing in a row of things that happen one after the other.
+type Step struct {
+	Tone Tone
+	Name string
+	Does []string
+}
+
+// Do is one step: its colour, its name and what happens in it, each text on a line of its own.
+func Do(tone Tone, name string, does ...string) Step { return Step{Tone: tone, Name: name, Does: does} }
+
+// sign is the radius of the numbered circle of a step.
+const sign = 16.0
+
+// sign draws the circle of step n around the point.
+func (c *Canvas) sign(p Point, tone Tone, n int) {
+	fmt.Fprintf(&c.body, `<circle class="box %s" cx="%s" cy="%s" r="%s"/>`+"\n", tone, num(p.X), num(p.Y), num(sign))
+	c.put(p.X, p.Y+5.5, Strong, fmt.Sprint(n), "middle")
+}
+
+// Steps draws steps from left to right along a pipe, as the screen Pipeline does from top to bottom. It returns the
+// columns below the pipe that their words stand in.
+func (c *Canvas) Steps(x, y, w float64, steps []Step) []Rect {
+	const gap = 22.0
+	each := (w + gap) / float64(len(steps))
+	c.Fill(x+sign, y+sign-5, each*float64(len(steps)-1), 10, Agent)
+	out := make([]Rect, len(steps))
+	for i, s := range steps {
+		left := x + float64(i)*each
+		c.sign(Point{left + sign, y + sign}, s.Tone, i+1)
+		at := c.Note(left, y+2*sign+26, each-gap, Strong, s.Name) + 2
+		for _, l := range s.Does {
+			at = c.Note(left, at, each-gap, Body, l)
+		}
+		if at-10 > c.h {
+			c.fail("the step %q leaves the canvas", s.Name)
+		}
+		out[i] = Rect{left, y, each - gap, at - lineBody - y}
+	}
+	return out
 }
 
 // stroke draws a line with rounded corners, then its head and its label.
@@ -714,6 +792,51 @@ func (p *Phone) Branch(options func()) {
 	p.trunk, p.x, p.w = nil, x, w
 }
 
+// Steps draws steps from top to bottom along a pipe.
+func (p *Phone) Steps(steps []Step) {
+	const left = 2*sign + 14
+	for i, s := range steps {
+		h := float64(len(Wrap(s.Name, Strong, p.w-left))) * lineBody
+		for _, l := range s.Does {
+			h += float64(len(Wrap(l, Body, p.w-left))) * lineBody
+		}
+		h = max(h+8, 2*sign+12)
+		p.place(h, func(y, h float64) Rect {
+			if i < len(steps)-1 {
+				p.Fill(p.x+sign-5, y+sign, 10, h+phoneGap+sign, Agent)
+			}
+			p.sign(Point{p.x + sign, y + sign}, s.Tone, i+1)
+			at := p.Note(p.x+left, y+16, p.w-left, Strong, s.Name)
+			for _, l := range s.Does {
+				at = p.Note(p.x+left, at, p.w-left, Body, l)
+			}
+			return Rect{p.x, y, p.w, h}
+		})
+	}
+}
+
+// Amount draws a bar that is as long as its share of the whole, below what it stands for. Parts are amounts of
+// different tones, which share the bar.
+func (p *Phone) Amount(title, text string, whole float64, parts ...Part) {
+	rows := Wrap(text, Body, p.w)
+	p.place(float64(len(rows)+1)*lineBody+22, func(y, h float64) Rect {
+		p.Text(p.x, y+14, Strong, title)
+		at, x := p.Note(p.x, y+14+lineBody, p.w, Body, text), p.x
+		for _, a := range parts {
+			w := p.w * a.N / whole
+			p.Fill(x, at-10, w, 16, a.Tone)
+			x += w
+		}
+		return Rect{p.x, y, p.w, h}
+	})
+}
+
+// Part is an amount in its tone.
+type Part struct {
+	Tone Tone
+	N    float64
+}
+
 // Back draws an arrow along the right side, from the last thing drawn up to the box to. Leave room for it with Narrow.
 func (p *Phone) Back(to Rect) {
 	side := PhoneWidth - phoneEdge
@@ -765,13 +888,13 @@ func (p *Phone) lead(f *flow, from, to Rect) {
 
 // region draws the background of an area.
 func (c *Canvas) region(r Rect) {
-	fmt.Fprintf(&c.body, `<rect class="area" x="%s" y="%s" width="%s" height="%s" rx="14"/>`+"\n",
+	fmt.Fprintf(&c.body, `<rect class="area" x="%s" y="%s" width="%s" height="%s" rx="3"/>`+"\n",
 		num(r.X), num(r.Y), num(r.W), num(r.H))
 }
 
 // The finished SVG: the style sheet for light and dark mode, the typefaces, and the drawing.
 
-// fonts holds the workbench's two typefaces cut down to the characters diagrams use, and their letter widths.
+// fonts holds the workbench's typeface in two weights, cut down to the characters diagrams use, and their letter widths.
 //
 //go:embed fonts/*.woff2 fonts/advances.json
 var fonts embed.FS
@@ -785,11 +908,11 @@ type Style struct {
 
 // The styles. Said is for words people said or wrote, and everything else is set in the interface face.
 var (
-	Heading = Style{"heading", "sans600", 19}
-	Strong  = Style{"strong", "sans600", 16.5}
-	Body    = Style{"body", "sans400", 15.5}
-	Small   = Style{"small", "sans400", 14.5}
-	Said    = Style{"said", "serif", 20}
+	Heading = Style{"heading", "sans600", 17.5}
+	Strong  = Style{"strong", "sans600", 15.5}
+	Body    = Style{"body", "sans400", 14.5}
+	Small   = Style{"small", "sans400", 13.5}
+	Said    = Style{"said", "sans400", 17.5}
 )
 
 // advances maps a face to the width of each character, in thousandths of the type size.
@@ -841,29 +964,32 @@ func Wrap(text string, s Style, w float64) []string {
 
 // light and dark are the workbench's own colours.
 const (
-	light = `--sheet:#f7f9f8;--area:#e7ecea;--ink:#13262c;--ink2:#4c5f64;--plain:#fff;--edge:#c6d0cc;` +
-		`--source:#f4e7c8;--agent:#dfe3f8;--store:#d3ebdd;--people:#f6dbe1;--mark:#f8dc7c;` +
-		`--source-s:#a16400;--agent-s:#2a3fcb;--store-s:#17734d;--people-s:#b02a4c`
-	dark = `--sheet:#142329;--area:#0e191c;--ink:#e3ebe8;--ink2:#a3b4b3;--plain:#22363d;--edge:#3a525a;` +
-		`--source:#44370f;--agent:#28367a;--store:#17452f;--people:#54213a;--mark:#806a14;` +
-		`--source-s:#e2ad4a;--agent-s:#93a5ff;--store-s:#62c99d;--people-s:#f08aa2`
+	light = `--sheet:#fff;--area:#f1f4f8;--ink:#16212e;--ink2:#465461;--plain:#fff;--edge:#c6cfda;--band:#b4c4d9;` +
+		`--mark:#ffe9a8;--source-s:#c99b22;--agent-s:#1b4b86;--store-s:#2c8a5a;--people-s:#b8404f;` +
+		`--source-w:#f6e5b8;--agent-w:#c9d7e8;--store-w:#e0f1e7;--people-w:#f9e3e5`
+	dark = `--sheet:#121b26;--area:#1b2734;--ink:#e8eef5;--ink2:#b3c0ce;--plain:#121b26;--edge:#3a4c63;--band:#3d5674;` +
+		`--mark:#5c4a12;--source-s:#e0b25c;--agent-s:#8dbbf2;--store-s:#8bd6ad;--people-s:#f3a3ad;` +
+		`--source-w:#362c18;--agent-w:#21344b;--store-w:#173a2a;--people-w:#472029`
 )
 
 // rules is the style sheet every diagram shares.
-const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area);stroke:var(--edge)}
-.box.plain{fill:var(--plain);stroke:var(--edge)}.box.quiet{fill:none;stroke:var(--edge);stroke-dasharray:4 4}
-.box.source{fill:var(--source)}
-.box.agent{fill:var(--agent)}.box.store{fill:var(--store)}
-.box.people{fill:var(--people)}
-.mark{fill:var(--mark)}
+const rules = `.sheet{fill:var(--sheet)}.area{fill:var(--area)}
+.box{fill:var(--plain);stroke:var(--edge)}.box.quiet{fill:none;stroke-dasharray:4 4}
+.box.source{stroke:var(--source-s)}.box.agent{stroke:var(--agent-s)}
+.box.store{stroke:var(--store-s)}.box.people{stroke:var(--people-s)}
+.box:not(.plain):not(.quiet){stroke-width:1.5}.mark{fill:var(--mark)}
 .dot,.bar{fill:var(--ink2)}.dot.source,.bar.source{fill:var(--source-s)}.dot.agent,.bar.agent{fill:var(--agent-s)}
 .dot.store,.bar.store{fill:var(--store-s)}.dot.people,.bar.people{fill:var(--people-s)}
-.flow{fill:none;stroke:var(--ink2);stroke-width:1.75}.dash{stroke-dasharray:5 5}.head{fill:var(--ink2)}
+.flow{fill:none;stroke:var(--band);stroke-width:5}.dash{stroke-width:2;stroke-dasharray:5 5}.head{fill:var(--agent-s)}
+.fill.source{fill:var(--source-w)}.fill.agent{fill:var(--agent-w)}.fill.store{fill:var(--store-w)}
+.fill.people{fill:var(--people-w)}.fill.plain,.fill.quiet{fill:var(--area)}
+.thread{fill:none;stroke:var(--source-s);stroke-width:3}.thread.under{stroke:var(--ink);stroke-width:5.5}
+.seen{fill:var(--source-s);stroke:var(--ink);stroke-width:2}
 .rule{fill:none;stroke:var(--edge);stroke-width:1.5}
-text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
-.heading{font-size:19px;font-weight:600}.strong{font-size:16.5px;font-weight:600}
-.body{font-size:15.5px;fill:var(--ink2)}.small{font-size:14.5px;fill:var(--ink2)}
-.said{font-family:"Argus Serif",Georgia,serif;font-size:20px}
+text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink);font-kerning:none}
+.heading{font-size:17.5px;font-weight:600}.strong{font-size:15.5px;font-weight:600}
+.body{font-size:14.5px;fill:var(--ink2)}.small{font-size:13.5px;fill:var(--ink2)}
+.said{font-size:17.5px}
 `
 
 // Render checks the layout and returns the SVG.
@@ -878,16 +1004,15 @@ func (c *Canvas) Render() ([]byte, error) {
 		escape(c.title), light, dark, rules)
 	body := c.body.String()
 	for _, f := range []struct{ family, weight, file, sign string }{
-		{"Argus Sans", "400", "sans-400", `class="body"|class="small"`},
+		{"Argus Sans", "400", "sans-400", `class="body"|class="small"|class="said"`},
 		{"Argus Sans", "600", "sans-600", `class="strong"|class="heading"`},
-		{"Argus Serif", "400", "serif", `class="said"`},
 	} {
 		if used(body, f.sign) {
 			fmt.Fprintf(&b, "@font-face{font-family:%q;font-weight:%s;src:url(data:font/woff2;base64,%s)}\n",
 				f.family, f.weight, face(f.file))
 		}
 	}
-	fmt.Fprintf(&b, "</style>\n<rect class=\"sheet\" width=\"%s\" height=\"%s\" rx=\"16\"/>\n%s</svg>\n",
+	fmt.Fprintf(&b, "</style>\n<rect class=\"sheet\" width=\"%s\" height=\"%s\" rx=\"3\"/>\n%s</svg>\n",
 		num(c.w), num(c.h), body)
 	return []byte(b.String()), nil
 }

@@ -33,7 +33,7 @@ var book = draw.Book{
 	"history-views":        {Wide: historyViews, Phone: historyViewsPhone},
 	"take-away":            {Wide: takeAway, Phone: takeAwayPhone},
 	"ontology-and-facts":   {Wide: ontologyAndFacts, Phone: ontologyAndFactsPhone},
-	"pipeline":             {Wide: pipeline, Phone: pipelinePhone},
+	"pipeline":             inRow("The four stages: read, learn the ontology, write the facts, keep it tidy", 150, stages),
 	"three-readings":       {Wide: threeReadings, Phone: threeReadingsPhone},
 	"same-thing":           {Wide: sameThing, Phone: sameThingPhone},
 	"two-times":            {Wide: twoTimes, Phone: twoTimesPhone},
@@ -52,10 +52,10 @@ var book = draw.Book{
 	"ask":                  {Wide: ask, Phone: askPhone},
 	"ask-options":          {Wide: askOptions, Phone: askOptionsPhone},
 	"ask-overview":         {Wide: overviews, Phone: overviewsPhone},
-	"ask-order":            inRow("How a question for the most is answered", askOrder),
-	"ask-judge":            inRow("How a model judges a broad question", askJudge),
+	"ask-order":            inRow("How a question for the most is answered", 180, askOrder),
+	"ask-judge":            inRow("How a model judges a broad question", 180, askJudge),
 	"themes-levels":        {Wide: themeLevels, Phone: themeLevelsPhone},
-	"algorithm-themes":     inRow("From facts to themes", algorithmThemes),
+	"algorithm-themes":     inRow("From facts to themes", 180, algorithmThemes),
 	"themes-answer":        {Wide: themeAnswer, Phone: themeAnswerPhone},
 	"themes-upkeep":        {Wide: themeUpkeep, Phone: themeUpkeepPhone},
 	"reflect":              {Wide: reflects, Phone: reflectsPhone},
@@ -92,10 +92,10 @@ var book = draw.Book{
 	"planned-change":       {Wide: plannedChange, Phone: plannedChangePhone},
 	"algorithm-steps":      {Wide: algorithmSteps, Phone: algorithmStepsPhone},
 	"algorithm-map":        {Wide: algorithmMap, Phone: algorithmMapPhone},
-	"algorithm-facts":      inRow("From a text to a fact", algorithmFacts),
-	"algorithm-ontology":   inRow("From words to an ontology", algorithmOntology),
-	"algorithm-patterns":   inRow("From texts to a pattern", algorithmPatterns),
-	"algorithm-topics":     inRow("From patterns to topics", algorithmTopics),
+	"algorithm-facts":      inRow("From a text to a fact", 180, algorithmFacts),
+	"algorithm-ontology":   inRow("From words to an ontology", 180, algorithmOntology),
+	"algorithm-patterns":   inRow("From texts to a pattern", 180, algorithmPatterns),
+	"algorithm-topics":     inRow("From patterns to topics", 180, algorithmTopics),
 	"algorithm-merge":      {Wide: algorithmMerge, Phone: algorithmMergePhone},
 	"algorithm-search":     {Wide: algorithmSearch, Phone: algorithmSearchPhone},
 	"algorithm-decides":    {Wide: algorithmDecides, Phone: algorithmDecidesPhone},
@@ -597,95 +597,76 @@ func algorithmMapPhone(p *phone) {
 	}
 }
 
-// stage is one step of an algorithm that is drawn as a row: its colour, its name and what it does.
-type stage struct {
-	tone draw.Tone
-	name string
-	does []string
-}
-
-// inRow draws five stages from left to right.
-func inRow(title string, all []stage) draw.Diagram {
+// inRow draws steps along a pipe: from left to right, and from top to bottom on a phone.
+func inRow(title string, height float64, all []draw.Step) draw.Diagram {
 	return draw.Diagram{Wide: func() *canvas {
-		c := draw.New(960, 180, title)
-		for i, s := range all {
-			b := c.Box(16+float64(i)*190, 20, 168, 140, s.tone, s.name, s.does...)
-			if i > 0 {
-				c.Across("", pt{X: b.X - 22, Y: 90}, b.X)
-			}
-		}
+		c := draw.New(960, height, title)
+		c.Steps(30, 28, 900, all)
 		return c
-	}, Phone: func(p *phone) {
-		for i, s := range all {
-			if i > 0 {
-				p.Down("")
-			}
-			p.Box(s.tone, s.name, s.does...)
-		}
-	}}
+	}, Phone: func(p *phone) { p.Steps(all) }}
 }
 
 // algorithmFacts are the steps from a text to a fact.
-var algorithmFacts = []stage{
-	{draw.Source, "Cut", []string{"4,800 characters at most, between turns and headings"}},
-	{draw.Agent, "Read", []string{"patterns and word lists, or a model that reads 3 times"}},
-	{draw.Agent, "Hold against the text", []string{"no quote, no fact"}},
-	{draw.Agent, "Fit to the ontology", []string{"by name, then by cosine from 0.8"}},
-	{draw.Store, "Keep", []string{"below 0.75 it is marked for review"}},
+var algorithmFacts = []draw.Step{
+	draw.Do(draw.Source, "Cut", "4,800 characters at most, between turns and headings"),
+	draw.Do(draw.Agent, "Read", "patterns and word lists, or a model that reads 3 times"),
+	draw.Do(draw.Agent, "Hold against the text", "no quote, no fact"),
+	draw.Do(draw.Agent, "Fit to the ontology", "by name, then by cosine from 0.8"),
+	draw.Do(draw.Store, "Keep", "below 0.75 it is marked for review"),
 }
 
 // algorithmOntology are the steps from words to an ontology.
-var algorithmOntology = []stage{
-	{draw.Source, "Count", []string{"a class needs 2 examples in 2 documents"}},
-	{draw.Agent, "Join words", []string{"client and customer share 80% of their examples"}},
-	{draw.Agent, "Build the tree", []string{"enterprise plan goes under plan"}},
-	{draw.Agent, "Join properties", []string{"works at and employed by connect the same pairs"}},
-	{draw.Store, "Vote", []string{"what 2 of 3 readings have stays"}},
+var algorithmOntology = []draw.Step{
+	draw.Do(draw.Source, "Count", "a class needs 2 examples in 2 documents"),
+	draw.Do(draw.Agent, "Join words", "client and customer share 80% of their examples"),
+	draw.Do(draw.Agent, "Build the tree", "enterprise plan goes under plan"),
+	draw.Do(draw.Agent, "Join properties", "works at and employed by connect the same pairs"),
+	draw.Do(draw.Store, "Vote", "what 2 of 3 readings have stays"),
 }
 
 // algorithmPatterns are the steps from texts to a pattern.
-var algorithmPatterns = []stage{
-	{draw.Source, "Two reports", []string{"Error 3107 on db-07", "Error 4812 on db-12"}},
-	{draw.Agent, "Blank out", []string{"Error _ on _", "both have one wording now"}},
-	{draw.Agent, "Find partners", []string{"MinHash of 64 numbers, looked up by 16 keys"}},
-	{draw.Agent, "Measure and link", []string{"runs of 3 words, average linkage"}},
-	{draw.Store, "Cut the tree", []string{"at a distance of 0.4", "each branch is a pattern"}},
+var algorithmPatterns = []draw.Step{
+	draw.Do(draw.Source, "Two reports", "Error 3107 on db-07", "Error 4812 on db-12"),
+	draw.Do(draw.Agent, "Blank out", "Error _ on _", "both have one wording now"),
+	draw.Do(draw.Agent, "Find partners", "MinHash of 64 numbers, looked up by 16 keys"),
+	draw.Do(draw.Agent, "Measure and link", "runs of 3 words, average linkage"),
+	draw.Do(draw.Store, "Cut the tree", "at a distance of 0.4", "each branch is a pattern"),
 }
 
 // algorithmTopics are the steps from patterns to topics.
-var algorithmTopics = []stage{
-	{draw.Source, "Vectors", []string{"one for each pattern, of its meaning or its words"}},
-	{draw.Agent, "How many?", []string{"try 2 to 40, take the clearest silhouette"}},
-	{draw.Agent, "Small groups", []string{"k-means makes 4 for each topic"}},
-	{draw.Agent, "Merge", []string{"Ward joins the two that lose the least"}},
-	{draw.Store, "Settle", []string{"every text goes to the nearest centre"}},
+var algorithmTopics = []draw.Step{
+	draw.Do(draw.Source, "Vectors", "one for each pattern, of its meaning or its words"),
+	draw.Do(draw.Agent, "How many?", "try 2 to 40, take the clearest silhouette"),
+	draw.Do(draw.Agent, "Small groups", "k-means makes 4 for each topic"),
+	draw.Do(draw.Agent, "Merge", "Ward joins the two that lose the least"),
+	draw.Do(draw.Store, "Settle", "every text goes to the nearest centre"),
 }
 
 // algorithmThemes are the steps from facts to themes.
-var algorithmThemes = []stage{
-	{draw.Source, "Links", []string{"facts between two entities, by how many documents say so"}},
-	{draw.Agent, "Move", []string{"each entity goes where it has the most links"}},
-	{draw.Agent, "Cut", []string{"into parts that hang together"}},
-	{draw.Agent, "Shrink", []string{"each part is one thing, then move again"}},
-	{draw.Store, "Themes", []string{"those above 10 entities are split again"}},
+var algorithmThemes = []draw.Step{
+	draw.Do(draw.Source, "Links", "facts between two entities, by how many documents say so"),
+	draw.Do(draw.Agent, "Move", "each entity goes where it has the most links"),
+	draw.Do(draw.Agent, "Cut", "into parts that hang together"),
+	draw.Do(draw.Agent, "Shrink", "each part is one thing, then move again"),
+	draw.Do(draw.Store, "Themes", "those above 10 entities are split again"),
 }
 
 // askJudge is how a model judges the groups of a broad question.
-var askJudge = []stage{
-	{draw.Plain, "Rules answer", []string{"groups or themes with sources", "free, and there at once"}},
-	{draw.Agent, "Model scores", []string{"0 to 100 for what each group says", "with its sources"}},
-	{draw.Plain, "Dropped early", []string{"groups without a score", "only themes that help are opened"}},
-	{draw.Agent, "Model joins", []string{"the best points become one answer"}},
-	{draw.Store, "Checked", []string{"every sentence names sources it was given"}},
+var askJudge = []draw.Step{
+	draw.Do(draw.Plain, "Rules answer", "groups or themes with sources", "free, and there at once"),
+	draw.Do(draw.Agent, "Model scores", "0 to 100 for what each group says", "with its sources"),
+	draw.Do(draw.Plain, "Dropped early", "groups without a score", "only themes that help are opened"),
+	draw.Do(draw.Agent, "Model joins", "the best points become one answer"),
+	draw.Do(draw.Store, "Checked", "every sentence names sources it was given"),
 }
 
 // askOrder are the steps from a question for the most to its answer.
-var askOrder = []stage{
-	{draw.People, "Question", []string{"Which customer has the most incidents?"}},
-	{draw.Agent, "Read it", []string{"a number for each customer", "incidents are counted"}},
-	{draw.Agent, "Count", []string{"every fact that links the two", "each incident once"}},
-	{draw.Agent, "Put in order", []string{"the most first, equal ones together"}},
-	{draw.Store, "Answer", []string{"the numbers, with the facts behind them"}},
+var askOrder = []draw.Step{
+	draw.Do(draw.People, "Question", "Which customer has the most incidents?"),
+	draw.Do(draw.Agent, "Read it", "a number for each customer", "incidents are counted"),
+	draw.Do(draw.Agent, "Count", "every fact that links the two", "each incident once"),
+	draw.Do(draw.Agent, "Put in order", "the most first, equal ones together"),
+	draw.Do(draw.Store, "Answer", "the numbers, with the facts behind them"),
 }
 
 // mergeOutcomes are what becomes of a pair, and when.
@@ -732,39 +713,100 @@ func algorithmMergePhone(p *phone) {
 	}
 }
 
-// searchLists are the three ways to search, and what each is good at.
-var searchLists = [3][2]string{
-	{"BM25", "finds the words"},
-	{"Nearest vectors", "find the meaning, or the spelling"},
-	{"Links from the anchors", "find what is connected"},
+// foundBy are the three ways to search for the question of the drawing, with the facts and passages each brought.
+var foundBy = []struct {
+	name, how       string
+	facts, passages float64
+}{
+	{"Words, BM25", "finds the same words", 74, 50},
+	{"Meaning, vectors", "finds what is near", 37, 50},
+	{"Graph, links", "finds what is connected", 51, 0},
 }
 
-// algorithmSearch shows three lists that become one.
+// The facts and passages that are left of them as one list, and those that the answer gets.
+const (
+	joinedFacts, joinedPassages = 76.0, 78.0
+	givenFacts, givenPassages   = 15.0, 10.0
+)
+
+// algorithmSearch follows a real question of the sample through the search, one pixel for each result.
 func algorithmSearch() *canvas {
-	c := draw.New(960, 330, "Three lists are fused by rank, then reranked")
-	q := c.Box(20, 115, 160, 90, draw.People, "The question", "“Who runs the Acme account?”")
-	fuse := c.Box(505, 105, 190, 110, draw.Agent, "Rank fusion", "weight divided by 60 plus the place, summed up")
-	for i, s := range searchLists {
-		b := c.Box(230, 20+float64(i)*100, 220, 90, draw.Agent, s[0], s[1])
-		c.Rule(q.Right(0), b.Left(0))
-		c.Rule(b.Right(0), fuse.Left(float64(i-1)*30))
+	const ways, joined, last, given, wide = 290.0, 530.0, 700.0, 890.0, 16.0
+	c := draw.New(960, 486, "How a question finds its source: three lists, one list, a new order, and the best of it")
+	c.Text(30, 42, draw.Heading, "“Why was the launch of Artemis II delayed?”")
+	for _, h := range []struct {
+		x          float64
+		name, text string
+	}{{ways, "Find", "three ways at once"}, {joined, "Join", "by place in each list"},
+		{last, "Rerank", "by words covered"}, {given - 20, "Give", "the best 25"}} {
+		c.Text(h.x, 84, draw.Strong, h.name)
+		c.Text(h.x, 104, draw.Small, h.text)
 	}
-	last := c.Box(735, 105, 205, 110, draw.Store, "Rerank", "what covers most of the question comes first")
-	c.Across("", fuse.Right(0), last.X)
+	top, mid := 130.0, 180.0
+	facts, passages, source := mid, mid+joinedFacts, pt{}
+	for _, w := range foundBy {
+		c.Text(30, top+22, draw.Strong, w.name)
+		c.Text(30, top+42, draw.Body, w.how)
+		c.Text(30, top+62, draw.Small, fmt.Sprintf("%g facts, %g passages", w.facts, w.passages))
+		c.Stack(ways, top, wide, w.facts, draw.Agent)
+		c.Stack(ways, top+w.facts, wide, w.passages, draw.Source)
+		f, p := joinedFacts*w.facts/162, joinedPassages*w.passages/100
+		c.Band(pt{X: ways + wide, Y: top}, w.facts, pt{X: joined, Y: facts}, f, draw.Agent)
+		c.Band(pt{X: ways + wide, Y: top + w.facts}, w.passages, pt{X: joined, Y: passages}, p, draw.Source)
+		if source.X == 0 {
+			source = pt{X: ways + wide/2, Y: top + w.facts + 48}
+		}
+		facts, passages, top = facts+f, passages+p, top+w.facts+w.passages+22
+	}
+	for _, x := range []float64{joined, last} {
+		c.Stack(x, mid, wide, joinedFacts, draw.Agent)
+		c.Stack(x, mid+joinedFacts, wide, joinedPassages, draw.Source)
+	}
+	c.Band(pt{X: joined + wide, Y: mid}, joinedFacts, pt{X: last, Y: mid}, joinedFacts, draw.Agent)
+	c.Band(pt{X: joined + wide, Y: mid + joinedFacts}, joinedPassages, pt{X: last, Y: mid + joinedFacts}, joinedPassages,
+		draw.Source)
+	end := mid + joinedFacts - givenFacts
+	c.Band(pt{X: last + wide, Y: mid}, joinedFacts, pt{X: given, Y: end}, givenFacts, draw.Agent)
+	c.Band(pt{X: last + wide, Y: mid + joinedFacts}, joinedPassages, pt{X: given, Y: end + givenFacts}, givenPassages,
+		draw.Source)
+	c.Stack(given, end, wide, givenFacts, draw.Agent)
+	c.Stack(given, end+givenFacts, wide, givenPassages, draw.Source)
+	c.Thread(source, pt{X: joined + wide/2, Y: mid + joinedFacts + 75}, pt{X: last + wide/2, Y: mid + joinedFacts + 2},
+		pt{X: given + wide/2, Y: end + givenFacts + 2})
+	c.Text(source.X-54, source.Y+5, draw.Strong, "48th")
+	c.Text(joined-8, mid+186, draw.Strong, "75th")
+	c.Text(last-4, mid+186, draw.Strong, "2nd")
+	c.Text(given-4, mid+186, draw.Strong, "2nd")
+	c.Text(joined+wide+10, mid+22, draw.Strong, "76 facts")
+	c.Text(last+wide+10, mid+joinedFacts+28, draw.Strong, "78 passages")
+	c.Fill(joined, 436, 14, 14, draw.Agent)
+	c.Text(joined+22, 448, draw.Small, "Facts")
+	c.Fill(joined+80, 436, 14, 14, draw.Source)
+	c.Text(joined+102, 448, draw.Small, "Passages")
+	c.Thread(pt{X: joined + 190, Y: 443}, pt{X: joined + 222, Y: 443})
+	c.Text(joined+238, 448, draw.Small, "The source of the answer")
 	return c
 }
 
 // algorithmSearchPhone is algorithmSearch for a phone.
 func algorithmSearchPhone(p *phone) {
-	p.Box(draw.People, "The question", "“Who runs the Acme account?”")
-	p.Down("")
-	for _, s := range searchLists {
-		p.Box(draw.Agent, s[0], s[1])
+	p.Say(draw.Heading, "“Why was the launch of Artemis II delayed?”")
+	p.Say(draw.Strong, "Find three ways at once")
+	both := func(facts, passages float64) []draw.Part {
+		return []draw.Part{{Tone: draw.Agent, N: facts}, {Tone: draw.Source, N: passages}}
 	}
-	p.Down("")
-	p.Box(draw.Agent, "Rank fusion", "weight divided by 60 plus the place, summed up")
-	p.Down("")
-	p.Box(draw.Store, "Rerank", "what covers most of the question comes first")
+	for i, w := range foundBy {
+		text := fmt.Sprintf("%s: %g facts, %g passages", w.how, w.facts, w.passages)
+		if i == 0 {
+			text += ". The source of the answer is 48th"
+		}
+		p.Amount(w.name, text, 154, both(w.facts, w.passages)...)
+	}
+	p.Skip()
+	p.Amount("Join", "by place in each list: 76 facts, 78 passages. The source is 75th", 154, both(joinedFacts, joinedPassages)...)
+	p.Amount("Rerank", "by words covered. The source is 2nd", 154, both(joinedFacts, joinedPassages)...)
+	p.Amount("Give", "the best 25. The source is 2nd", 154, both(givenFacts, givenPassages)...)
+	p.Say(draw.Small, "Blue is facts, yellow is passages.")
 }
 
 // The drawings of benchmarks/README.md: the loop of one change, several loops at once, and
@@ -2425,7 +2467,7 @@ func fixedListPhone(p *phone) {
 // logViews are the views of the History screen.
 var logViews = []part{
 	{draw.Plain, "Ontology versions", "What did each version change?"},
-	{draw.Plain, "Compare two versions", "What is different between them?"},
+	{draw.Plain, "Compare versions", "What is different between two?"},
 	{draw.Plain, "All changes", "What did agents and people do?"},
 	{draw.Plain, "What people did", "Who did what?"},
 }
@@ -4850,48 +4892,31 @@ func sheetToFactsPhone(p *phone) {
 // The drawings about bringing order into many documents: the three ways to do it, and how well groups agree with those
 // of people. They are in docs/pages/how-it-works.html, quality.html and clusters.html.
 
-// sorts are the ways to sort documents: the name, what each answers, an example, and what the graph can get of it.
-var sorts = [3][4]string{
-	{"Clusters", "Which documents are alike right now?", "300 reports of one error",
-		"a pattern or a topic that you pin"},
-	{"Taxonomies", "What is each document about?", "Payments, and in it Refunds",
-		"the subjects, when you switch it on"},
-	{"Records", "What is in the fields of each JSON object?", "all alerts of host web-02",
-		"the fields that name things or are facts"},
+// sorts are the ways to sort documents, each with an example.
+var sorts = [3][2]string{
+	{"Clusters", "300 reports of one error"}, {"Taxonomies", "Payments, and in it Refunds"},
+	{"Records", "all alerts of host web-02"},
 }
 
-const sortsNote = "Clusters change with the settings and with new documents. Subjects stay, and one that you " +
-	"touched changes only when you say so."
-
-// sortingWays leads documents into each way, and each way to the graph.
+// sortingWays leads a pile of documents into each of the three ways.
 func sortingWays() *canvas {
-	c := draw.New(960, 420, "Three ways to bring order into many documents")
-	docs := c.Box(30, 62, 150, 266, draw.Source, "Your documents", "calls, reports, tickets, entries, JSON")
-	c.Text(230, 44, draw.Heading, "Sort them by")
-	c.Text(540, 44, draw.Heading, "For example")
-	c.Text(740, 44, draw.Heading, "The graph can get")
+	c := draw.New(960, 270, "Three ways to bring order into many documents")
+	docs := c.Box(30, 105, 220, 60, draw.Source, "Your documents")
 	for i, s := range sorts {
-		y := 62 + float64(i)*92
-		way := c.Box(230, y, 270, 82, draw.Agent, s[0], s[1])
-		c.Across("", pt{X: docs.X + docs.W, Y: y + 41}, way.X)
-		seen := c.Box(540, y, 160, 82, draw.Plain, "", s[2])
-		c.Rule(way.Right(0), seen.Left(0))
-		graph := c.Box(740, y, 190, 82, draw.Store, "", s[3])
-		c.Across("", seen.Right(0), graph.X)
+		way := c.Box(400, 24+float64(i)*78, 530, 66, draw.Agent, s[0], s[1])
+		c.Arrow("", docs.Right(0), pt{X: 325, Y: 135}, pt{X: 325, Y: way.Y + 33}, way.Left(0))
 	}
-	c.Box(30, 350, 900, 46, draw.Plain, "", sortsNote)
 	return c
 }
 
 // sortingWaysPhone is sortingWays for a phone.
 func sortingWaysPhone(p *phone) {
-	p.Box(draw.Source, "Your documents", "calls, reports, tickets, entries, JSON")
-	p.Down("")
-	for _, s := range sorts {
-		p.Card(draw.Agent, s[0], [2]string{"Sort them by", s[1]}, [2]string{"For example", s[2]},
-			[2]string{"The graph can get", s[3]})
-	}
-	p.Box(draw.Plain, "", sortsNote)
+	p.Box(draw.Source, "Your documents")
+	p.Branch(func() {
+		for _, s := range sorts {
+			p.Box(draw.Agent, s[0], s[1])
+		}
+	})
 }
 
 // sorters are the ways to group texts that were scored, with the colour of each.
@@ -4960,102 +4985,45 @@ func sortingScoresPhone(p *phone) {
 
 // The diagrams of the README and docs/pages/how-it-works.html. They follow one call from Globex, a made-up customer.
 
-// overview follows one sentence of a call into facts, to the people who fix them, and out again.
+// overview turns one sentence into two facts, and says no more than that.
 func overview() *canvas {
-	c := draw.New(960, 566, "How Argus works: a sentence from a call becomes facts that people can correct")
-	c.Shape(30, 30, 900, 98, draw.Source, "call")
-	c.Text(50, 58, draw.Small, "Dana from Globex, on a support call on 10 June")
-	marks := c.Quote(50, 98, "“We [moved from Slack to Teams] in May, and we are [still on the Scale plan].”")
-	agents := c.Box(30, 178, 900, 64, draw.Agent, "Agents read it",
-		"They learn which kinds of things the text talks about, and write down each fact with the words it came from.")
-	c.Box(30, 296, 280, 80, draw.Store, "Globex used Slack", "Until May 2026")
-	c.Box(340, 296, 280, 80, draw.Store, "Globex uses Teams", "Since May 2026")
-	c.Box(650, 296, 280, 80, draw.Store, "Globex is on the Scale plan", "Still true on 10 June 2026")
-	for _, m := range marks {
-		c.Down("", pt{X: m.X + m.W/2, Y: m.Y + m.H + 3}, agents.Y)
-	}
-	for _, x := range []float64{170, 480, 790} {
-		c.Down("", pt{X: x, Y: 242}, 296)
-	}
-	c.Box(30, 452, 435, 84, draw.People, "People correct it, whenever they have time",
-		"Their word is final. Agents never overwrite it, and they learn from it.")
-	c.Box(495, 452, 435, 84, draw.Plain, "Everyone can use it, right away",
-		"Ask questions, browse, get alerts, call the API, connect an agent, export.")
-	c.Down("fix, merge, confirm", pt{X: 170, Y: 452}, 376)
-	c.Down("facts with their quotes", pt{X: 790, Y: 376}, 452)
+	c := draw.New(960, 250, "A sentence from a call becomes two facts")
+	said := c.Shape(30, 74, 400, 102, draw.Source, "call")
+	c.Text(50, 104, draw.Small, "Dana from Globex, on a call")
+	c.Quote(50, 144, "“We [moved from Slack to Teams] in May.”")
+	old := c.Box(620, 40, 310, 72, draw.Store, "Globex used Slack", "until May")
+	now := c.Box(620, 138, 310, 72, draw.Store, "Globex uses Teams", "since May")
+	c.Arrow("", said.Right(0), pt{X: 525, Y: 125}, pt{X: 525, Y: 76}, old.Left(0))
+	c.Arrow("", said.Right(0), pt{X: 525, Y: 125}, pt{X: 525, Y: 174}, now.Left(0))
 	return c
 }
 
-// ontologyAndFacts shows what the ontology is and what a fact is, one above the other.
+// ontologyAndFacts shows three kinds of things and, below each, one thing of that kind.
 func ontologyAndFacts() *canvas {
-	c := draw.New(960, 430, "The ontology says which kinds of things exist, and facts fill it in")
-	c.Area(30, 30, 900, 170, "The ontology: which kinds of things there are, and how they connect")
-	tool := c.Box(60, 92, 200, 76, draw.Plain, "Tool", "a product a customer uses")
-	account := c.Box(380, 92, 200, 76, draw.Plain, "Account", "a customer company")
-	plan := c.Box(700, 92, 200, 76, draw.Plain, "Plan", "what they pay for")
-	c.Across("uses", account.Left(0), tool.X+tool.W)
-	c.Across("is on", account.Right(0), plan.X)
-	c.Area(30, 235, 900, 170, "")
-	c.Text(46, 386, draw.Strong, "The facts: actual things, each with its quote, its dates and its review status")
-	teams := c.Box(60, 285, 200, 76, draw.Store, "Teams", "a Tool")
-	globex := c.Box(380, 285, 200, 76, draw.Store, "Globex", "an Account")
-	scale := c.Box(700, 285, 200, 76, draw.Store, "Scale", "a Plan")
-	c.Across("since May", globex.Left(0), teams.X+teams.W)
-	c.Across("today", globex.Right(0), scale.X)
-	for _, b := range []draw.Rect{teams, globex, scale} {
-		c.Dashed("", b.Top(0), pt{X: b.X + b.W/2, Y: 168})
-	}
-	return c
-}
-
-// stages are the four stages of reading a file, each with its steps.
-var stages = []struct {
-	name  string
-	tone  draw.Tone
-	steps [][2]string
-}{
-	{"1. Read", draw.Source, [][2]string{
-		{"Open the file", "PDF, Office, HTML, calls"},
-		{"Hide personal data", "phones, emails, card numbers"},
-		{"Cut into passages", "keeping who said what"},
-	}},
-	{"2. Learn the ontology", draw.Agent, [][2]string{
-		{"Read openly", "note every kind of thing"},
-		{"Vote", "three readings, majority wins"},
-		{"Organise", "synonyms, hierarchy, rules"},
-	}},
-	{"3. Write the facts", draw.Agent, [][2]string{
-		{"Extract", "only what the ontology allows"},
-		{"Check the quote", "it must be in the source"},
-		{"Match and score", "known names, confidence"},
-	}},
-	{"4. Keep it tidy", draw.Agent, [][2]string{
-		{"Join duplicates", "two names, one thing"},
-		{"End old facts", "when a newer source disagrees"},
-		{"Summarise", "one paragraph per entity"},
-	}},
-}
-
-// pipeline is every step from a file to a stored fact, in four stages.
-func pipeline() *canvas {
-	c := draw.New(960, 560, "The four stages: read, learn the ontology, write the facts, keep it tidy")
-	for i, s := range stages {
-		x := 30 + float64(i)*228
-		c.Area(x, 30, 216, 336, s.name)
-		for j, step := range s.steps {
-			y := 70 + float64(j)*100
-			b := c.Box(x+12, y, 192, 78, s.tone, step[0], step[1])
-			if j > 0 {
-				c.Down("", pt{X: b.X + 96, Y: y - 22}, y)
-			}
+	c := draw.New(960, 250, "The ontology has the kinds of things, and the facts have the things themselves")
+	c.Text(30, 75, draw.Strong, "Ontology")
+	c.Text(30, 185, draw.Strong, "Facts")
+	rows := [2][3]draw.Rect{}
+	for i, names := range [2][3]string{{"Tool", "Account", "Plan"}, {"Teams", "Globex", "Scale"}} {
+		tone := [2]draw.Tone{draw.Plain, draw.Store}[i]
+		for j, name := range names {
+			rows[i][j] = c.Box(160+float64(j)*290, 45+float64(i)*110, 190, 50, tone, name)
 		}
+		c.Across([2]string{"uses", "since May"}[i], rows[i][1].Left(0), rows[i][0].X+190)
+		c.Across([2]string{"is on", "today"}[i], rows[i][1].Right(0), rows[i][2].X)
 	}
-	store := c.Box(30, 446, 900, 84, draw.Store, "Postgres keeps everything, and every earlier version of it",
-		"Results are live as soon as a stage ends. A person's correction is locked: later runs work around it.")
-	for i, label := range []string{"passages", "the ontology", "facts", "corrections"} {
-		c.Down(label, pt{X: 100 + float64(i)*228, Y: 366}, store.Y)
+	for j := range rows[0] {
+		c.Dashed("", rows[1][j].Top(0), rows[0][j].Bottom(0))
 	}
 	return c
+}
+
+// stages are the four stages from a file to a tidy graph.
+var stages = []draw.Step{
+	{Tone: draw.Source, Name: "Read", Does: []string{"files become passages"}},
+	{Tone: draw.Agent, Name: "Learn the ontology", Does: []string{"which kinds of things there are"}},
+	{Tone: draw.Agent, Name: "Write the facts", Does: []string{"each with its quote"}},
+	{Tone: draw.Store, Name: "Keep it tidy", Does: []string{"no doubles, nothing out of date"}},
 }
 
 // readings are three readings of the same text, with what each of them found.
@@ -5093,92 +5061,51 @@ func threeReadings() *canvas {
 	return c
 }
 
-// evidence is what speaks for or against joining two names.
-var evidence = [][2]string{
-	{"Key", "the same account number"},
-	{"Name", "a suffix, an acronym, a spelling"},
-	{"Facts", "both use Teams and know Dana"},
-	{"Against", "two different owners"},
+// pairEnds are what becomes of two names that look alike.
+var pairEnds = [3][2]string{
+	{"Join them", "when much speaks for it"}, {"Ask a person", "when it is close"}, {"Leave them apart", "when little does"},
 }
 
-// sameThing shows the evidence for joining two entities.
+// sameThing shows two names and what can become of them.
 func sameThing() *canvas {
-	c := draw.New(960, 330, "How Argus decides that two names are the same thing")
-	a := c.Box(30, 60, 200, 70, draw.Store, "Globex Ltd", "from a call in February")
-	b := c.Box(30, 200, 200, 70, draw.Store, "Globex", "from a wiki page")
-	e := c.Area(300, 30, 330, 270, "The evidence")
-	for i, t := range evidence {
-		c.Box(316, 68+float64(i)*56, 298, 50, draw.Agent, t[0])
-		c.Text(398, 98+float64(i)*56, draw.Body, t[1])
-	}
-	c.Arrow("", a.Right(0), pt{X: 265, Y: 95}, pt{X: 265, Y: 165}, e.Left(0))
-	c.Arrow("", b.Right(0), pt{X: 265, Y: 235}, pt{X: 265, Y: 165}, e.Left(0))
-	c.Box(710, 28, 220, 80, draw.Store, "Join them", "strong evidence, can be undone")
-	c.Box(710, 125, 220, 80, draw.People, "Ask a person", "good evidence, or some against")
-	c.Box(710, 222, 220, 80, draw.Quiet, "Leave them apart", "weak evidence")
-	for _, y := range []float64{68, 165, 262} {
-		c.Across("", pt{X: 630, Y: y}, 710)
+	c := draw.New(960, 270, "Two names are joined, shown to a person or left apart")
+	a := c.Box(30, 60, 220, 50, draw.Store, "Globex Ltd")
+	b := c.Box(30, 160, 220, 50, draw.Store, "Globex")
+	ask := c.Box(350, 105, 200, 60, draw.Agent, "The same thing?")
+	c.Arrow("", a.Right(0), pt{X: 300, Y: 85}, pt{X: 300, Y: 135}, ask.Left(0))
+	c.Arrow("", b.Right(0), pt{X: 300, Y: 185}, pt{X: 300, Y: 135}, ask.Left(0))
+	for i, o := range pairEnds {
+		to := c.Box(650, 24+float64(i)*78, 280, 66, outcomeTones[i], o[0], o[1])
+		c.Arrow("", ask.Right(0), pt{X: 600, Y: 135}, pt{X: 600, Y: to.Y + 33}, to.Left(0))
 	}
 	return c
 }
 
 // overviewPhone is overview for a phone.
 func overviewPhone(p *phone) {
-	p.Quote(draw.Source, "Dana from Globex, on a support call on 10 June",
-		"“We [moved from Slack to Teams] in May, and we are [still on the Scale plan].”", "")
-	p.Down("")
-	p.Box(draw.Agent, "Agents read it",
-		"They learn which kinds of things the text talks about, and write down each fact with the words it came from.")
+	p.Quote(draw.Source, "Dana from Globex, on a call", "“We [moved from Slack to Teams] in May.”", "")
 	p.Branch(func() {
-		p.Box(draw.Store, "Globex used Slack", "Until May 2026")
-		p.Box(draw.Store, "Globex uses Teams", "Since May 2026")
-		p.Box(draw.Store, "Globex is on the Scale plan", "Still true on 10 June 2026")
+		p.Box(draw.Store, "Globex used Slack", "until May")
+		p.Box(draw.Store, "Globex uses Teams", "since May")
 	})
-	p.Down("facts with their quotes")
-	p.Box(draw.Plain, "Everyone can use it, right away",
-		"Ask questions, browse, get alerts, call the API, connect an agent, export.")
-	p.Box(draw.People, "People correct it, whenever they have time",
-		"They fix, merge and confirm. Their word is final. Agents never overwrite it, and they learn from it.")
 }
 
 // ontologyAndFactsPhone is ontologyAndFacts for a phone.
 func ontologyAndFactsPhone(p *phone) {
-	p.Area("The ontology: which kinds of things there are, and how they connect", func() {
-		p.Box(draw.Plain, "Account", "a customer company")
-		p.Down("uses")
-		p.Box(draw.Plain, "Tool", "a product a customer uses")
-		p.Skip()
+	p.Area("Ontology", func() {
 		p.Box(draw.Plain, "Account")
-		p.Down("is on")
-		p.Box(draw.Plain, "Plan", "what they pay for")
-	})
-	p.Maybe("filled in by")
-	p.Area("The facts: actual things, each with its quote, its dates and its review status", func() {
-		p.Box(draw.Store, "Globex", "an Account")
-		p.Down("since May")
-		p.Box(draw.Store, "Teams", "a Tool")
-		p.Skip()
-		p.Box(draw.Store, "Globex")
-		p.Down("today")
-		p.Box(draw.Store, "Scale", "a Plan")
-	})
-}
-
-// pipelinePhone is pipeline for a phone.
-func pipelinePhone(p *phone) {
-	for i, s := range stages {
-		if i > 0 {
-			p.Down("")
-		}
-		p.Area(s.name, func() {
-			for _, step := range s.steps {
-				p.Box(s.tone, step[0], step[1])
-			}
+		p.Branch(func() {
+			p.Box(draw.Plain, "uses Tool")
+			p.Box(draw.Plain, "is on Plan")
 		})
-	}
-	p.Down("every stage saves its result")
-	p.Box(draw.Store, "Postgres keeps everything, and every earlier version of it",
-		"Results are live as soon as a stage ends. A person's correction is locked: later runs work around it.")
+	})
+	p.Area("Facts", func() {
+		p.Box(draw.Store, "Globex")
+		p.Branch(func() {
+			p.Box(draw.Store, "Teams", "since May")
+			p.Box(draw.Store, "Scale", "today")
+		})
+	})
 }
 
 // threeReadingsPhone is threeReadings for a phone.
@@ -5202,18 +5129,13 @@ func threeReadingsPhone(p *phone) {
 
 // sameThingPhone is sameThing for a phone.
 func sameThingPhone(p *phone) {
-	p.Box(draw.Store, "Globex Ltd", "from a call in February")
-	p.Box(draw.Store, "Globex", "from a wiki page")
-	p.Down("the same?")
-	p.Area("The evidence", func() {
-		for _, e := range evidence {
-			p.Card(draw.Agent, "", e)
-		}
-	})
+	p.Pair(draw.Store, []string{"Globex Ltd"}, []string{"Globex"})
+	p.Down("")
+	p.Box(draw.Agent, "The same thing?")
 	p.Branch(func() {
-		p.Box(draw.Store, "Join them", "strong evidence, can be undone")
-		p.Box(draw.People, "Ask a person", "good evidence, or some against")
-		p.Box(draw.Quiet, "Leave them apart", "weak evidence")
+		for i, o := range pairEnds {
+			p.Box(outcomeTones[i], o[0], o[1])
+		}
 	})
 }
 
