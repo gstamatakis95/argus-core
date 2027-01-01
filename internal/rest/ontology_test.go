@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,7 +18,10 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"google.golang.org/protobuf/types/known/structpb"
+
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
 	registryv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/registry/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
@@ -1447,6 +1451,64 @@ func TestAPhasedOutPropertyTakesNothingNew(t *testing.T) {
 	uses := fmt.Sprint(l.obj("OntologyService/GetUses", map[string]any{"id": "prp_licenses"})["uses"])
 	l.want(strings.Contains(uses, "leaving"), "uses: %s", uses)
 	l.do(404, "OntologyService/GetUses", map[string]any{"id": "prp_none"})
+}
+
+// TestNoAgentAddsToWhatLeaves phases a class and a property out, and has an agent and a person use them through each
+// call that writes one fact or one entity.
+func TestNoAgentAddsToWhatLeaves(t *testing.T) {
+	l, acme := seats(t)
+	l.ops(map[string]any{"op": "add_class", "id": "cls_client", "label": "client"},
+		map[string]any{"op": "add_property", "id": "prp_licenses", "label": "licenses", "domain": "cls_account",
+			"range": "string", "kind": "data", "cardinality": "one"})
+	said := l.agentSays(acme, "prp_licenses", "40")
+	l.ops(map[string]any{"op": "phase_out", "target": "prp_seats", "reason": "Sales counts licenses.",
+		"use": "prp_licenses"},
+		map[string]any{"op": "phase_out", "target": "cls_client", "reason": "One is enough.", "use": "cls_account"})
+	edit := func(kv map[string]any) *structpb.Struct {
+		out, err := structpb.NewStruct(kv)
+		l.want(err == nil, "%v", err)
+		return out
+	}
+	g, here := New(l.d, Options{}), scope.With(t.Context(), scope.Default)
+	moves, err := l.wb().k.AddEntity(here, knowledge.NewEntity{ClassID: "cls_account", Name: "Globex",
+		Origin: access.Agent})
+	l.want(err == nil, "%v", err)
+	tries := map[string]func(ctx context.Context) error{
+		"1 add a fact": func(ctx context.Context) error {
+			_, err := g.addFact(ctx, &knowledgev1.AddFactRequest{SubjectId: acme, PropertyId: "prp_seats",
+				Value: structpb.NewStringValue("55"), Reviewer: "Bot"})
+			return err
+		},
+		"2 move a fact": func(ctx context.Context) error {
+			w, err := g.load(ctx)
+			l.want(err == nil, "%v", err)
+			_, err = g.editFact(ctx, w, &knowledgev1.EditFactRequest{Id: said, Reviewer: "Bot",
+				Edit: edit(map[string]any{"property_id": "prp_seats"})})
+			return err
+		},
+		"3 add an entity": func(ctx context.Context) error {
+			w, err := g.load(ctx)
+			l.want(err == nil, "%v", err)
+			_, err = g.addEntity(ctx, w, &knowledgev1.AddEntityRequest{Name: "Elm AG", ClassId: "cls_client",
+				Reviewer: "Bot"})
+			return err
+		},
+		"4 move an entity": func(ctx context.Context) error {
+			_, err := l.wb().k.Retype(ctx, moves, "cls_client", "Bot")
+			return err
+		},
+	}
+	before := l.held()
+	for _, name := range slices.Sorted(maps.Keys(tries)) {
+		err := tries[name](access.Through(here, false))
+		l.want(err != nil && strings.Contains(err.Error(), "is being phased out") &&
+			strings.Contains(err.Error(), "instead"), "%s as an agent: %v", name, err)
+	}
+	l.want(l.held() == before, "an agent changed %s to %s", before, l.held())
+	for _, name := range slices.Sorted(maps.Keys(tries)) {
+		err := tries[name](here)
+		l.want(err == nil, "%s as a person: %v", name, err)
+	}
 }
 
 // TestWhatIsUsuallyKnown counts what the entities of a class have, and names what one of them lacks.

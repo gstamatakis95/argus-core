@@ -37,6 +37,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
 )
 
@@ -892,6 +893,32 @@ func TestProgramsWriteFactsAndWatch(t *testing.T) {
 	_, err = c.WriteFacts(t.Context(), connect.NewRequest(&knowledgev1.WriteFactsRequest{
 		Facts: []*knowledgev1.Fact{maybe}}))
 	failIf(t, connect.CodeOf(err) != connect.CodeInvalidArgument, "an unknown status: %v", err)
+}
+
+// TestNoAgentWritesUnderWhatLeaves writes facts as an agent and as a person while a class and a property leave.
+func TestNoAgentWritesUnderWhatLeaves(t *testing.T) {
+	e := newEnv(t, nil)
+	write := func(ctx context.Context, name, class, property string) error {
+		_, err := e.k.writeFacts(ctx, &knowledgev1.WriteFactsRequest{
+			Entities: []*knowledgev1.Entity{{Id: name, Name: name, ClassIri: class}},
+			Facts: []*knowledgev1.Fact{{SubjectId: name, PropertyIri: property, Object: &knowledgev1.Value{
+				V: &knowledgev1.Value_Text{Text: "a@b.example"}}}}})
+		return err
+	}
+	agent := access.Through(t.Context(), false)
+	failIf(t, write(agent, "Dana Rahimi", "c_contact", "p_email") != nil, "nothing leaves yet")
+	c, _ := e.onto.Class("c_contact")
+	c.Leaves = "“contact” is being phased out"
+	e.onto.AddClass(c)
+	failIf(t, write(agent, "Dana Rahimi", "c_contact", "p_email") != nil, "one that is there can be named")
+	err := write(agent, "Omar Haddad", "c_contact", "p_email")
+	failIf(t, err == nil || !strings.Contains(err.Error(), c.Leaves), "a new one of the class: %v", err)
+	failIf(t, write(t.Context(), "Omar Haddad", "c_contact", "p_email") != nil, "a person may")
+	p, _ := e.onto.Property("p_email")
+	p.Leaves = "“e-mail” is being phased out"
+	e.onto.AddProperty(p)
+	err = write(agent, "Dana Rahimi", "c_contact", "p_email")
+	failIf(t, err == nil || !strings.Contains(err.Error(), p.Leaves), "a fact of the property: %v", err)
 }
 
 // watch reads the ABox log from the start and stops when the call times out.

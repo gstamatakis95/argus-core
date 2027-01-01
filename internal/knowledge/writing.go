@@ -63,48 +63,54 @@ type WriteStats map[string]int
 // the one on the fixed list of the class that has the name as another name, else a new one. A person who names an
 // entity that waits puts it on its list.
 func (k *Knowledge) ResolveEntity(ctx context.Context, e NewEntity) (string, bool, error) {
+	id, err := k.existing(ctx, e)
+	if err != nil || id != "" {
+		return id, false, err
+	}
+	id, err = k.AddEntity(ctx, e)
+	return id, true, err
+}
+
+// existing is the entity that a name of a class refers to, empty when there is none yet.
+func (k *Knowledge) existing(ctx context.Context, e NewEntity) (string, error) {
 	if e.ID != "" {
 		got, err := k.Entity(ctx, e.ID)
 		if err != nil || got != nil {
-			return store.Str(got, "id"), false, err
+			return store.Str(got, "id"), err
 		}
 	}
 	rows, err := k.rows(ctx, Entities, expr.And(expr.Eq("norm", textutil.NormName(e.Name)),
 		expr.Eq("class_id", e.ClassID), Present))
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	if rows = named(rows, e.Name); len(rows) > 0 {
 		return k.known(ctx, rows, e)
 	}
 	into, err := k.mergedInto(ctx, e)
 	if err != nil || into != "" {
-		return into, false, err
+		return into, err
 	}
-	if id, err := k.member(ctx, e); err != nil || id != "" {
-		return id, false, err
-	}
-	id, err := k.AddEntity(ctx, e)
-	return id, true, err
+	return k.member(ctx, e)
 }
 
 // known picks one of the entities with a name: one that counts before one that waits. A person who names one that waits
 // puts it on its list.
-func (k *Knowledge) known(ctx context.Context, rows []store.Row, e NewEntity) (string, bool, error) {
+func (k *Knowledge) known(ctx context.Context, rows []store.Row, e NewEntity) (string, error) {
 	for _, r := range rows {
 		if store.Str(r, "status") == "active" {
-			return store.Str(r, "id"), false, nil
+			return store.Str(r, "id"), nil
 		}
 	}
 	id := store.Str(rows[0], "id")
 	if e.Origin == "" || access.HandOf(ctx, e.Origin) == access.Agent {
-		return id, false, nil
+		return id, nil
 	}
 	if err := k.admit(ctx, rows[0], e.Author, "let the entity count"); err != nil {
-		return "", false, err
+		return "", err
 	}
 	_, err := k.RevalidatePart(ctx, Part{Entities: []string{id}})
-	return id, false, err
+	return id, err
 }
 
 // Fixed lists. A person can mark a class as complete: agents link to the entities that it has and add none. What they
@@ -1237,6 +1243,15 @@ func checkInUse(label, status string) error {
 	return nil
 }
 
+// Stays refuses an agent that would put something new under a class or property that is being phased out, and says what
+// to take instead. People may go on using it. It takes what the class or property has under Leaves.
+func Stays(ctx context.Context, leaves string) error {
+	if leaves == "" || !access.ByAgent(ctx) {
+		return nil
+	}
+	return fault.Invalid("%s", leaves)
+}
+
 // CheckClass refuses a class that does not exist or was retired.
 func CheckClass(o Ontology, id string) error {
 	c, ok := o.Class(id)
@@ -1296,7 +1311,7 @@ func (k *Knowledge) EditFact(ctx context.Context, id string, e FactEdit, reviewe
 	}
 	if p.ID != store.Str(a, "property_id") {
 		s, err := k.Entity(ctx, store.Str(a, "subject_id"))
-		if err := cmp.Or(err, CheckDomain(o, store.Str(s, "class_id"), p)); err != nil {
+		if err := cmp.Or(err, Stays(ctx, p.Leaves), CheckDomain(o, store.Str(s, "class_id"), p)); err != nil {
 			return "", err
 		}
 	}
@@ -1644,6 +1659,11 @@ func retyped(ctx context.Context, o Ontology, e store.Row, classID string) (stor
 	if list := Joins(o, store.Str(e, "class_id"), classID); list != "" && byAgent {
 		c, _ := o.Class(list)
 		return nil, fault.Invalid("%s is a fixed list, and only a person adds to it", c.Label)
+	}
+	if c, _ := o.Class(classID); classID != store.Str(e, "class_id") {
+		if err := Stays(ctx, c.Leaves); err != nil {
+			return nil, err
+		}
 	}
 	vals := store.Row{"class_id": classID, "locked": !byAgent}
 	if st := store.Str(e, "status"); st == "untyped" || st == Waiting && !byAgent {

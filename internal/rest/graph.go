@@ -539,10 +539,12 @@ func (w *wb) logABox(ctx context.Context, op map[string]any, author string) erro
 // addEntity answers AddEntity.
 func (g *API) addEntity(ctx context.Context, w *wb, m *knowledgev1.AddEntityRequest) (any, error) {
 	name := strings.TrimSpace(m.GetName())
-	if _, ok := w.o.Classes[m.GetClassId()]; !ok || name == "" {
+	view := knowledge.OntologyView{O: w.o}
+	class, ok := view.Class(m.GetClassId())
+	if !ok || name == "" {
 		return nil, fault.Invalid("a name and an existing class are required")
 	}
-	if err := cmp.Or(knowledge.CheckClass(knowledge.OntologyView{O: w.o}, m.GetClassId()),
+	if err := cmp.Or(knowledge.CheckClass(view, class.ID), knowledge.Stays(ctx, class.Leaves),
 		knowledge.CheckNames(append([]string{name}, m.GetAliases()...)...)); err != nil {
 		return nil, err
 	}
@@ -1025,7 +1027,8 @@ func (w *wb) newFact(m *knowledgev1.AddFactRequest) (store.Row, error) {
 	}
 	view := knowledge.OntologyView{O: w.o}
 	def, _ := view.Property(p.ID)
-	if err := knowledge.CheckDomain(view, store.Str(s, "class_id"), def); err != nil {
+	if err := cmp.Or(knowledge.Stays(w.ctx, def.Leaves),
+		knowledge.CheckDomain(view, store.Str(s, "class_id"), def)); err != nil {
 		return nil, err
 	}
 	row := store.Row{"subject_id": s["id"], "property_id": p.ID, "object_id": nil, "value": nil, "value_norm": nil,
