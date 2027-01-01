@@ -114,13 +114,17 @@ const Side = ({ side, t, of, name, all, onSet }) => html`<div class=${`pl-side $
 
 export function CompareView({ query }) {
   const { state, s } = useSettings(), list = useData(() => settingsCall("ListPresets").then(d => (d.presets || []).filter(p => p.parts.includes("asking"))), []), sets = useData(loadSets, []), set = more => goQuietly("compare", null, { ...query, ...more })
-  const a = query.a || "", b = query.b ?? list.data?.[0]?.name ?? "", dataset = query.set || sets.data?.[0]?.id, found = useData(() => dataset && list.data ? tryThem([a, b], dataset) : Promise.resolve({}), [a, b, dataset, !list.data]), d = found.data, may = can("settings.manage")
+  const a = query.a || "", b = query.b ?? list.data?.[0]?.name ?? "", dataset = query.set || sets.data?.[0]?.id, known = !!(list.data && sets.data)
+  const found = useData(() => !known ? Promise.resolve(null) : dataset ? tryThem([a, b], dataset) : Promise.resolve({}), [a, b, dataset, known]), d = found.data, may = can("settings.manage")
   const again = () => {
     state.reload()
     list.reload()
     found.reload()
   }
-  return html`<${Loading} state=${state}>${() => html`<${Loading} state=${sets}>${() => html`<${Loading} state=${found}>${() => {
+  // Many questions take a while, so the page is there before the first result.
+  const first = () => html`<${Frame} title="Compare presets" lede="Two presets on the same questions, by where the source of the right answer comes in the results." s=${s}>${!found.error && html`<p class="dim" role="status">Argus tries both presets on every question. With many questions this takes some seconds.</p>`}<${Loading} state=${found}>${() => null}<//><//>`
+  return html`<${Loading} state=${state}>${() => html`<${Loading} state=${list}>${() => html`<${Loading} state=${sets}>${() => {
+    if (!d) return first()
     if (!d.presets) return html`<${Frame} title="Compare presets" lede="Two presets on the same questions." s=${s}><${Empty} title="There are no questions to try them on"><p>Make a set of questions in <a class="link" href=${href("tests")}>Answer tests</a>. A question that names its source can be compared without a model.</p><//><//>`
     const [ta, tb] = d.presets, fits = kind => kind === "fact" ? ta.facts : Math.max(ta.passages, tb.passages), last = Math.max(20, Math.min(50, Math.max(...d.questions.flatMap(q => q.places), 0)))
     const rows = [...d.questions].sort((x, y) => Math.abs(moved(y.places, last)) - Math.abs(moved(x.places, last))), q = rows.find(x => x.id === query.on) || rows[0], up = rows.filter(x => moved(x.places, last) > 0).length, down = rows.filter(x => moved(x.places, last) < 0).length, diff = differs(ta, tb), preset = list.data.find(p => p.name === b)
@@ -129,7 +133,7 @@ export function CompareView({ query }) {
         <h3>What differs between A and B</h3>${diff.length ? html`<table class="pl-table"><thead><tr><th>Setting</th><th>A</th><th>B</th></tr></thead><tbody>${diff.map(([path, x, y]) => html`<tr><th scope="row">${called(path)}</th><td>${said(path, x)}</td><td><b>${said(path, y)}</b></td></tr>`)}</tbody></table>` : html`<p>Nothing. Both search the same way.</p>`}
         <h3>Test with</h3><div class="pl-set"><label class="pl-pick"><span>Questions</span><select class="field" name="set" value=${dataset} onChange=${e => set({ set: e.target.value, on: "" })}>${sets.data.map(x => html`<option value=${x.id}>${x.name}</option>`)}</select></label></div><p class="small dim">${d.without_source ? `${plural(d.without_source, "question")} ${d.without_source === 1 ? "names" : "name"} no source and ${d.without_source === 1 ? "is" : "are"} left out. ` : ""}${d.left_out ? `${d.left_out} more did not fit. ` : ""}<a class="link" href=${href("tests")}>Change the questions</a></p>
         <div class="row pl-do">${preset && html`<button type="button" class="btn primary" disabled=${!may || !preset.changes.length} onClick=${() => load(preset, again)}>Use B</button>`}<button type="button" class="btn" onClick=${found.reload}>Run again</button></div>${preset && html`<p class="small dim">“Use B” loads the preset for everybody in this namespace.</p>`}`}>
-      <div class="pl-sides"><${Side} side="a" t=${ta} of=${rows.length} name=${a} all=${list.data} onSet=${v => set({ a: v })}/><${Side} side="b" t=${tb} of=${rows.length} name=${b} all=${list.data} onSet=${v => set({ b: v })}/><div class="pl-sum"><b class="pl-good">${up} better</b><b class="pl-bad">${down} worse</b><span class="dim">${rows.length - up - down} the same</span></div></div>
+      <div class="pl-sides"><${Side} side="a" t=${ta} of=${rows.length} name=${a} all=${list.data} onSet=${v => set({ a: v })}/><${Side} side="b" t=${tb} of=${rows.length} name=${b} all=${list.data} onSet=${v => set({ b: v })}/><div class="pl-sum" role="status">${found.loading ? html`<span class="dim">Trying both again</span>` : html`<b class="pl-good">${up} better</b><b class="pl-bad">${down} worse</b><span class="dim">${rows.length - up - down} the same</span>`}</div></div>
       ${rows.length ? html`<${Moves} rows=${rows} fits=${fits} last=${last} on=${q.id} onPick=${id => set({ on: id })}/>` : html`<${Empty} title="No question names its source">Say for a question which words or which fact the right answer comes from.<//>`}
       <p class="small dim pl-key"><span><s class="dot a"></s>A, ${nameOf(a)}</span><span><s class="dot b"></s>B, ${nameOf(b)}</span><span>${rows.length < 30 ? `${plural(rows.length, "question")} show a direction and no proof. ` : ""}No model was asked.</span></p><//>`
   }}<//>`}<//>`}<//>`

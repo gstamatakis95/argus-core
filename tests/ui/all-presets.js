@@ -135,7 +135,17 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await shuts("presets?on=Wide")
 
   // ---- two presets
-  await open("compare")
+  let answer
+  const held = new Promise(done => { answer = done })
+  await page.route("**/TryPresets", async route => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`${base}/#/compare`)
+  await check("the page is there while the questions are tried", async () => await page.getByRole("heading", { name: "Compare presets" }).isVisible() && await page.getByText("Argus tries both presets on every question").isVisible())
+  answer()
+  await page.locator(".pl-moves li").first().waitFor()
+  await page.unroute("**/TryPresets")
   await page.locator("[name=b]").selectOption("Near first")
   await check("two presets on the same questions", async () => await page.locator(".pl-moves li").count() > 8 && /b=Near/.test(here()))
   await page.locator("[name=a]").selectOption("Wide")
