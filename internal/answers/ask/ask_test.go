@@ -546,7 +546,8 @@ func TestOptions(t *testing.T) {
 func TestOptionsRefused(t *testing.T) {
 	env, a := open(t)
 	off := false
-	for want, o := range map[string]ask.Options{"goes up to 200": {MaxFacts: 201}, "goes up to 20": {Rounds: 21},
+	for want, o := range map[string]ask.Options{"goes up to 500": {MaxFacts: 501},
+		"groups goes up to 24": {Groups: 25}, "goes up to 20": {Rounds: 21},
 		"between 0 and 1": {MinConfidence: 2}, "to rest on": {Facts: &off, Passages: &off},
 		"unknown search recipe": {Recipe: "x"}, "x": {Reranker: "x"}} {
 		_, err := a.Ask(env.Ctx, ask.Request{Question: planQ, Today: today, Options: o})
@@ -820,5 +821,105 @@ func checkReflect(t *testing.T, env *searchtest.Env, c askv1connect.AskServiceCl
 		final.GetStatements()[0].GetKind() != "stated" ||
 		final.GetStatements()[0].GetSources()[0] != 1 || final.GetCitations()[0].GetN() != 1 {
 		t.Errorf("final: %v", final)
+	}
+}
+
+// byKind groups facts apart from passages, as far as it is asked for more than one group.
+type byKind struct{ asked int }
+
+// Group tells them apart by the speaker that passages begin with.
+func (b *byKind) Group(_ context.Context, hits []ask.Hit, groups int) ([]int, [][]string, error) {
+	b.asked = groups
+	of := make([]int, len(hits))
+	for i, h := range hits {
+		if strings.Contains(h.Text, "Agent:") != strings.Contains(hits[0].Text, "Agent:") {
+			of[i] = 1
+		}
+	}
+	return of, [][]string{{"first", "words"}, {"second"}}, nil
+}
+
+// TestOverview reads many sources for a question that names nothing, and shows all of them in groups.
+func TestOverview(t *testing.T) {
+	env, a := open(t)
+	g := &byKind{}
+	a.Groups = g
+	get := func(q, mode string, o ask.Options) *ask.Answer {
+		t.Helper()
+		r := ask.Request{Question: q, Today: today, Options: o}
+		if err := r.ReadMode(mode); err != nil {
+			t.Fatal(err)
+		}
+		out, err := a.Ask(env.Ctx, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	const q = "What is going on with subscribes?"
+	if plain := get(q, "", ask.Options{}); !plain.Broad || plain.Overview != nil {
+		t.Errorf("a question about everything gets no offer of an overview: %+v", plain)
+	}
+	if named := get(planQ, "", ask.Options{}); named.Broad {
+		t.Error("a question that names an entity is offered an overview")
+	}
+	out := get(q, "overview", ask.Options{Groups: 2})
+	o := out.Overview
+	if o == nil || out.Broad || g.asked != 2 || len(o.Groups) != 2 || o.Facts == 0 || o.Passages == 0 {
+		t.Fatalf("the overview is %+v, asked for %d groups", o, g.asked)
+	}
+	at := 0
+	for _, x := range o.Groups {
+		if x.Facts+x.Passages != len(x.Citations) {
+			t.Errorf("group %s counts %d and %d, and cites %d", x.Name, x.Facts, x.Passages, len(x.Citations))
+		}
+		for _, n := range x.Citations {
+			if at++; n != at {
+				t.Errorf("citation %d stands where %d is expected", n, at)
+			}
+		}
+	}
+	if at != len(out.Citations) || at != o.Facts+o.Passages {
+		t.Errorf("%d sources in groups, %d cited, %d and %d counted", at, len(out.Citations), o.Facts, o.Passages)
+	}
+	if less := get(q, "overview", ask.Options{MaxFacts: 2, MaxPassages: 2}).Overview; !less.More || less.Facts > 2 {
+		t.Errorf("a short overview does not say that there is more: %+v", less)
+	}
+	off := false
+	if only := get(q, "overview", ask.Options{Facts: &off}).Overview; only.Facts != 0 || only.Passages == 0 {
+		t.Errorf("without facts the overview read %+v", only)
+	}
+}
+
+// TestOverviewOfTheUnknown says so when the sources do not have the words of a question.
+func TestOverviewOfTheUnknown(t *testing.T) {
+	env, a := open(t)
+	out, err := a.Ask(env.Ctx, ask.Request{Question: "What do people say about penguins?", Today: today,
+		Mode: "overview"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status == "answered" || !strings.Contains(out.Answer, "may not be covered") &&
+		!strings.Contains(out.Answer, "say nothing") {
+		t.Errorf("%s: %s", out.Status, out.Answer)
+	}
+}
+
+// TestOverviewOfThePast cites nothing that was learned after the moment asked about.
+func TestOverviewOfThePast(t *testing.T) {
+	env, a := open(t)
+	const then = "2026-04-15"
+	out, err := a.Ask(env.Ctx, ask.Request{Question: "What is going on with subscribes?", Today: today, Mode: "overview",
+		KnownAt: then})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Citations) == 0 {
+		t.Fatal("nothing was known then")
+	}
+	for _, c := range out.Citations {
+		if c.CitedFact != nil && string(c.LearnedAt)[:10] > then {
+			t.Errorf("%s was learned on %s", c.Text, c.LearnedAt)
+		}
 	}
 }

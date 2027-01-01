@@ -3107,6 +3107,26 @@ func (w writings) Sections(ctx context.Context, knownAt string) ([]ask.WrittenSe
 	return out, nil
 }
 
+// hitGroups is Ask's port to groups of what it read, made on the spot by the algorithm that makes topics.
+type hitGroups struct{}
+
+// Group goes by what the hits mean, or by their words when one of them has no vector.
+func (hitGroups) Group(ctx context.Context, hits []ask.Hit, groups int) ([]int, [][]string, error) {
+	by, err := clusters.Topics.Build(struct{}{}, kset.Algorithm(ctx, clusters.Topics.Name()), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	texts, vectors := make([]string, len(hits)), make([][]float32, len(hits))
+	for i, h := range hits {
+		texts[i], vectors[i] = h.Text, h.Vector
+	}
+	of, words := clusters.GroupTexts(by, texts, vectors, groups, wordsOfGroup)
+	return of, words, nil
+}
+
+// wordsOfGroup is how many words name a group without entities.
+const wordsOfGroup = 3
+
 // readings is Ask's port to how far the reading of the sources got.
 type readings struct{ d *Domains }
 
@@ -3516,7 +3536,8 @@ func (d *Domains) Asker(ctx context.Context) (*ask.Asker, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d}, Reads: readings{d}}, nil
+	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d}, Reads: readings{d},
+		Groups: hitGroups{}}, nil
 }
 
 // loop runs models that work with tools, nil when there is no gateway to ask.
@@ -4285,7 +4306,7 @@ func (d *Domains) RevertChangeSet(ctx context.Context, id, by string, force bool
 // Mounts returns the calls of every domain.
 func (d *Domains) Mounts() []rpc.Mount {
 	asker := &ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d},
-		Reads: readings{d}, Extra: d.toolsets()}
+		Reads: readings{d}, Groups: hitGroups{}, Extra: d.toolsets()}
 	return slices.Concat(d.Settings.Calls(), d.LLM.Handler.Calls(), d.Registry.Calls(), d.Knowledge.Calls(),
 		d.Extraction.Calls(), d.Search.Calls(), asker.Calls(), d.Alerts.Calls(), d.Reasoner.Calls(),
 		(&namespaces.Handler{S: d.Namespaces}).Calls(), d.Tests.Calls(), d.LiveDocs.Calls(), d.Clusters.Calls(),

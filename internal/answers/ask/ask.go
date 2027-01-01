@@ -66,6 +66,8 @@ type Asker struct {
 	Infer Inferrer         // nil when nothing is worked out by logic
 	Docs  Documents        // the live documents, nil when there are none
 	Reads Reads            // how far the reading of the sources got, nil when that is not known
+
+	Groups Grouper // groups what an overview read, nil to leave it in one
 }
 
 // Request is one question and the point it is asked at.
@@ -124,6 +126,7 @@ type run struct {
 	compare  *Comparison
 	timeline *Timeline
 	more     *More
+	overview *Overview
 	first    string
 	interp   Interpretation
 	scope    string
@@ -615,6 +618,9 @@ func (r *run) fallIn(fs []Fact) []Fact {
 
 // answer writes the answer for the intent.
 func (r *run) answer() (*Answer, error) {
+	if r.req.Mode == overviewMode && !r.tooEarly() {
+		return r.overviewOf()
+	}
 	if out, done, err := r.special(); done {
 		return out, err
 	}
@@ -772,7 +778,7 @@ func (r *run) finish() (*Answer, error) {
 	}
 	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
 		Status: r.status, Interpretation: r.interp, Citations: basic.OrEmpty(r.cites.list), Compare: r.compare,
-		Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous), Notes: basic.OrEmpty(r.notes), More: r.more,
+		Overview: r.overview, Broad: r.broad(), Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous), Notes: basic.OrEmpty(r.notes), More: r.more,
 		Followups: basic.OrEmpty(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next,
 		Stats: stats,
 		today: r.tday}
@@ -785,7 +791,9 @@ func (r *run) finish() (*Answer, error) {
 		r.rewrite(out)
 		out.Stats, err = r.stats()
 	}
-	r.doubt(out)
+	if r.req.Mode != overviewMode {
+		r.doubt(out)
+	}
 	return out, err
 }
 
@@ -3553,15 +3561,17 @@ func axesOf(ctx context.Context, st *store.Store) (*Axes, error) {
 // server.
 
 // Handler serves AskService over the search domain. Gen, when set, is the model writer, Loop runs Reflect, Infer
-// adds what follows by logic, Docs are the live documents and Reads tells what was not read yet.
+// adds what follows by logic, Docs are the live documents and Reads tells what was not read yet and Groups
+// groups what an overview read.
 type Handler struct {
-	S     *search.Service
-	Gen   llmgateway.Generator
-	Loop  agentloop.Runner
-	Infer Inferrer
-	Docs  Documents
-	Reads Reads
-	Extra []tool.Set
+	S      *search.Service
+	Gen    llmgateway.Generator
+	Loop   agentloop.Runner
+	Infer  Inferrer
+	Docs   Documents
+	Reads  Reads
+	Groups Grouper
+	Extra  []tool.Set
 }
 
 // The access actions of AskService: asking and the starter questions are ask.query, the tool list is
@@ -3590,7 +3600,8 @@ func (h *Handler) bind(ctx context.Context, sc *commonv1.Scope) (context.Context
 	if err != nil {
 		return ctx, nil, err
 	}
-	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs, Reads: h.Reads}, nil
+	return ctx, &Asker{B: b, Gen: h.Gen, Loop: h.Loop, Infer: h.Infer, Docs: h.Docs, Reads: h.Reads,
+		Groups: h.Groups}, nil
 }
 
 // requestOf reads an AskRequest, at the point in time that the call views.
@@ -4868,8 +4879,8 @@ func (l *labels) options(kind string) []textutil.Option {
 // rank. Nobody has to set any. A question without options is answered as the mode and the settings say.
 
 const (
-	mostFacts    = 200
-	mostPassages = 100
+	mostFacts    = 500
+	mostPassages = 500
 	mostRounds   = 20
 )
 
@@ -4889,6 +4900,7 @@ type Options struct {
 	Tokens         int // the most tokens the model may use for the question, read and written
 	EvidenceTokens int // the most text a model is given as evidence
 	Rounds         int // how often a model may search before it has to answer
+	Groups         int // the groups of an overview
 	Recipe         string
 	Reranker       string
 }
@@ -4898,7 +4910,8 @@ func (o Options) Check() error {
 	for _, x := range []struct {
 		name    string
 		n, most int
-	}{{"facts", o.MaxFacts, mostFacts}, {"passages", o.MaxPassages, mostPassages}, {"rounds", o.Rounds, mostRounds}} {
+	}{{"facts", o.MaxFacts, mostFacts}, {"passages", o.MaxPassages, mostPassages}, {"rounds", o.Rounds, mostRounds},
+		{"groups", o.Groups, mostGroups}} {
 		if x.n < 0 || x.n > x.most {
 			return fault.Invalid("the limit of %s goes up to %d", x.name, x.most)
 		}
@@ -4972,15 +4985,15 @@ func (o *Options) Choose(kinds []string, on bool) error {
 	return nil
 }
 
-// ReadMode sets who answers: rules, which is the standard, model or reflect.
+// ReadMode sets who answers: rules, which is the standard, model, reflect or overview.
 func (r *Request) ReadMode(mode string) error {
 	switch mode {
 	case "", "rules", "reflect":
 		r.Mode, r.Reflect = "rules", mode == "reflect"
-	case "model":
-		r.Mode = "model"
+	case "model", overviewMode:
+		r.Mode = mode
 	default:
-		return fault.Invalid("mode is rules, model or reflect")
+		return fault.Invalid("mode is rules, model, reflect or overview")
 	}
 	return nil
 }
@@ -5207,6 +5220,311 @@ func (c *cites) withoutPassages() *cites {
 		out.list = append(out.list, x)
 	}
 	return out
+}
+
+// Overview: an answer to a question about everything, such as what people complain about. Ask reads the best facts and
+// passages for the words and the meaning of the question, many more than another answer lists, and shows them in groups
+// that it makes on the spot. Nothing is stored, no model is called, and every part cites its source. The rules cannot
+// judge whether a source helps, so the order of the search stands, and the answer says how much was read.
+
+const (
+	overviewMode     = "overview"
+	overviewFacts    = 100
+	overviewPassages = 100
+	mostGroups       = 24
+	standardGroups   = 10 // the most groups when the question does not say how many
+	groupNames       = 2  // entities in the name of a group
+	groupLines       = 3  // sources of a group that the text shows, the others are in the citations
+	groupSnippet     = 200
+)
+
+// Grouper puts what was read for one question into groups. Groups of an index that is kept can take its place.
+type Grouper interface {
+	// Group gives every hit a group, and words that tell each group from the others. Groups count from 0 and none is
+	// empty. There may be fewer than asked for.
+	Group(ctx context.Context, hits []Hit, groups int) (of []int, words [][]string, err error)
+}
+
+// Hit is a fact or a passage that a question found, as a grouper reads it.
+type Hit struct {
+	Text   string
+	Vector []float32 // what it means, nil when no embedding model is set up
+}
+
+// Overview counts what an overview read, and holds its groups.
+type Overview struct {
+	Facts     int             `json:"facts"`
+	Passages  int             `json:"passages"`
+	Documents int             `json:"documents"`
+	More      bool            `json:"more"` // the limits kept it from reading further
+	Groups    []OverviewGroup `json:"groups"`
+}
+
+// OverviewGroup is a part of an overview. Citations are the numbers of its sources, the best first.
+type OverviewGroup struct {
+	Name      string `json:"name"`
+	Entities  []Name `json:"entities"`
+	Facts     int    `json:"facts"`
+	Passages  int    `json:"passages"`
+	Documents int    `json:"documents"`
+	Citations []int  `json:"citations"`
+}
+
+// finding is a hit with what it is cited from: a fact or a passage.
+type finding struct {
+	Hit
+	fact *Fact
+	row  map[string]any
+}
+
+// docs are the documents that a finding stands in.
+func (f finding) docs() []string {
+	if f.fact == nil {
+		return []string{basic.String(f.row["doc_id"])}
+	}
+	var out []string
+	for _, e := range f.fact.Evidence {
+		out = append(out, e.DocID)
+	}
+	return out
+}
+
+// ends are the entities of a fact.
+func (f finding) ends() []Name {
+	if f.fact == nil {
+		return nil
+	}
+	var out []Name
+	for _, e := range []*knowledge.EntityView{f.fact.Subject, f.fact.Object} {
+		if e != nil && e.Name != "" {
+			out = append(out, Name{ID: e.ID, Name: e.Name})
+		}
+	}
+	return out
+}
+
+// overviewOf answers with an overview.
+func (r *run) overviewOf() (*Answer, error) {
+	r.shown = true
+	found, more, err := r.survey()
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		r.status = statusNone
+		r.lines = append(r.lines, "The sources say nothing about this"+r.scope+".")
+		return r.finish()
+	}
+	of, words, err := r.grouped(found)
+	if err != nil {
+		return nil, err
+	}
+	o := &Overview{More: more}
+	o.Facts, o.Passages, o.Documents = tally(found)
+	r.overview = o
+	r.readWords(o, len(words), found)
+	parts := make([][]finding, len(words))
+	for i, f := range found {
+		parts[of[i]] = append(parts[of[i]], f)
+	}
+	names := namesOf(parts, r.u.Entities)
+	for g, part := range parts {
+		r.overviewGroup(part, names[g], words[g])
+	}
+	r.notes = append(r.notes, "No model judged these sources. They are the closest to the words and the meaning of "+
+		"the question, in the order of the search.")
+	return r.finish()
+}
+
+// survey reads the facts and passages for an overview, best first with both kinds in turns, and tells whether there may
+// be more.
+func (r *run) survey() ([]finding, bool, error) {
+	var facts, passages []finding
+	more := false
+	if yes(r.req.Facts, true) {
+		n := basic.LimitOr(r.req.MaxFacts, overviewFacts)
+		fs, err := r.foundFacts(r.q, n, nil, r.when())
+		if err != nil {
+			return nil, false, err
+		}
+		for i := range fs {
+			facts = append(facts, finding{fact: &fs[i], Hit: Hit{Text: boldRe.ReplaceAllString(sentence(fs[i], false),
+				"")}})
+		}
+		more = len(fs) >= n
+	}
+	if yes(r.req.Passages, true) {
+		n := basic.LimitOr(r.req.MaxPassages, overviewPassages)
+		rows, _, err := r.foundPassages(r.q, n, r.when())
+		if err != nil {
+			return nil, false, err
+		}
+		for _, x := range rows {
+			passages = append(passages, finding{row: x, Hit: Hit{Text: basic.String(x["text"])}})
+		}
+		more = more || len(rows) >= n
+	}
+	var out []finding
+	for i := range max(len(facts), len(passages)) {
+		out = append(out, facts[min(i, len(facts)):min(i+1, len(facts))]...)
+		out = append(out, passages[min(i, len(passages)):min(i+1, len(passages))]...)
+	}
+	return out, more, nil
+}
+
+// grouped puts findings into groups. Without a grouper all of them are one.
+func (r *run) grouped(found []finding) ([]int, [][]string, error) {
+	n := r.req.Groups
+	if n == 0 {
+		n = min(standardGroups, int(math.Ceil(math.Sqrt(float64(len(found))))))
+	}
+	if r.a.Groups == nil || n == 1 {
+		return make([]int, len(found)), [][]string{nil}, nil
+	}
+	hits := make([]Hit, len(found))
+	for i, f := range found {
+		hits[i] = f.Hit
+	}
+	return r.a.Groups.Group(r.ctx, hits, n)
+}
+
+// readWords begins the answer with how much was read. When no source has a word of the question, it says so and counts
+// as partial, because what is closest by meaning may be about something else.
+func (r *run) readWords(o *Overview, groups int, found []finding) {
+	line := fmt.Sprintf("Read %s from %s%s, in %s.", kinds(o.Facts, o.Passages, "**"),
+		several(o.Documents, "document"), r.scope, several(groups, "group"))
+	if !slices.ContainsFunc(found, func(f finding) bool {
+		return slices.ContainsFunc(stems(f.Text, nil), func(w string) bool { return r.kw[w] })
+	}) {
+		r.status = statusPartial
+		line = "No source has the words of the question, so it may not be covered. These are the closest. " + line
+	}
+	r.lines = append(r.lines, line)
+	if o.More {
+		r.notes = append(r.notes, "There may be more. A higher limit for facts and passages reads further.")
+	}
+}
+
+// several is a number of things, such as "2 documents".
+func several(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", n, thing)
+}
+
+// kinds says how many facts and passages there are, each between marks, and leaves out a kind without any.
+func kinds(facts, passages int, mark string) string {
+	var out []string
+	if facts > 0 {
+		out = append(out, mark+several(facts, "fact")+mark)
+	}
+	if passages > 0 {
+		out = append(out, mark+several(passages, "passage")+mark)
+	}
+	return strings.Join(out, " and ")
+}
+
+// tally counts the facts, passages and documents of findings.
+func tally(fs []finding) (facts, passages, documents int) {
+	seen := map[string]bool{}
+	for _, f := range fs {
+		if f.fact != nil {
+			facts++
+		} else {
+			passages++
+		}
+		for _, d := range f.docs() {
+			seen[d] = true
+		}
+	}
+	return facts, passages, len(seen)
+}
+
+// namesOf are the entities that tell each group from the others: those that many of its facts and passages name and few
+// of the other groups do. What the question names itself tells nothing.
+func namesOf(parts [][]finding, asked []knowledge.EntityView) [][]Name {
+	names := map[string]Name{}
+	for _, part := range parts {
+		for _, f := range part {
+			for _, e := range f.ends() {
+				names[e.ID] = e
+			}
+		}
+	}
+	for _, e := range asked {
+		delete(names, e.ID)
+	}
+	in, all := make([]map[string]float64, len(parts)), map[string]float64{}
+	for g, part := range parts {
+		in[g] = map[string]float64{}
+		for _, f := range part {
+			text := " " + strings.Join(key(f.Text), " ") + " "
+			for id, e := range names {
+				if strings.Contains(text, " "+strings.Join(key(e.Name), " ")+" ") {
+					in[g][id]++
+					all[id]++
+				}
+			}
+		}
+	}
+	out := make([][]Name, len(parts))
+	for g := range parts {
+		ids := slices.SortedFunc(maps.Keys(in[g]), func(a, b string) int {
+			return cmp.Or(cmp.Compare(in[g][b]*in[g][b]/all[b], in[g][a]*in[g][a]/all[a]),
+				strings.Compare(names[a].Name, names[b].Name))
+		})
+		for _, id := range ids {
+			if len(out[g]) < groupNames && in[g][id] > 1 && in[g][id]*2 > all[id] {
+				out[g] = append(out[g], names[id])
+			}
+		}
+	}
+	return out
+}
+
+// overviewGroup writes one group and cites all of its sources.
+func (r *run) overviewGroup(part []finding, names []Name, words []string) {
+	g := OverviewGroup{Entities: basic.OrEmpty(names)}
+	g.Facts, g.Passages, g.Documents = tally(part)
+	var title []string
+	for _, e := range names {
+		title = append(title, e.Name)
+	}
+	if len(title) == 0 {
+		title = words
+	}
+	g.Name = orStr(strings.Join(title, ", "), "What was found")
+	lines := []string{"", fmt.Sprintf("**%s** (%s from %s)", g.Name, kinds(g.Facts, g.Passages, ""),
+		several(g.Documents, "document"))}
+	for i, f := range part {
+		n, text := 0, ""
+		if f.fact != nil {
+			n, text = r.cites.n(*f.fact, "context"), sentence(*f.fact, r.past)
+		} else {
+			n = r.cites.passage(f.row, r.u.Keywords)
+			text = "“" + textutil.Short(strings.Join(strings.Fields(r.cites.list[n-1].Evidence[0].Quote), " "),
+				groupSnippet) + "”"
+		}
+		g.Citations = append(g.Citations, n)
+		if i < groupLines {
+			lines = append(lines, fmt.Sprintf("- %s [%d].", text, n))
+		}
+	}
+	if rest := len(part) - groupLines; rest > 0 {
+		lines = append(lines, fmt.Sprintf("- And %d more.", rest))
+	}
+	r.lines = append(r.lines, lines...)
+	r.overview.Groups = append(r.overview.Groups, g)
+}
+
+// broad tells whether a question asks about everything: it names nothing on record and no number or date to look up, so
+// an overview may serve it better than the few facts that are closest to its words.
+func (r *run) broad() bool {
+	u := r.u
+	return r.req.Mode != overviewMode && !r.req.Reflect && r.intent == "lookup" && r.due == nil && !u.Count &&
+		u.Filter == nil && len(u.Entities) == 0 && len(u.Ambiguous) == 0 && len(u.missing) == 0 && !r.tooEarly() &&
+		(r.status == statusNone || !r.lists())
 }
 
 // Reflect: a model that searches several times before it answers. It runs only when a question asks for it. The rules
@@ -5833,6 +6151,8 @@ type Answer struct {
 	Citations      []Citation     `json:"citations"`
 	Compare        *Comparison    `json:"compare"`
 	Timeline       *Timeline      `json:"timeline"`
+	Overview       *Overview      `json:"overview,omitempty"`
+	Broad          bool           `json:"broad,omitempty"` // an overview may serve the question better
 	Ambiguous      []Choice       `json:"ambiguous"`
 	Notes          []string       `json:"notes"`
 	More           *More          `json:"more"`
@@ -7958,7 +8278,7 @@ func (r *run) wantsModel() bool {
 	switch r.req.Mode {
 	case "model", "claude":
 		return true
-	case "rules":
+	case "rules", overviewMode:
 		return false
 	}
 	return kset.Effective(r.ctx).GetAsk().GetWriter() == "model"
