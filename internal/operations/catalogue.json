@@ -620,7 +620,7 @@
     {
      "name": "ask_question",
      "at": "argus.ask.v1.AskService/Ask",
-     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs) or reflect (a model searches several times first, which costs more). Everything else is optional.",
+     "does": "Ask a question in plain words and get an answer whose sentences cite their facts. mode is rules (no model), model (a model writes it, which costs), reflect (a model searches several times first, which costs more) or overview (no model, many sources in groups, for a question about everything). Everything else is optional.",
      "reads": true
     },
     {

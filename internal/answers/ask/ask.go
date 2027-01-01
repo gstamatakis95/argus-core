@@ -3636,7 +3636,7 @@ func DayOf(today string) (time.Time, error) {
 func OptionsOf(in *askv1.Include, l *askv1.Limits, k *askv1.Ranking) Options {
 	o := Included(in)
 	o.MaxFacts, o.MaxPassages, o.Rounds = int(l.GetFacts()), int(l.GetPassages()), int(l.GetRounds())
-	o.EvidenceTokens, o.Tokens = int(l.GetEvidenceTokens()), int(l.GetTokens())
+	o.EvidenceTokens, o.Tokens, o.Groups = int(l.GetEvidenceTokens()), int(l.GetTokens()), int(l.GetGroups())
 	o.Recipe, o.Reranker = k.GetRecipe(), k.GetReranker()
 	return o
 }
@@ -6708,6 +6708,9 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 	if err := cmp.Or(q.Choose(in.strs("include"), true), q.Choose(in.strs("exclude"), false)); err != nil {
 		return nil, err
 	}
+	if in.flag("overview") {
+		q.Mode, q.MaxFacts, q.MaxPassages = overviewMode, toolOverview, toolOverview
+	}
 	r, err := a.Ask(ctx, q)
 	if err != nil {
 		return nil, err
@@ -6733,6 +6736,10 @@ func (a *Asker) askGraph(ctx context.Context, in args, models *commonv1.Models) 
 	}
 	return out, nil
 }
+
+// toolOverview is how many facts and how many passages an agent gets in an overview, since it reads all of them. The
+// operation ask_question goes further.
+const toolOverview = 30
 
 // toolAnswer is an answer as an agent reads it: only what it needs to repeat the answer and its sources.
 type toolAnswer struct {

@@ -22,9 +22,10 @@ service AskService {
 message AskRequest {
   argus.common.v1.Scope scope = 1;
   string question = 2;
-  string mode = 3;  // rules (standard, no model), model (a model words the answer, which costs) or reflect (a model
+  string mode = 3;  // rules (standard, no model), model (a model words the answer, which costs), reflect (a model
                     // searches several times, combines what it found and marks its own conclusions, which costs more.
-                    // Without a model, one pass that gathers every kind of evidence)
+                    // Without a model, one pass that gathers every kind of evidence) or overview (no model: many facts
+                    // and passages for a question about everything, in groups made on the spot)
   string world = 4;  // the day in the world, or "now". Beats what the question says
   string known_at = 5;  // the instant whose knowledge answers, or "now". Beats what the question says
   repeated string ctx_entities = 6;  // the previous answer's context, for a follow-up
@@ -61,14 +62,15 @@ message Include {
 // Limits bound an answer. 0 keeps the standard.
 message Limits {
   int32 facts = 1;     // the most facts the answer lists (8), a search adds for a model (15), or one search of reflect
-                       // finds (20). At most 200
-  int32 passages = 2;  // the same for passages (3, 10 and 8). At most 100
+                       // finds (20), or an overview reads (100). At most 500
+  int32 passages = 2;  // the same for passages (3, 10, 8 and 100). At most 500
   int32 evidence_tokens = 3;  // the most text a model is given as evidence, in tokens (no limit, 24000 with reflect)
   int32 rounds = 4;    // reflect: how often the model may search before it has to answer (6). At most 20
   double budget_usd = 5;  // reflect: the search ends when the next call could take the question over this sum. The
                           // caps of the gateway hold as well
   int32 tokens = 6;    // the most tokens the model that answers may use, read and written together, all its calls
                        // counted. No limit when it is not set. When it is too small for an answer, rules write it
+  int32 groups = 7;    // overview: the most groups (up to 10, fewer when little was found). At most 24
 }
 
 // Ranking picks how searches order what they find, by name. Empty keeps the settings of the namespace.
@@ -115,6 +117,27 @@ message Answer {
   int32 rounds = 19;  // how often a model was asked
   int32 input_tokens = 20;  // what the models read, all calls together
   int32 output_tokens = 21;  // what the models wrote, all calls together
+  Overview overview = 22;  // overview only: what was read, in groups
+  bool broad = 23;  // the question names nothing on record, so an overview may serve it better
+}
+
+// Overview counts what an overview read, and holds its groups. Groups are made for the one question and kept nowhere.
+message Overview {
+  int32 facts = 1;
+  int32 passages = 2;
+  int32 documents = 3;
+  bool more = 4;  // the limits kept it from reading further
+  repeated Group groups = 5;  // the one with the best source first
+}
+
+// Group is a part of an overview: sources that are about the same.
+message Group {
+  string name = 1;  // what most of its sources name, or words that tell it from the others
+  repeated Entity entities = 2;  // the entities in its name
+  int32 facts = 3;
+  int32 passages = 4;
+  int32 documents = 5;
+  repeated int32 citations = 6;  // the numbers of its sources, the best first
 }
 
 // Said is one sentence of a reflected answer: stated in its sources, concluded from them, or missing on record.
