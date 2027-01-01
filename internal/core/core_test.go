@@ -185,7 +185,8 @@ func TestARestartKeepsAutomations(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.Access.Operator = func(http.Header) bool { return true }
-	_, err = d.Access.CreateWorkspace(ctx, connect.NewRequest(&accessv1.CreateWorkspaceRequest{Id: "acme", Name: "Acme"}))
+	_, err = d.Access.CreateWorkspace(ctx, connect.NewRequest(&accessv1.CreateWorkspaceRequest{Id: "acme",
+		Name: "Acme"}))
 	if err != nil {
 		d.Close()
 		t.Fatal(err)
