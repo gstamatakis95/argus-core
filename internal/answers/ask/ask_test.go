@@ -853,7 +853,7 @@ func TestAModelThatIsTooSlowLeavesTheRules(t *testing.T) {
 	}
 }
 
-// TestAQuestionRunsOutOfTime fails in words when there is no answer yet, and a tool refuses a limit that is out of range.
+// TestAQuestionRunsOutOfTime fails in words when there is no answer yet, and a tool refuses a limit out of range.
 func TestAQuestionRunsOutOfTime(t *testing.T) {
 	env, a := open(t)
 	_, err := a.Ask(env.Ctx, ask.Request{Question: planQ, Today: today, Options: ask.Options{Timeout: 1}})

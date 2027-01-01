@@ -4925,12 +4925,17 @@ func (o Options) Check() error {
 	if !(o.MinConfidence >= 0 && o.MinConfidence <= 1) {
 		return fault.Invalid("the lowest confidence is between 0 and 1")
 	}
-	if !yes(o.Facts, true) && !yes(o.Passages, true) && !yes(o.Summaries, o.Reflect) && !yes(o.Inferred, o.Reflect) &&
-		!yes(o.Documents, o.Reflect) {
+	if !o.rests() {
 		return fault.Invalid("an answer needs something to rest on: facts, passages, summaries, inferred facts or " +
 			"documents")
 	}
 	return search.CheckRanking(o.Ranking)
+}
+
+// rests tells whether the options leave an answer anything to rest on.
+func (o Options) rests() bool {
+	return yes(o.Facts, true) || yes(o.Passages, true) || yes(o.Summaries, o.Reflect) || yes(o.Inferred, o.Reflect) ||
+		yes(o.Documents, o.Reflect)
 }
 
 // yes is a choice, or the standard when it was not made.
