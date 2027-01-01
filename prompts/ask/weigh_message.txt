@@ -1,0 +1,5 @@
+Question: {question}
+Today: {today}
+Scope: {scope}
+
+{sources}

@@ -49,6 +49,12 @@
 .ask .ans.none .prose, .ask .ans.ambiguous .prose { color: var(--ink-2); }
 .ask .cite { font: 600 var(--t-xs)/1 var(--ui); min-width: 1.125rem; height: 1.125rem; padding: 0 .25rem; border-radius: var(--r); border: 0; background: var(--blue-wash); color: var(--blue); cursor: pointer; vertical-align: 2px; margin: 0 1px 0 3px; font-variant-numeric: tabular-nums; transition: background .1s, color .1s; }
 .ask .cite:hover, .ask .cite.hot { background: var(--blue); color: var(--on-blue); }
+/* an overview: one part for each group, and the offer of one */
+.ask .ak-groups { list-style: none; margin: .5rem 0 .75rem; padding: 0; display: grid; gap: .75rem; }
+.ask .ak-groups > li { padding: .625rem .75rem .75rem; border: 1px solid var(--line-2); border-radius: var(--r); } .ask .ak-groups > li.on { border-color: var(--blue); }
+.ask .ak-groups h3 { font-size: var(--t-md); margin: 0; } .ask .ak-groups ul { margin: .5rem 0; list-style: disc; }
+.ask .ak-from { font-size: var(--t-sm); color: var(--ink-3); margin: .75rem 0 0; } .ask .ak-judge { display: inline-flex; gap: .375rem; align-items: center; font-size: var(--t-sm); white-space: nowrap; }
+.ask .ak-broad { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .25rem 1.125rem .75rem; padding: .625rem .75rem; border-radius: var(--r); background: var(--blue-wash); font-size: var(--t-base); } .ask .ak-broad span { flex: 1 1 16rem; }
 .ask .pick { display: flex; flex-wrap: wrap; gap: .5rem; padding: 2px 1.125rem .75rem; } .ask .pick .btn { gap: .5rem; }
 .ask .ans > p.small { padding: 0 1.125rem .5rem; }
 .ask .ak-today { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; align-items: baseline; margin: .25rem 1.125rem .75rem; padding: .625rem .75rem; border-radius: var(--r); background: var(--green-wash); font-size: var(--t-base); }
@@ -99,6 +105,7 @@
 .ask .composer:focus-within { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
 .ask .composer textarea { width: 100%; border: 0; outline: 0; background: none; resize: none; font-size: var(--t-md); line-height: 1.45; padding: .25rem .25rem .375rem; display: block; }
 .ask .composer .ak-bar { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
+@media (max-width: 760px) { .ask .composer .ak-bar .seg { flex-wrap: wrap; } .ask .composer .ak-bar .seg button { flex: 1 0 auto; justify-content: center; } }
 .ask .ak-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1rem 1.75rem; padding: .75rem .25rem; margin-bottom: .625rem; border-block: 1px solid var(--line-2); max-height: 45vh; overflow: auto; }
 .ask .ak-opts fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .375rem; align-content: start; min-width: 0; } .ask .ak-opts legend { font-size: var(--t-sm); font-weight: 600; margin-bottom: .375rem; padding: 0; }
 .ask .ak-opts label:not(.slider label) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 1.875rem; font-size: var(--t-sm); color: var(--ink-2); } .ask .ak-opts .field { width: 7rem; flex: none; } .ask .ak-opts .tune .field { width: 11rem; }

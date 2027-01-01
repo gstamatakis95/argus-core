@@ -57,6 +57,10 @@ service KnowledgeService {
   rpc GetGraph(GetGraphRequest) returns (google.protobuf.Struct);
   rpc ListFactsBetween(ListFactsBetweenRequest) returns (argus.common.v1.Items);
   rpc FindPaths(FindPathsRequest) returns (google.protobuf.Struct);
+  rpc ListThemes(ListThemesRequest) returns (google.protobuf.Struct);
+  rpc GetTheme(GetThemeRequest) returns (google.protobuf.Struct);
+  // WriteThemeReport has a model write the report of a theme, which costs, and answers as GetTheme.
+  rpc WriteThemeReport(WriteThemeReportRequest) returns (google.protobuf.Struct);
 }
 
 // Every version of everything, as it held in the world and as it was known.
@@ -295,6 +299,17 @@ message FindPathsRequest {
   int32 max_hops = 4;
   int32 limit = 5;
 }
+// ListThemesRequest asks for the themes of a level, or for those inside a theme, or for those of an entity on all levels.
+message ListThemesRequest {
+  argus.common.v1.Scope scope = 1;
+  int32 level = 2;       // 0 is the broadest. A theme that nothing finer is inside of counts for every finer level too
+  string parent_id = 3;
+  string entity_id = 4;
+  int32 offset = 5;
+  int32 limit = 6;       // 50 when it is not set, at most 200
+}
+message GetThemeRequest { argus.common.v1.Scope scope = 1; string id = 2; }
+message WriteThemeReportRequest { argus.common.v1.Scope scope = 1; string id = 2; }
 message GetAxesRequest { argus.common.v1.Scope scope = 1; }
 message GetSnapshotRequest {
   argus.common.v1.Scope scope = 1;

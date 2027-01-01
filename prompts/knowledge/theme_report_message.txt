@@ -1,0 +1,5 @@
+The theme: {size} linked entities around {name}
+Made of: {kinds}
+
+Facts:
+{facts}

@@ -537,6 +537,26 @@ tour:
     ask: When will Apollo 11 launch?
     shows: [Ask]
   - part: Find answers
+    title: Ask about everything at once
+    text: An overview reads many facts and passages, puts them into groups on the spot, and says how much it read. No model is needed.
+    open: {view: ask, query: {q: "What do the releases say about companies and contracts?", mode: overview}}
+    shows: [Overview]
+  - part: Find answers
+    title: Ask which has the most
+    text: Argus counts every fact on record, not only the few that a search finds, and shows the facts behind each number.
+    open: {view: ask, query: {q: "Which agency has the most astronauts?"}}
+    shows: [Counts and top lists]
+  - part: Find answers
+    title: See what hangs together
+    text: Each circle is a theme, a group of things that are closely linked by facts. Click one to read its main findings, or pick a finer level.
+    open: {view: themes}
+    shows: [Themes]
+  - part: Find answers
+    title: Ask the themes
+    text: Every theme gives a partial answer with a score, and the best ones are joined. No model is needed. With one set up, it can judge the themes and write the answer.
+    open: {view: ask, query: {q: "What do the releases say about companies and contracts?", mode: themes}}
+    shows: [Themes]
+  - part: Find answers
     title: See a mission as a timeline
     highlight: true
     text: Each bar is a fact and shows when it was true. This is the plan of Artemis III on a day in 2024. Move the day, or press play.

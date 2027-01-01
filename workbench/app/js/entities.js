@@ -1,4 +1,5 @@
 // Entities: the list with filters and bulk fixes, and the page for one entity.
+import { ThemesOf } from "./themes.js"
 import { named, doer, html, useState, useEffect, act, useData, Loading, Pager, StatusFilter, StatusPicker, Lock, EntityPicker, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, af, Empty, can, knowledgeCall } from "./ui.js"
 import { PageHead, KeysButton, Pane, useCursor, useKeys } from "./parts.js"
 import { FactBody, BulkBar, AddFact } from "./facts.js"
@@ -230,6 +231,7 @@ export function EntityView({ id, graph }) {
             ${e.documents.slice(0, 12).map(d => html`<a class="row line" href=${href("sources", d.id, { entity: e.id })}>
               <span class="grow name">${d.title}</span><span class="dim small num">${d.mentions}×</span></a>`)}
             ${e.documents.length > 12 && html`<p class="help mt1">and ${e.documents.length - 12} more</p>`}</section>
+          <${ThemesOf} entityId=${e.id}/>
           <section><h3>Automations</h3><a class="link" href=${href("automations", null, { tab: "why", entity: e.id })}>Which rules started for this, and why not the others</a></section>
           <${AgentActions} entityId=${e.id}/>
           ${e.merged_from.length > 0 && html`<section><h3>Merged in</h3><p class="dim">${e.merged_from.map(m => m.name).join(", ")}</p></section>`}

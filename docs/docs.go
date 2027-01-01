@@ -15,11 +15,11 @@ import (
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
 //go:embed img/workbench/checkup.png img/workbench/phase-out.png img/workbench/fresh-look.png
 //go:embed img/workbench/split.png img/workbench/split-part.png img/workbench/bring-in.png
-//go:embed img/workbench/sign-in.png img/workbench/graph-folded.png img/ask/search-options.png
+//go:embed img/workbench/sign-in.png img/workbench/graph-folded.png img/ask/search-options.png img/ask/overview.png
 //go:embed img/workbench/entity.png img/workbench/graph-whole.png img/workbench/glossary.png
 //go:embed img/checks/01-progress.png img/checks/02-trust.png img/checks/03-history.png
 //go:embed img/clusters/01-topics.png img/clusters/02-pattern.png img/clusters/03-over-time.png
-//go:embed img/clusters/04-number.png
+//go:embed img/clusters/04-number.png img/themes/list.png img/themes/one.png
 //go:embed img/pipeline/01-stages.png img/pipeline/02-explain.png img/pipeline/03-walk.png
 //go:embed img/pipeline/04-document.png img/pipeline/05-ontology.png img/pipeline/06-groups.png
 //go:embed img/pipeline/07-levels.png img/pipeline/08-same.png img/pipeline/09-compare.png

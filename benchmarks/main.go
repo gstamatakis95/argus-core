@@ -1191,6 +1191,9 @@ var suites = append([]*suite{
 		baseline: func(o *options) string {
 			return filepath.Join("bench", fmt.Sprintf("labels-%s.json", o.reader()))
 		}},
+	{name: "overviews", about: "questions about everything in a large pile of public texts: how many kinds of things " +
+		"Ask finds, by itself and with an overview (licences: " + public.SubjectsLicense + ")", public: true,
+		run: runOverviews, baseline: fixed(filepath.Join("bench", "overviews.json"))},
 	{name: "records", about: "JSON records of several kinds: sorted by their fields, and which fields go to the graph",
 		quick: true, run: runRecords, baseline: fixed("records.json")},
 	{name: "search", about: "what answers a question is at the top, with and without a reranker", quick: true,
@@ -1271,6 +1274,15 @@ func runLabels(ctx context.Context, j *job) (M, error) {
 		return nil, err
 	}
 	return labelling.Run(ctx, labelling.Options{Config: c, Model: j.view, N: j.opt.n, Set: j.opt.setting, Log: j.log})
+}
+
+// runOverviews asks for all kinds of a thing.
+func runOverviews(ctx context.Context, j *job) (M, error) {
+	c, _, err := config.Load(j.opt.config, j.opt.set)
+	if err != nil {
+		return nil, err
+	}
+	return labelling.RunOverviews(ctx, labelling.Options{Config: c, N: j.opt.n, Log: j.log, URL: j.opt.db})
 }
 
 // runRecords sorts invented records.

@@ -3156,6 +3156,69 @@ func (w writings) Sections(ctx context.Context, knownAt string) ([]ask.WrittenSe
 	return out, nil
 }
 
+// hitGroups is Ask's port to groups of what it read, made on the spot by the algorithm that makes topics.
+type hitGroups struct{ d *Domains }
+
+// Group goes by what the hits mean, or by their words without an embedding model.
+func (g hitGroups) Group(ctx context.Context, hits []ask.Hit, groups int) ([]int, [][]string, error) {
+	by, err := clusters.Topics.Build(struct{}{}, kset.Algorithm(ctx, clusters.Topics.Name()), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	texts, vectors := make([]string, len(hits)), make([][]float32, len(hits))
+	for i, h := range hits {
+		texts[i], vectors[i] = h.Text, h.Vector
+	}
+	if e, err := g.d.meaning(ctx); err != nil || e == nil {
+		vectors = nil
+	}
+	of, words := clusters.GroupTexts(by, texts, vectors, groups, wordsOfGroup)
+	return of, words, nil
+}
+
+// wordsOfGroup is how many words tell a group from the others. Ask names it by some of them.
+const wordsOfGroup = 12
+
+// themes is Ask's port to the themes of the graph.
+type themes struct{ d *Domains }
+
+// at is the knowledge of the call's scope, and its context at a point.
+func (t themes) at(ctx context.Context, at bitemporal.Point) (*knowledge.Knowledge, context.Context, error) {
+	k, err := t.d.Knowledge.For(ctx, scope.Of(ctx))
+	if at != (bitemporal.Point{}) {
+		ctx = store.WithView(ctx, at)
+	}
+	return k, ctx, err
+}
+
+// Themes lists themes.
+func (t themes) Themes(ctx context.Context, at bitemporal.Point, q knowledge.ThemeQuery) (*knowledge.ThemeList, error) {
+	k, ctx, err := t.at(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	return k.ListThemes(ctx, q)
+}
+
+// Theme reports on one theme.
+func (t themes) Theme(ctx context.Context, at bitemporal.Point, id string) (*knowledge.ThemeReport, error) {
+	k, ctx, err := t.at(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	return k.Theme(ctx, id)
+}
+
+// Within gives the theme of each entity at a level.
+func (t themes) Within(ctx context.Context, at bitemporal.Point, level int, entities []string) (map[string]string,
+	error) {
+	k, ctx, err := t.at(ctx, at)
+	if err != nil {
+		return nil, err
+	}
+	return k.ThemesAt(ctx, level, entities)
+}
+
 // readings is Ask's port to how far the reading of the sources got.
 type readings struct{ d *Domains }
 
@@ -3565,7 +3628,8 @@ func (d *Domains) Asker(ctx context.Context) (*ask.Asker, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d}, Reads: readings{d}}, nil
+	return &ask.Asker{B: b, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d}, Reads: readings{d},
+		Groups: hitGroups{d}, Themes: themes{d}}, nil
 }
 
 // loop runs models that work with tools, nil when there is no gateway to ask.
@@ -4342,7 +4406,7 @@ func (d *Domains) RevertChangeSet(ctx context.Context, id, by string, force bool
 // Mounts returns the calls of every domain.
 func (d *Domains) Mounts() []rpc.Mount {
 	asker := &ask.Handler{S: d.Search, Gen: d.Gen, Loop: d.loop(), Infer: logic{d: d}, Docs: writings{d},
-		Reads: readings{d}, Extra: d.toolsets()}
+		Reads: readings{d}, Groups: hitGroups{d}, Themes: themes{d}, Extra: d.toolsets()}
 	return slices.Concat(d.Settings.Calls(), d.LLM.Handler.Calls(), d.Registry.Calls(), d.Knowledge.Calls(),
 		d.Extraction.Calls(), d.Search.Calls(), asker.Calls(), d.Alerts.Calls(), d.Reasoner.Calls(),
 		(&namespaces.Handler{S: d.Namespaces}).Calls(), d.Tests.Calls(), d.LiveDocs.Calls(), d.Clusters.Calls(),

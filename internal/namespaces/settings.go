@@ -550,7 +550,7 @@ func partOf(path string) string {
 	case group != "algorithms":
 		return ""
 	case strings.HasPrefix(stage, "cluster_"), strings.HasPrefix(stage, "taxonomy_"),
-		slices.Contains([]string{"topics", "patterns", "pattern_fields"}, stage):
+		slices.Contains([]string{"topics", "patterns", "pattern_fields", "themes"}, stage):
 		return PartGrouping
 	}
 	return PartReading

@@ -135,9 +135,11 @@ type AskRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Scope    *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Question string                 `protobuf:"bytes,2,opt,name=question,proto3" json:"question,omitempty"`
-	Mode     string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"` // rules (standard, no model), model (a model words the answer, which costs) or reflect (a model
+	Mode     string                 `protobuf:"bytes,3,opt,name=mode,proto3" json:"mode,omitempty"` // rules (standard, no model), model (a model words the answer, which costs), reflect (a model
 	// searches several times, combines what it found and marks its own conclusions, which costs more.
-	// Without a model, one pass that gathers every kind of evidence)
+	// Without a model, one pass that gathers every kind of evidence) overview (no model: many facts
+	// and passages for a question about everything, in groups made on the spot) or themes (no model:
+	// the themes of the whole graph, each rated for the question, and what the best ones say)
 	World         string       `protobuf:"bytes,4,opt,name=world,proto3" json:"world,omitempty"`                                // the day in the world, or "now". Beats what the question says
 	KnownAt       string       `protobuf:"bytes,5,opt,name=known_at,json=knownAt,proto3" json:"known_at,omitempty"`             // the instant whose knowledge answers, or "now". Beats what the question says
 	CtxEntities   []string     `protobuf:"bytes,6,rep,name=ctx_entities,json=ctxEntities,proto3" json:"ctx_entities,omitempty"` // the previous answer's context, for a follow-up
@@ -148,6 +150,8 @@ type AskRequest struct {
 	Ranking       *v11.Ranking `protobuf:"bytes,11,opt,name=ranking,proto3" json:"ranking,omitempty"`   // how its searches find and order things
 	Guidance      *v11.Guide   `protobuf:"bytes,12,opt,name=guidance,proto3" json:"guidance,omitempty"` // how a model answers this question, on top of the guidance of the namespace
 	Models        *v1.Models   `protobuf:"bytes,13,opt,name=models,proto3" json:"models,omitempty"`
+	Level         *int32       `protobuf:"varint,14,opt,name=level,proto3,oneof" json:"level,omitempty"` // themes: the level to read, 0 is the broadest. Standard: the first one with enough themes
+	Judge         bool         `protobuf:"varint,15,opt,name=judge,proto3" json:"judge,omitempty"`       // overview and themes: a model reads the groups, scores what each says about the question, drops those
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -273,6 +277,20 @@ func (x *AskRequest) GetModels() *v1.Models {
 	return nil
 }
 
+func (x *AskRequest) GetLevel() int32 {
+	if x != nil && x.Level != nil {
+		return *x.Level
+	}
+	return 0
+}
+
+func (x *AskRequest) GetJudge() bool {
+	if x != nil {
+		return x.Judge
+	}
+	return false
+}
+
 // Include says what an answer may rest on. What is not set keeps the standard of the mode.
 type Include struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -379,15 +397,17 @@ func (x *Include) GetDocuments() bool {
 type Limits struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Facts int32                  `protobuf:"varint,1,opt,name=facts,proto3" json:"facts,omitempty"` // the most facts the answer lists (8), a search adds for a model (15), or one search of reflect
-	// finds (20). At most 200
-	Passages       int32   `protobuf:"varint,2,opt,name=passages,proto3" json:"passages,omitempty"`                                   // the same for passages (3, 10 and 8). At most 100
+	// finds (20), or an overview reads (100). At most 500
+	Passages       int32   `protobuf:"varint,2,opt,name=passages,proto3" json:"passages,omitempty"`                                   // the same for passages (3, 10, 8 and 100). At most 500
 	EvidenceTokens int32   `protobuf:"varint,3,opt,name=evidence_tokens,json=evidenceTokens,proto3" json:"evidence_tokens,omitempty"` // the most text a model is given as evidence, in tokens (no limit, 24000 with reflect)
 	Rounds         int32   `protobuf:"varint,4,opt,name=rounds,proto3" json:"rounds,omitempty"`                                       // reflect: how often the model may search before it has to answer (6). At most 20
 	BudgetUsd      float64 `protobuf:"fixed64,5,opt,name=budget_usd,json=budgetUsd,proto3" json:"budget_usd,omitempty"`               // reflect: the search ends when the next call could take the question over this sum. The
 	// caps of the gateway hold as well
 	Tokens int32 `protobuf:"varint,6,opt,name=tokens,proto3" json:"tokens,omitempty"` // the most tokens the model that answers may use, read and written together, all its calls
 	// counted. No limit when it is not set. When it is too small for an answer, rules write it
-	TimeoutMs     int32 `protobuf:"varint,7,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"` // the most milliseconds the answer may take, up to 600000. The setting ask.timeout_ms when it is
+	TimeoutMs int32 `protobuf:"varint,7,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"` // the most milliseconds the answer may take, up to 600000. The setting ask.timeout_ms when it is
+	// 0. When a model is not done by then, rules write the answer
+	Groups        int32 `protobuf:"varint,8,opt,name=groups,proto3" json:"groups,omitempty"` // overview: the most groups (up to 10, fewer when little was found). At most 24
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -467,6 +487,13 @@ func (x *Limits) GetTokens() int32 {
 func (x *Limits) GetTimeoutMs() int32 {
 	if x != nil {
 		return x.TimeoutMs
+	}
+	return 0
+}
+
+func (x *Limits) GetGroups() int32 {
+	if x != nil {
+		return x.Groups
 	}
 	return 0
 }
@@ -556,6 +583,9 @@ type Answer struct {
 	Rounds         int32                  `protobuf:"varint,19,opt,name=rounds,proto3" json:"rounds,omitempty"`                                 // how often a model was asked
 	InputTokens    int32                  `protobuf:"varint,20,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`    // what the models read, all calls together
 	OutputTokens   int32                  `protobuf:"varint,21,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"` // what the models wrote, all calls together
+	Overview       *Overview              `protobuf:"bytes,22,opt,name=overview,proto3" json:"overview,omitempty"`                              // overview only: what was read, in groups
+	Broad          bool                   `protobuf:"varint,23,opt,name=broad,proto3" json:"broad,omitempty"`                                   // the question names nothing on record, so an overview may serve it better
+	Standing       *Standing              `protobuf:"bytes,24,opt,name=standing,proto3" json:"standing,omitempty"`                              // what has the most, the highest or how many of something, in order
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -737,6 +767,476 @@ func (x *Answer) GetOutputTokens() int32 {
 	return 0
 }
 
+func (x *Answer) GetOverview() *Overview {
+	if x != nil {
+		return x.Overview
+	}
+	return nil
+}
+
+func (x *Answer) GetBroad() bool {
+	if x != nil {
+		return x.Broad
+	}
+	return false
+}
+
+func (x *Answer) GetStanding() *Standing {
+	if x != nil {
+		return x.Standing
+	}
+	return nil
+}
+
+// Standing puts things in order by a number. Every fact is counted or compared, not only those that a search finds.
+type Standing struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	What          string                 `protobuf:"bytes,1,opt,name=what,proto3" json:"what,omitempty"`    // what was counted or compared
+	By            string                 `protobuf:"bytes,2,opt,name=by,proto3" json:"by,omitempty"`        // the kind of thing in the rows, empty for any
+	Least         bool                   `protobuf:"varint,3,opt,name=least,proto3" json:"least,omitempty"` // the smallest first
+	Sizes         bool                   `protobuf:"varint,4,opt,name=sizes,proto3" json:"sizes,omitempty"` // the numbers are values on record, not counts
+	Total         int32                  `protobuf:"varint,5,opt,name=total,proto3" json:"total,omitempty"` // how many things have a number
+	None          int32                  `protobuf:"varint,6,opt,name=none,proto3" json:"none,omitempty"`   // how many of the kind have nothing
+	Rows          []*StandingRow         `protobuf:"bytes,7,rep,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Standing) Reset() {
+	*x = Standing{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Standing) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Standing) ProtoMessage() {}
+
+func (x *Standing) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Standing.ProtoReflect.Descriptor instead.
+func (*Standing) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Standing) GetWhat() string {
+	if x != nil {
+		return x.What
+	}
+	return ""
+}
+
+func (x *Standing) GetBy() string {
+	if x != nil {
+		return x.By
+	}
+	return ""
+}
+
+func (x *Standing) GetLeast() bool {
+	if x != nil {
+		return x.Least
+	}
+	return false
+}
+
+func (x *Standing) GetSizes() bool {
+	if x != nil {
+		return x.Sizes
+	}
+	return false
+}
+
+func (x *Standing) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *Standing) GetNone() int32 {
+	if x != nil {
+		return x.None
+	}
+	return 0
+}
+
+func (x *Standing) GetRows() []*StandingRow {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+// StandingRow is one thing with its number.
+type StandingRow struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"` // of the entity, empty for a plain value
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	N             float64                `protobuf:"fixed64,3,opt,name=n,proto3" json:"n,omitempty"`
+	Value         string                 `protobuf:"bytes,4,opt,name=value,proto3" json:"value,omitempty"`                 // the number as it is on record
+	Citations     []int32                `protobuf:"varint,5,rep,packed,name=citations,proto3" json:"citations,omitempty"` // the sources of the first facts behind it
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StandingRow) Reset() {
+	*x = StandingRow{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StandingRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StandingRow) ProtoMessage() {}
+
+func (x *StandingRow) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StandingRow.ProtoReflect.Descriptor instead.
+func (*StandingRow) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *StandingRow) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *StandingRow) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *StandingRow) GetN() float64 {
+	if x != nil {
+		return x.N
+	}
+	return 0
+}
+
+func (x *StandingRow) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *StandingRow) GetCitations() []int32 {
+	if x != nil {
+		return x.Citations
+	}
+	return nil
+}
+
+// Overview counts what an overview read, and holds its groups. Groups are made for the one question and kept nowhere.
+type Overview struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Facts         int32                  `protobuf:"varint,1,opt,name=facts,proto3" json:"facts,omitempty"`
+	Passages      int32                  `protobuf:"varint,2,opt,name=passages,proto3" json:"passages,omitempty"`
+	Documents     int32                  `protobuf:"varint,3,opt,name=documents,proto3" json:"documents,omitempty"`
+	More          bool                   `protobuf:"varint,4,opt,name=more,proto3" json:"more,omitempty"`            // the limits kept it from reading further
+	Groups        []*Group               `protobuf:"bytes,5,rep,name=groups,proto3" json:"groups,omitempty"`         // the one with the best source first, or the theme that scores best
+	Levels        []int32                `protobuf:"varint,6,rep,packed,name=levels,proto3" json:"levels,omitempty"` // themes only: how many themes each level has, the broadest first
+	Level         int32                  `protobuf:"varint,7,opt,name=level,proto3" json:"level,omitempty"`          // themes only: the level that was read, with judge the finest that was reached
+	Weighed       int32                  `protobuf:"varint,8,opt,name=weighed,proto3" json:"weighed,omitempty"`      // with judge: how many groups or themes the model judged
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Overview) Reset() {
+	*x = Overview{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Overview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Overview) ProtoMessage() {}
+
+func (x *Overview) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Overview.ProtoReflect.Descriptor instead.
+func (*Overview) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Overview) GetFacts() int32 {
+	if x != nil {
+		return x.Facts
+	}
+	return 0
+}
+
+func (x *Overview) GetPassages() int32 {
+	if x != nil {
+		return x.Passages
+	}
+	return 0
+}
+
+func (x *Overview) GetDocuments() int32 {
+	if x != nil {
+		return x.Documents
+	}
+	return 0
+}
+
+func (x *Overview) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
+}
+
+func (x *Overview) GetGroups() []*Group {
+	if x != nil {
+		return x.Groups
+	}
+	return nil
+}
+
+func (x *Overview) GetLevels() []int32 {
+	if x != nil {
+		return x.Levels
+	}
+	return nil
+}
+
+func (x *Overview) GetLevel() int32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *Overview) GetWeighed() int32 {
+	if x != nil {
+		return x.Weighed
+	}
+	return 0
+}
+
+// Group is a part of an overview: sources that are about the same.
+type Group struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`         // what most of its sources name, or words that tell it from the others
+	Entities      []*Entity              `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"` // the entities in its name
+	Facts         int32                  `protobuf:"varint,3,opt,name=facts,proto3" json:"facts,omitempty"`
+	Passages      int32                  `protobuf:"varint,4,opt,name=passages,proto3" json:"passages,omitempty"`
+	Documents     int32                  `protobuf:"varint,5,opt,name=documents,proto3" json:"documents,omitempty"`
+	Citations     []int32                `protobuf:"varint,6,rep,packed,name=citations,proto3" json:"citations,omitempty"`    // the numbers of its sources, the best first
+	ThemeId       string                 `protobuf:"bytes,7,opt,name=theme_id,json=themeId,proto3" json:"theme_id,omitempty"` // the theme it is, empty for a group that was made for the question
+	Score         float64                `protobuf:"fixed64,8,opt,name=score,proto3" json:"score,omitempty"`                  // themes, and groups with judge: how much it says about the question, 0 to 100
+	Size          int32                  `protobuf:"varint,9,opt,name=size,proto3" json:"size,omitempty"`                     // themes only: how many entities are in it
+	Points        []*Point               `protobuf:"bytes,10,rep,name=points,proto3" json:"points,omitempty"`                 // with judge: what the model read in it, the best first
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Group) Reset() {
+	*x = Group{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Group) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Group) ProtoMessage() {}
+
+func (x *Group) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Group.ProtoReflect.Descriptor instead.
+func (*Group) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Group) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Group) GetEntities() []*Entity {
+	if x != nil {
+		return x.Entities
+	}
+	return nil
+}
+
+func (x *Group) GetFacts() int32 {
+	if x != nil {
+		return x.Facts
+	}
+	return 0
+}
+
+func (x *Group) GetPassages() int32 {
+	if x != nil {
+		return x.Passages
+	}
+	return 0
+}
+
+func (x *Group) GetDocuments() int32 {
+	if x != nil {
+		return x.Documents
+	}
+	return 0
+}
+
+func (x *Group) GetCitations() []int32 {
+	if x != nil {
+		return x.Citations
+	}
+	return nil
+}
+
+func (x *Group) GetThemeId() string {
+	if x != nil {
+		return x.ThemeId
+	}
+	return ""
+}
+
+func (x *Group) GetScore() float64 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *Group) GetSize() int32 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *Group) GetPoints() []*Point {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+// Point is one thing that a group says about the question, as a model read it.
+type Point struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Score         float64                `protobuf:"fixed64,2,opt,name=score,proto3" json:"score,omitempty"`               // how much it helps to answer, 0 to 100
+	Citations     []int32                `protobuf:"varint,3,rep,packed,name=citations,proto3" json:"citations,omitempty"` // the numbers of the sources it rests on
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Point) Reset() {
+	*x = Point{}
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Point) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Point) ProtoMessage() {}
+
+func (x *Point) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Point.ProtoReflect.Descriptor instead.
+func (*Point) Descriptor() ([]byte, []int) {
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Point) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Point) GetScore() float64 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *Point) GetCitations() []int32 {
+	if x != nil {
+		return x.Citations
+	}
+	return nil
+}
+
 // Said is one sentence of a reflected answer: stated in its sources, concluded from them, or missing on record.
 type Said struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -749,7 +1249,7 @@ type Said struct {
 
 func (x *Said) Reset() {
 	*x = Said{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[5]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -761,7 +1261,7 @@ func (x *Said) String() string {
 func (*Said) ProtoMessage() {}
 
 func (x *Said) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[5]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -774,7 +1274,7 @@ func (x *Said) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Said.ProtoReflect.Descriptor instead.
 func (*Said) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{5}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Said) GetText() string {
@@ -816,7 +1316,7 @@ type Interpretation struct {
 
 func (x *Interpretation) Reset() {
 	*x = Interpretation{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -828,7 +1328,7 @@ func (x *Interpretation) String() string {
 func (*Interpretation) ProtoMessage() {}
 
 func (x *Interpretation) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[6]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -841,7 +1341,7 @@ func (x *Interpretation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Interpretation.ProtoReflect.Descriptor instead.
 func (*Interpretation) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{6}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Interpretation) GetIntent() string {
@@ -919,7 +1419,7 @@ type Entity struct {
 
 func (x *Entity) Reset() {
 	*x = Entity{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -931,7 +1431,7 @@ func (x *Entity) String() string {
 func (*Entity) ProtoMessage() {}
 
 func (x *Entity) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[7]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -944,7 +1444,7 @@ func (x *Entity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Entity.ProtoReflect.Descriptor instead.
 func (*Entity) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{7}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Entity) GetId() string {
@@ -987,7 +1487,7 @@ type Term struct {
 
 func (x *Term) Reset() {
 	*x = Term{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -999,7 +1499,7 @@ func (x *Term) String() string {
 func (*Term) ProtoMessage() {}
 
 func (x *Term) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[8]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1012,7 +1512,7 @@ func (x *Term) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Term.ProtoReflect.Descriptor instead.
 func (*Term) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{8}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Term) GetId() string {
@@ -1048,7 +1548,7 @@ type Filter struct {
 
 func (x *Filter) Reset() {
 	*x = Filter{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1060,7 +1560,7 @@ func (x *Filter) String() string {
 func (*Filter) ProtoMessage() {}
 
 func (x *Filter) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[9]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1073,7 +1573,7 @@ func (x *Filter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Filter.ProtoReflect.Descriptor instead.
 func (*Filter) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{9}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Filter) GetOp() string {
@@ -1111,7 +1611,7 @@ type Moment struct {
 
 func (x *Moment) Reset() {
 	*x = Moment{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1123,7 +1623,7 @@ func (x *Moment) String() string {
 func (*Moment) ProtoMessage() {}
 
 func (x *Moment) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[10]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1136,7 +1636,7 @@ func (x *Moment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Moment.ProtoReflect.Descriptor instead.
 func (*Moment) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{10}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Moment) GetAt() string {
@@ -1185,7 +1685,7 @@ type Choice struct {
 
 func (x *Choice) Reset() {
 	*x = Choice{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1197,7 +1697,7 @@ func (x *Choice) String() string {
 func (*Choice) ProtoMessage() {}
 
 func (x *Choice) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[11]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1210,7 +1710,7 @@ func (x *Choice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Choice.ProtoReflect.Descriptor instead.
 func (*Choice) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{11}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Choice) GetText() string {
@@ -1257,7 +1757,7 @@ type Citation struct {
 
 func (x *Citation) Reset() {
 	*x = Citation{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1269,7 +1769,7 @@ func (x *Citation) String() string {
 func (*Citation) ProtoMessage() {}
 
 func (x *Citation) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[12]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1282,7 +1782,7 @@ func (x *Citation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Citation.ProtoReflect.Descriptor instead.
 func (*Citation) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{12}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Citation) GetN() int32 {
@@ -1441,7 +1941,7 @@ type Quote struct {
 
 func (x *Quote) Reset() {
 	*x = Quote{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1453,7 +1953,7 @@ func (x *Quote) String() string {
 func (*Quote) ProtoMessage() {}
 
 func (x *Quote) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[13]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1466,7 +1966,7 @@ func (x *Quote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Quote.ProtoReflect.Descriptor instead.
 func (*Quote) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{13}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Quote) GetQuote() string {
@@ -1529,7 +2029,7 @@ type Comparison struct {
 
 func (x *Comparison) Reset() {
 	*x = Comparison{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1541,7 +2041,7 @@ func (x *Comparison) String() string {
 func (*Comparison) ProtoMessage() {}
 
 func (x *Comparison) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[14]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1554,7 +2054,7 @@ func (x *Comparison) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Comparison.ProtoReflect.Descriptor instead.
 func (*Comparison) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{14}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *Comparison) GetSame() bool {
@@ -1584,7 +2084,7 @@ type Timeline struct {
 
 func (x *Timeline) Reset() {
 	*x = Timeline{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1596,7 +2096,7 @@ func (x *Timeline) String() string {
 func (*Timeline) ProtoMessage() {}
 
 func (x *Timeline) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[15]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1609,7 +2109,7 @@ func (x *Timeline) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Timeline.ProtoReflect.Descriptor instead.
 func (*Timeline) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{15}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Timeline) GetLanes() []*Lane {
@@ -1651,7 +2151,7 @@ type Lane struct {
 
 func (x *Lane) Reset() {
 	*x = Lane{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[16]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1663,7 +2163,7 @@ func (x *Lane) String() string {
 func (*Lane) ProtoMessage() {}
 
 func (x *Lane) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[16]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1676,7 +2176,7 @@ func (x *Lane) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Lane.ProtoReflect.Descriptor instead.
 func (*Lane) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{16}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Lane) GetSubject() string {
@@ -1715,7 +2215,7 @@ type Bar struct {
 
 func (x *Bar) Reset() {
 	*x = Bar{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[17]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1727,7 +2227,7 @@ func (x *Bar) String() string {
 func (*Bar) ProtoMessage() {}
 
 func (x *Bar) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[17]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1740,7 +2240,7 @@ func (x *Bar) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Bar.ProtoReflect.Descriptor instead.
 func (*Bar) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{17}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Bar) GetId() string {
@@ -1804,7 +2304,7 @@ type More struct {
 
 func (x *More) Reset() {
 	*x = More{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[18]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1816,7 +2316,7 @@ func (x *More) String() string {
 func (*More) ProtoMessage() {}
 
 func (x *More) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[18]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1829,7 +2329,7 @@ func (x *More) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use More.ProtoReflect.Descriptor instead.
 func (*More) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{18}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *More) GetCount() int32 {
@@ -1864,7 +2364,7 @@ type Context struct {
 
 func (x *Context) Reset() {
 	*x = Context{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[19]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1876,7 +2376,7 @@ func (x *Context) String() string {
 func (*Context) ProtoMessage() {}
 
 func (x *Context) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[19]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1889,7 +2389,7 @@ func (x *Context) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Context.ProtoReflect.Descriptor instead.
 func (*Context) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{19}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Context) GetEntityIds() []string {
@@ -1922,7 +2422,7 @@ type Stats struct {
 
 func (x *Stats) Reset() {
 	*x = Stats{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[20]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1934,7 +2434,7 @@ func (x *Stats) String() string {
 func (*Stats) ProtoMessage() {}
 
 func (x *Stats) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[20]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1947,7 +2447,7 @@ func (x *Stats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Stats.ProtoReflect.Descriptor instead.
 func (*Stats) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{20}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Stats) GetFacts() int32 {
@@ -2014,7 +2514,7 @@ type AskEvent struct {
 
 func (x *AskEvent) Reset() {
 	*x = AskEvent{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[21]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2026,7 +2526,7 @@ func (x *AskEvent) String() string {
 func (*AskEvent) ProtoMessage() {}
 
 func (x *AskEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[21]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2039,7 +2539,7 @@ func (x *AskEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskEvent.ProtoReflect.Descriptor instead.
 func (*AskEvent) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{21}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *AskEvent) GetE() isAskEvent_E {
@@ -2108,7 +2608,7 @@ type SuggestRequest struct {
 
 func (x *SuggestRequest) Reset() {
 	*x = SuggestRequest{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[22]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2120,7 +2620,7 @@ func (x *SuggestRequest) String() string {
 func (*SuggestRequest) ProtoMessage() {}
 
 func (x *SuggestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[22]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2133,7 +2633,7 @@ func (x *SuggestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestRequest.ProtoReflect.Descriptor instead.
 func (*SuggestRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{22}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SuggestRequest) GetScope() *v1.Scope {
@@ -2154,7 +2654,7 @@ type SuggestResponse struct {
 
 func (x *SuggestResponse) Reset() {
 	*x = SuggestResponse{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[23]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2166,7 +2666,7 @@ func (x *SuggestResponse) String() string {
 func (*SuggestResponse) ProtoMessage() {}
 
 func (x *SuggestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[23]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2179,7 +2679,7 @@ func (x *SuggestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestResponse.ProtoReflect.Descriptor instead.
 func (*SuggestResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{23}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SuggestResponse) GetQuestions() []*Suggestion {
@@ -2213,7 +2713,7 @@ type Suggestion struct {
 
 func (x *Suggestion) Reset() {
 	*x = Suggestion{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[24]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2225,7 +2725,7 @@ func (x *Suggestion) String() string {
 func (*Suggestion) ProtoMessage() {}
 
 func (x *Suggestion) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[24]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2238,7 +2738,7 @@ func (x *Suggestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Suggestion.ProtoReflect.Descriptor instead.
 func (*Suggestion) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{24}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Suggestion) GetGroup() string {
@@ -2266,7 +2766,7 @@ type Axes struct {
 
 func (x *Axes) Reset() {
 	*x = Axes{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[25]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2278,7 +2778,7 @@ func (x *Axes) String() string {
 func (*Axes) ProtoMessage() {}
 
 func (x *Axes) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[25]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2291,7 +2791,7 @@ func (x *Axes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Axes.ProtoReflect.Descriptor instead.
 func (*Axes) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{25}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Axes) GetTx() *Extent {
@@ -2318,7 +2818,7 @@ type Extent struct {
 
 func (x *Extent) Reset() {
 	*x = Extent{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[26]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2330,7 +2830,7 @@ func (x *Extent) String() string {
 func (*Extent) ProtoMessage() {}
 
 func (x *Extent) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[26]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2343,7 +2843,7 @@ func (x *Extent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Extent.ProtoReflect.Descriptor instead.
 func (*Extent) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{26}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Extent) GetMin() string {
@@ -2372,7 +2872,7 @@ type Writer struct {
 
 func (x *Writer) Reset() {
 	*x = Writer{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[27]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2384,7 +2884,7 @@ func (x *Writer) String() string {
 func (*Writer) ProtoMessage() {}
 
 func (x *Writer) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[27]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2397,7 +2897,7 @@ func (x *Writer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Writer.ProtoReflect.Descriptor instead.
 func (*Writer) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{27}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *Writer) GetAvailable() bool {
@@ -2432,7 +2932,7 @@ type Tool struct {
 
 func (x *Tool) Reset() {
 	*x = Tool{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[28]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2444,7 +2944,7 @@ func (x *Tool) String() string {
 func (*Tool) ProtoMessage() {}
 
 func (x *Tool) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[28]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2457,7 +2957,7 @@ func (x *Tool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Tool.ProtoReflect.Descriptor instead.
 func (*Tool) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{28}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Tool) GetName() string {
@@ -2489,7 +2989,7 @@ type ListToolsRequest struct {
 
 func (x *ListToolsRequest) Reset() {
 	*x = ListToolsRequest{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[29]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2501,7 +3001,7 @@ func (x *ListToolsRequest) String() string {
 func (*ListToolsRequest) ProtoMessage() {}
 
 func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[29]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2514,7 +3014,7 @@ func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListToolsRequest.ProtoReflect.Descriptor instead.
 func (*ListToolsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{29}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{34}
 }
 
 type ListToolsResponse struct {
@@ -2526,7 +3026,7 @@ type ListToolsResponse struct {
 
 func (x *ListToolsResponse) Reset() {
 	*x = ListToolsResponse{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[30]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2538,7 +3038,7 @@ func (x *ListToolsResponse) String() string {
 func (*ListToolsResponse) ProtoMessage() {}
 
 func (x *ListToolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[30]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2551,7 +3051,7 @@ func (x *ListToolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListToolsResponse.ProtoReflect.Descriptor instead.
 func (*ListToolsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{30}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListToolsResponse) GetTools() []*Tool {
@@ -2573,7 +3073,7 @@ type CallToolRequest struct {
 
 func (x *CallToolRequest) Reset() {
 	*x = CallToolRequest{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[31]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2585,7 +3085,7 @@ func (x *CallToolRequest) String() string {
 func (*CallToolRequest) ProtoMessage() {}
 
 func (x *CallToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[31]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2598,7 +3098,7 @@ func (x *CallToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallToolRequest.ProtoReflect.Descriptor instead.
 func (*CallToolRequest) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{31}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CallToolRequest) GetScope() *v1.Scope {
@@ -2639,7 +3139,7 @@ type CallToolResponse struct {
 
 func (x *CallToolResponse) Reset() {
 	*x = CallToolResponse{}
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[32]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2651,7 +3151,7 @@ func (x *CallToolResponse) String() string {
 func (*CallToolResponse) ProtoMessage() {}
 
 func (x *CallToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_ask_v1_ask_proto_msgTypes[32]
+	mi := &file_argus_ask_v1_ask_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2664,7 +3164,7 @@ func (x *CallToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallToolResponse.ProtoReflect.Descriptor instead.
 func (*CallToolResponse) Descriptor() ([]byte, []int) {
-	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{32}
+	return file_argus_ask_v1_ask_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CallToolResponse) GetResultJson() string {
@@ -2685,7 +3185,7 @@ var File_argus_ask_v1_ask_proto protoreflect.FileDescriptor
 
 const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\n" +
-	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xf7\x03\n" +
+	"\x16argus/ask/v1/ask.proto\x12\fargus.ask.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xb2\x04\n" +
 	"\n" +
 	"AskRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1a\n" +
@@ -2701,7 +3201,10 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	" \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x124\n" +
 	"\aranking\x18\v \x01(\v2\x1a.argus.settings.v1.RankingR\aranking\x124\n" +
 	"\bguidance\x18\f \x01(\v2\x18.argus.settings.v1.GuideR\bguidance\x12/\n" +
-	"\x06models\x18\r \x01(\v2\x17.argus.common.v1.ModelsR\x06models\"\xe3\x02\n" +
+	"\x06models\x18\r \x01(\v2\x17.argus.common.v1.ModelsR\x06models\x12\x19\n" +
+	"\x05level\x18\x0e \x01(\x05H\x00R\x05level\x88\x01\x01\x12\x14\n" +
+	"\x05judge\x18\x0f \x01(\bR\x05judgeB\b\n" +
+	"\x06_level\"\xe3\x02\n" +
 	"\aInclude\x12\x19\n" +
 	"\x05facts\x18\x01 \x01(\bH\x00R\x05facts\x88\x01\x01\x12\x1f\n" +
 	"\bpassages\x18\x02 \x01(\bH\x01R\bpassages\x88\x01\x01\x12!\n" +
@@ -2719,7 +3222,7 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\n" +
 	"\b_pendingB\f\n" +
 	"\n" +
-	"_documents\"\xd1\x01\n" +
+	"_documents\"\xe9\x01\n" +
 	"\x06Limits\x12\x14\n" +
 	"\x05facts\x18\x01 \x01(\x05R\x05facts\x12\x1a\n" +
 	"\bpassages\x18\x02 \x01(\x05R\bpassages\x12'\n" +
@@ -2729,11 +3232,12 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"budget_usd\x18\x05 \x01(\x01R\tbudgetUsd\x12\x16\n" +
 	"\x06tokens\x18\x06 \x01(\x05R\x06tokens\x12\x1d\n" +
 	"\n" +
-	"timeout_ms\x18\a \x01(\x05R\ttimeoutMs\"n\n" +
+	"timeout_ms\x18\a \x01(\x05R\ttimeoutMs\x12\x16\n" +
+	"\x06groups\x18\b \x01(\x05R\x06groups\"n\n" +
 	"\tStatement\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.argus.ask.v1.StatementKindR\x04kind\x12\x1c\n" +
-	"\tcitations\x18\x03 \x03(\x05R\tcitations\"\xa2\x06\n" +
+	"\tcitations\x18\x03 \x03(\x05R\tcitations\"\xa0\a\n" +
 	"\x06Answer\x12\x1a\n" +
 	"\bquestion\x18\x01 \x01(\tR\bquestion\x12\x16\n" +
 	"\x06answer\x18\x02 \x01(\tR\x06answer\x12\x16\n" +
@@ -2759,7 +3263,49 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"statements\x12\x16\n" +
 	"\x06rounds\x18\x13 \x01(\x05R\x06rounds\x12!\n" +
 	"\finput_tokens\x18\x14 \x01(\x05R\vinputTokens\x12#\n" +
-	"\routput_tokens\x18\x15 \x01(\x05R\foutputTokens\"H\n" +
+	"\routput_tokens\x18\x15 \x01(\x05R\foutputTokens\x122\n" +
+	"\boverview\x18\x16 \x01(\v2\x16.argus.ask.v1.OverviewR\boverview\x12\x14\n" +
+	"\x05broad\x18\x17 \x01(\bR\x05broad\x122\n" +
+	"\bstanding\x18\x18 \x01(\v2\x16.argus.ask.v1.StandingR\bstanding\"\xb3\x01\n" +
+	"\bStanding\x12\x12\n" +
+	"\x04what\x18\x01 \x01(\tR\x04what\x12\x0e\n" +
+	"\x02by\x18\x02 \x01(\tR\x02by\x12\x14\n" +
+	"\x05least\x18\x03 \x01(\bR\x05least\x12\x14\n" +
+	"\x05sizes\x18\x04 \x01(\bR\x05sizes\x12\x14\n" +
+	"\x05total\x18\x05 \x01(\x05R\x05total\x12\x12\n" +
+	"\x04none\x18\x06 \x01(\x05R\x04none\x12-\n" +
+	"\x04rows\x18\a \x03(\v2\x19.argus.ask.v1.StandingRowR\x04rows\"s\n" +
+	"\vStandingRow\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\f\n" +
+	"\x01n\x18\x03 \x01(\x01R\x01n\x12\x14\n" +
+	"\x05value\x18\x04 \x01(\tR\x05value\x12\x1c\n" +
+	"\tcitations\x18\x05 \x03(\x05R\tcitations\"\xe3\x01\n" +
+	"\bOverview\x12\x14\n" +
+	"\x05facts\x18\x01 \x01(\x05R\x05facts\x12\x1a\n" +
+	"\bpassages\x18\x02 \x01(\x05R\bpassages\x12\x1c\n" +
+	"\tdocuments\x18\x03 \x01(\x05R\tdocuments\x12\x12\n" +
+	"\x04more\x18\x04 \x01(\bR\x04more\x12+\n" +
+	"\x06groups\x18\x05 \x03(\v2\x13.argus.ask.v1.GroupR\x06groups\x12\x16\n" +
+	"\x06levels\x18\x06 \x03(\x05R\x06levels\x12\x14\n" +
+	"\x05level\x18\a \x01(\x05R\x05level\x12\x18\n" +
+	"\aweighed\x18\b \x01(\x05R\aweighed\"\xad\x02\n" +
+	"\x05Group\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x120\n" +
+	"\bentities\x18\x02 \x03(\v2\x14.argus.ask.v1.EntityR\bentities\x12\x14\n" +
+	"\x05facts\x18\x03 \x01(\x05R\x05facts\x12\x1a\n" +
+	"\bpassages\x18\x04 \x01(\x05R\bpassages\x12\x1c\n" +
+	"\tdocuments\x18\x05 \x01(\x05R\tdocuments\x12\x1c\n" +
+	"\tcitations\x18\x06 \x03(\x05R\tcitations\x12\x19\n" +
+	"\btheme_id\x18\a \x01(\tR\athemeId\x12\x14\n" +
+	"\x05score\x18\b \x01(\x01R\x05score\x12\x12\n" +
+	"\x04size\x18\t \x01(\x05R\x04size\x12+\n" +
+	"\x06points\x18\n" +
+	" \x03(\v2\x13.argus.ask.v1.PointR\x06points\"O\n" +
+	"\x05Point\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x14\n" +
+	"\x05score\x18\x02 \x01(\x01R\x05score\x12\x1c\n" +
+	"\tcitations\x18\x03 \x03(\x05R\tcitations\"H\n" +
 	"\x04Said\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x18\n" +
@@ -2944,7 +3490,7 @@ func file_argus_ask_v1_ask_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_ask_v1_ask_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_argus_ask_v1_ask_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_argus_ask_v1_ask_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_argus_ask_v1_ask_proto_goTypes = []any{
 	(AnswerMode)(0),           // 0: argus.ask.v1.AnswerMode
 	(StatementKind)(0),        // 1: argus.ask.v1.StatementKind
@@ -2953,99 +3499,110 @@ var file_argus_ask_v1_ask_proto_goTypes = []any{
 	(*Limits)(nil),            // 4: argus.ask.v1.Limits
 	(*Statement)(nil),         // 5: argus.ask.v1.Statement
 	(*Answer)(nil),            // 6: argus.ask.v1.Answer
-	(*Said)(nil),              // 7: argus.ask.v1.Said
-	(*Interpretation)(nil),    // 8: argus.ask.v1.Interpretation
-	(*Entity)(nil),            // 9: argus.ask.v1.Entity
-	(*Term)(nil),              // 10: argus.ask.v1.Term
-	(*Filter)(nil),            // 11: argus.ask.v1.Filter
-	(*Moment)(nil),            // 12: argus.ask.v1.Moment
-	(*Choice)(nil),            // 13: argus.ask.v1.Choice
-	(*Citation)(nil),          // 14: argus.ask.v1.Citation
-	(*Quote)(nil),             // 15: argus.ask.v1.Quote
-	(*Comparison)(nil),        // 16: argus.ask.v1.Comparison
-	(*Timeline)(nil),          // 17: argus.ask.v1.Timeline
-	(*Lane)(nil),              // 18: argus.ask.v1.Lane
-	(*Bar)(nil),               // 19: argus.ask.v1.Bar
-	(*More)(nil),              // 20: argus.ask.v1.More
-	(*Context)(nil),           // 21: argus.ask.v1.Context
-	(*Stats)(nil),             // 22: argus.ask.v1.Stats
-	(*AskEvent)(nil),          // 23: argus.ask.v1.AskEvent
-	(*SuggestRequest)(nil),    // 24: argus.ask.v1.SuggestRequest
-	(*SuggestResponse)(nil),   // 25: argus.ask.v1.SuggestResponse
-	(*Suggestion)(nil),        // 26: argus.ask.v1.Suggestion
-	(*Axes)(nil),              // 27: argus.ask.v1.Axes
-	(*Extent)(nil),            // 28: argus.ask.v1.Extent
-	(*Writer)(nil),            // 29: argus.ask.v1.Writer
-	(*Tool)(nil),              // 30: argus.ask.v1.Tool
-	(*ListToolsRequest)(nil),  // 31: argus.ask.v1.ListToolsRequest
-	(*ListToolsResponse)(nil), // 32: argus.ask.v1.ListToolsResponse
-	(*CallToolRequest)(nil),   // 33: argus.ask.v1.CallToolRequest
-	(*CallToolResponse)(nil),  // 34: argus.ask.v1.CallToolResponse
-	(*v1.Scope)(nil),          // 35: argus.common.v1.Scope
-	(*v11.Ranking)(nil),       // 36: argus.settings.v1.Ranking
-	(*v11.Guide)(nil),         // 37: argus.settings.v1.Guide
-	(*v1.Models)(nil),         // 38: argus.common.v1.Models
-	(*structpb.Struct)(nil),   // 39: google.protobuf.Struct
+	(*Standing)(nil),          // 7: argus.ask.v1.Standing
+	(*StandingRow)(nil),       // 8: argus.ask.v1.StandingRow
+	(*Overview)(nil),          // 9: argus.ask.v1.Overview
+	(*Group)(nil),             // 10: argus.ask.v1.Group
+	(*Point)(nil),             // 11: argus.ask.v1.Point
+	(*Said)(nil),              // 12: argus.ask.v1.Said
+	(*Interpretation)(nil),    // 13: argus.ask.v1.Interpretation
+	(*Entity)(nil),            // 14: argus.ask.v1.Entity
+	(*Term)(nil),              // 15: argus.ask.v1.Term
+	(*Filter)(nil),            // 16: argus.ask.v1.Filter
+	(*Moment)(nil),            // 17: argus.ask.v1.Moment
+	(*Choice)(nil),            // 18: argus.ask.v1.Choice
+	(*Citation)(nil),          // 19: argus.ask.v1.Citation
+	(*Quote)(nil),             // 20: argus.ask.v1.Quote
+	(*Comparison)(nil),        // 21: argus.ask.v1.Comparison
+	(*Timeline)(nil),          // 22: argus.ask.v1.Timeline
+	(*Lane)(nil),              // 23: argus.ask.v1.Lane
+	(*Bar)(nil),               // 24: argus.ask.v1.Bar
+	(*More)(nil),              // 25: argus.ask.v1.More
+	(*Context)(nil),           // 26: argus.ask.v1.Context
+	(*Stats)(nil),             // 27: argus.ask.v1.Stats
+	(*AskEvent)(nil),          // 28: argus.ask.v1.AskEvent
+	(*SuggestRequest)(nil),    // 29: argus.ask.v1.SuggestRequest
+	(*SuggestResponse)(nil),   // 30: argus.ask.v1.SuggestResponse
+	(*Suggestion)(nil),        // 31: argus.ask.v1.Suggestion
+	(*Axes)(nil),              // 32: argus.ask.v1.Axes
+	(*Extent)(nil),            // 33: argus.ask.v1.Extent
+	(*Writer)(nil),            // 34: argus.ask.v1.Writer
+	(*Tool)(nil),              // 35: argus.ask.v1.Tool
+	(*ListToolsRequest)(nil),  // 36: argus.ask.v1.ListToolsRequest
+	(*ListToolsResponse)(nil), // 37: argus.ask.v1.ListToolsResponse
+	(*CallToolRequest)(nil),   // 38: argus.ask.v1.CallToolRequest
+	(*CallToolResponse)(nil),  // 39: argus.ask.v1.CallToolResponse
+	(*v1.Scope)(nil),          // 40: argus.common.v1.Scope
+	(*v11.Ranking)(nil),       // 41: argus.settings.v1.Ranking
+	(*v11.Guide)(nil),         // 42: argus.settings.v1.Guide
+	(*v1.Models)(nil),         // 43: argus.common.v1.Models
+	(*structpb.Struct)(nil),   // 44: google.protobuf.Struct
 }
 var file_argus_ask_v1_ask_proto_depIdxs = []int32{
-	35, // 0: argus.ask.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
+	40, // 0: argus.ask.v1.AskRequest.scope:type_name -> argus.common.v1.Scope
 	3,  // 1: argus.ask.v1.AskRequest.include:type_name -> argus.ask.v1.Include
 	4,  // 2: argus.ask.v1.AskRequest.limits:type_name -> argus.ask.v1.Limits
-	36, // 3: argus.ask.v1.AskRequest.ranking:type_name -> argus.settings.v1.Ranking
-	37, // 4: argus.ask.v1.AskRequest.guidance:type_name -> argus.settings.v1.Guide
-	38, // 5: argus.ask.v1.AskRequest.models:type_name -> argus.common.v1.Models
+	41, // 3: argus.ask.v1.AskRequest.ranking:type_name -> argus.settings.v1.Ranking
+	42, // 4: argus.ask.v1.AskRequest.guidance:type_name -> argus.settings.v1.Guide
+	43, // 5: argus.ask.v1.AskRequest.models:type_name -> argus.common.v1.Models
 	1,  // 6: argus.ask.v1.Statement.kind:type_name -> argus.ask.v1.StatementKind
-	8,  // 7: argus.ask.v1.Answer.interpretation:type_name -> argus.ask.v1.Interpretation
-	14, // 8: argus.ask.v1.Answer.citations:type_name -> argus.ask.v1.Citation
-	16, // 9: argus.ask.v1.Answer.compare:type_name -> argus.ask.v1.Comparison
-	17, // 10: argus.ask.v1.Answer.timeline:type_name -> argus.ask.v1.Timeline
-	13, // 11: argus.ask.v1.Answer.ambiguous:type_name -> argus.ask.v1.Choice
-	20, // 12: argus.ask.v1.Answer.more:type_name -> argus.ask.v1.More
-	21, // 13: argus.ask.v1.Answer.context:type_name -> argus.ask.v1.Context
-	22, // 14: argus.ask.v1.Answer.stats:type_name -> argus.ask.v1.Stats
-	7,  // 15: argus.ask.v1.Answer.statements:type_name -> argus.ask.v1.Said
-	9,  // 16: argus.ask.v1.Interpretation.entities:type_name -> argus.ask.v1.Entity
-	10, // 17: argus.ask.v1.Interpretation.properties:type_name -> argus.ask.v1.Term
-	10, // 18: argus.ask.v1.Interpretation.classes:type_name -> argus.ask.v1.Term
-	11, // 19: argus.ask.v1.Interpretation.filter:type_name -> argus.ask.v1.Filter
-	12, // 20: argus.ask.v1.Interpretation.valid:type_name -> argus.ask.v1.Moment
-	12, // 21: argus.ask.v1.Interpretation.known:type_name -> argus.ask.v1.Moment
-	9,  // 22: argus.ask.v1.Interpretation.entity_list:type_name -> argus.ask.v1.Entity
-	9,  // 23: argus.ask.v1.Choice.options:type_name -> argus.ask.v1.Entity
-	9,  // 24: argus.ask.v1.Citation.subject:type_name -> argus.ask.v1.Entity
-	10, // 25: argus.ask.v1.Citation.property:type_name -> argus.ask.v1.Term
-	9,  // 26: argus.ask.v1.Citation.object:type_name -> argus.ask.v1.Entity
-	15, // 27: argus.ask.v1.Citation.evidence:type_name -> argus.ask.v1.Quote
-	18, // 28: argus.ask.v1.Timeline.lanes:type_name -> argus.ask.v1.Lane
-	19, // 29: argus.ask.v1.Lane.bars:type_name -> argus.ask.v1.Bar
-	39, // 30: argus.ask.v1.Stats.reads:type_name -> google.protobuf.Struct
-	8,  // 31: argus.ask.v1.AskEvent.reading:type_name -> argus.ask.v1.Interpretation
-	39, // 32: argus.ask.v1.AskEvent.read:type_name -> google.protobuf.Struct
-	6,  // 33: argus.ask.v1.AskEvent.answer:type_name -> argus.ask.v1.Answer
-	35, // 34: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
-	26, // 35: argus.ask.v1.SuggestResponse.questions:type_name -> argus.ask.v1.Suggestion
-	27, // 36: argus.ask.v1.SuggestResponse.axes:type_name -> argus.ask.v1.Axes
-	29, // 37: argus.ask.v1.SuggestResponse.writer:type_name -> argus.ask.v1.Writer
-	28, // 38: argus.ask.v1.Axes.tx:type_name -> argus.ask.v1.Extent
-	28, // 39: argus.ask.v1.Axes.valid:type_name -> argus.ask.v1.Extent
-	30, // 40: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
-	35, // 41: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
-	38, // 42: argus.ask.v1.CallToolRequest.models:type_name -> argus.common.v1.Models
-	2,  // 43: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
-	2,  // 44: argus.ask.v1.AskService.Follow:input_type -> argus.ask.v1.AskRequest
-	24, // 45: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
-	31, // 46: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
-	33, // 47: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
-	6,  // 48: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.Answer
-	23, // 49: argus.ask.v1.AskService.Follow:output_type -> argus.ask.v1.AskEvent
-	25, // 50: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
-	32, // 51: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
-	34, // 52: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
-	48, // [48:53] is the sub-list for method output_type
-	43, // [43:48] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	13, // 7: argus.ask.v1.Answer.interpretation:type_name -> argus.ask.v1.Interpretation
+	19, // 8: argus.ask.v1.Answer.citations:type_name -> argus.ask.v1.Citation
+	21, // 9: argus.ask.v1.Answer.compare:type_name -> argus.ask.v1.Comparison
+	22, // 10: argus.ask.v1.Answer.timeline:type_name -> argus.ask.v1.Timeline
+	18, // 11: argus.ask.v1.Answer.ambiguous:type_name -> argus.ask.v1.Choice
+	25, // 12: argus.ask.v1.Answer.more:type_name -> argus.ask.v1.More
+	26, // 13: argus.ask.v1.Answer.context:type_name -> argus.ask.v1.Context
+	27, // 14: argus.ask.v1.Answer.stats:type_name -> argus.ask.v1.Stats
+	12, // 15: argus.ask.v1.Answer.statements:type_name -> argus.ask.v1.Said
+	9,  // 16: argus.ask.v1.Answer.overview:type_name -> argus.ask.v1.Overview
+	7,  // 17: argus.ask.v1.Answer.standing:type_name -> argus.ask.v1.Standing
+	8,  // 18: argus.ask.v1.Standing.rows:type_name -> argus.ask.v1.StandingRow
+	10, // 19: argus.ask.v1.Overview.groups:type_name -> argus.ask.v1.Group
+	14, // 20: argus.ask.v1.Group.entities:type_name -> argus.ask.v1.Entity
+	11, // 21: argus.ask.v1.Group.points:type_name -> argus.ask.v1.Point
+	14, // 22: argus.ask.v1.Interpretation.entities:type_name -> argus.ask.v1.Entity
+	15, // 23: argus.ask.v1.Interpretation.properties:type_name -> argus.ask.v1.Term
+	15, // 24: argus.ask.v1.Interpretation.classes:type_name -> argus.ask.v1.Term
+	16, // 25: argus.ask.v1.Interpretation.filter:type_name -> argus.ask.v1.Filter
+	17, // 26: argus.ask.v1.Interpretation.valid:type_name -> argus.ask.v1.Moment
+	17, // 27: argus.ask.v1.Interpretation.known:type_name -> argus.ask.v1.Moment
+	14, // 28: argus.ask.v1.Interpretation.entity_list:type_name -> argus.ask.v1.Entity
+	14, // 29: argus.ask.v1.Choice.options:type_name -> argus.ask.v1.Entity
+	14, // 30: argus.ask.v1.Citation.subject:type_name -> argus.ask.v1.Entity
+	15, // 31: argus.ask.v1.Citation.property:type_name -> argus.ask.v1.Term
+	14, // 32: argus.ask.v1.Citation.object:type_name -> argus.ask.v1.Entity
+	20, // 33: argus.ask.v1.Citation.evidence:type_name -> argus.ask.v1.Quote
+	23, // 34: argus.ask.v1.Timeline.lanes:type_name -> argus.ask.v1.Lane
+	24, // 35: argus.ask.v1.Lane.bars:type_name -> argus.ask.v1.Bar
+	44, // 36: argus.ask.v1.Stats.reads:type_name -> google.protobuf.Struct
+	13, // 37: argus.ask.v1.AskEvent.reading:type_name -> argus.ask.v1.Interpretation
+	44, // 38: argus.ask.v1.AskEvent.read:type_name -> google.protobuf.Struct
+	6,  // 39: argus.ask.v1.AskEvent.answer:type_name -> argus.ask.v1.Answer
+	40, // 40: argus.ask.v1.SuggestRequest.scope:type_name -> argus.common.v1.Scope
+	31, // 41: argus.ask.v1.SuggestResponse.questions:type_name -> argus.ask.v1.Suggestion
+	32, // 42: argus.ask.v1.SuggestResponse.axes:type_name -> argus.ask.v1.Axes
+	34, // 43: argus.ask.v1.SuggestResponse.writer:type_name -> argus.ask.v1.Writer
+	33, // 44: argus.ask.v1.Axes.tx:type_name -> argus.ask.v1.Extent
+	33, // 45: argus.ask.v1.Axes.valid:type_name -> argus.ask.v1.Extent
+	35, // 46: argus.ask.v1.ListToolsResponse.tools:type_name -> argus.ask.v1.Tool
+	40, // 47: argus.ask.v1.CallToolRequest.scope:type_name -> argus.common.v1.Scope
+	43, // 48: argus.ask.v1.CallToolRequest.models:type_name -> argus.common.v1.Models
+	2,  // 49: argus.ask.v1.AskService.Ask:input_type -> argus.ask.v1.AskRequest
+	2,  // 50: argus.ask.v1.AskService.Follow:input_type -> argus.ask.v1.AskRequest
+	29, // 51: argus.ask.v1.AskService.Suggest:input_type -> argus.ask.v1.SuggestRequest
+	36, // 52: argus.ask.v1.AskService.ListTools:input_type -> argus.ask.v1.ListToolsRequest
+	38, // 53: argus.ask.v1.AskService.CallTool:input_type -> argus.ask.v1.CallToolRequest
+	6,  // 54: argus.ask.v1.AskService.Ask:output_type -> argus.ask.v1.Answer
+	28, // 55: argus.ask.v1.AskService.Follow:output_type -> argus.ask.v1.AskEvent
+	30, // 56: argus.ask.v1.AskService.Suggest:output_type -> argus.ask.v1.SuggestResponse
+	37, // 57: argus.ask.v1.AskService.ListTools:output_type -> argus.ask.v1.ListToolsResponse
+	39, // 58: argus.ask.v1.AskService.CallTool:output_type -> argus.ask.v1.CallToolResponse
+	54, // [54:59] is the sub-list for method output_type
+	49, // [49:54] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_argus_ask_v1_ask_proto_init() }
@@ -3053,8 +3610,9 @@ func file_argus_ask_v1_ask_proto_init() {
 	if File_argus_ask_v1_ask_proto != nil {
 		return
 	}
+	file_argus_ask_v1_ask_proto_msgTypes[0].OneofWrappers = []any{}
 	file_argus_ask_v1_ask_proto_msgTypes[1].OneofWrappers = []any{}
-	file_argus_ask_v1_ask_proto_msgTypes[21].OneofWrappers = []any{
+	file_argus_ask_v1_ask_proto_msgTypes[26].OneofWrappers = []any{
 		(*AskEvent_Reading)(nil),
 		(*AskEvent_Read)(nil),
 		(*AskEvent_Answer)(nil),
@@ -3065,7 +3623,7 @@ func file_argus_ask_v1_ask_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_ask_v1_ask_proto_rawDesc), len(file_argus_ask_v1_ask_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   33,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -3,7 +3,7 @@
 
 // The menu: groups with a name, in three columns, the first one read first.
 export const MENU = [
-  ["Read", [["overview", "Overview"], ["ask", "Ask"], ["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["timeline", "Timeline"], ["live", "Live documents"]]],
+  ["Read", [["overview", "Overview"], ["ask", "Ask"], ["entities", "Entities"], ["facts", "Facts"], ["graph", "Graph"], ["themes", "Themes"], ["timeline", "Timeline"], ["live", "Live documents"]]],
   ["Work", [["inbox", "Inbox"], ["review", "Review"], ["automations", "Automations"]]],
   ["Ontology", [["ontology", "Ontology"], ["glossary", "Glossary"], ["merge", "Merge"], ["split", "Split"], ["checkup", "Checkup"], ["reasoner", "Reasoner"]]],
   ["Sources", [["sources", "Sources"], ["records", "Records"], ["clusters", "Clusters"], ["taxonomies", "Taxonomies"]]],

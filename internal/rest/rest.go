@@ -742,7 +742,11 @@ func (g *API) knowledgeCalls() []rpc.Mount {
 		object(knowledgev1connect.KnowledgeServiceRunPassesProcedure, edit, on(g.d.KnowledgeIn, g.runPasses)),
 		object(knowledgev1connect.KnowledgeServiceGetGraphProcedure, read, on(g.load, g.getGraph)),
 		list(knowledgev1connect.KnowledgeServiceListFactsBetweenProcedure, read, g.listFactsBetween),
-		object(knowledgev1connect.KnowledgeServiceFindPathsProcedure, read, on(g.load, g.findPaths)),
+		object(knowledgev1connect.KnowledgeServiceFindPathsProcedure, read, on(g.d.KnowledgeIn, g.findPaths)),
+		object(knowledgev1connect.KnowledgeServiceListThemesProcedure, read, on(g.d.KnowledgeIn, g.listThemes)),
+		object(knowledgev1connect.KnowledgeServiceGetThemeProcedure, read, on(g.d.KnowledgeIn, g.getTheme)),
+		object(knowledgev1connect.KnowledgeServiceWriteThemeReportProcedure, decide,
+			on(g.d.KnowledgeIn, g.writeThemeReport)),
 	}
 }
 

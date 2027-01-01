@@ -13,6 +13,33 @@ What changes from one version to the next. The newest is on top. Read the part U
 - Questions of answer tests can name the words of their source, `checks.source`, also in a CSV file.
 - New calls: `ListPresets`, `PutPreset`, `LoadPreset` and `DeletePreset` of `SettingsService`, `TryPresets` of `AnswerTestsService` and `GetReading` of `ExtractionService`. Searches say how long each step took.
 
+### An overview for broad questions
+
+- **Ask about everything at once.** "What do customers complain about?" gets an overview: many facts and passages in groups, each with a name, its size and its best sources. It says how much it read, and when the sources may not cover the question. It calls no model and stores nothing. [The guide](docs/pages/ask-and-search.html#overview)
+- The Ask screen has a button **Overview**, and a plain answer offers one when the question names nothing on record. The sample's tour has a stop for it.
+- `AskRequest` takes the mode `overview` and `limits.groups`, and the answer has `overview` with the groups, and `broad`. The agent tool `ask_graph` takes `overview`.
+- `limits.facts` and `limits.passages` go up to 500.
+
+### Themes, groups of linked entities
+
+- **Argus finds what hangs together in your graph.** Entities that are closely linked by facts form a theme, and large themes hold finer ones. Each has a report: a summary, a rating and its main findings with their sources. They follow the facts by themselves, and a day in the past shows the themes of that day. No model is called. [The guide](docs/pages/themes.html)
+- **New screen Themes**, beside Graph. The page of an entity lists the themes it is in.
+- **Ask a broad question with Themes.** Every theme of a level gives a partial answer with a score, and the best are joined.
+- New calls `KnowledgeService/ListThemes` and `GetTheme`. `AskRequest` takes the mode `themes` and `level`, and the agent tool `ask_graph` takes `themes`. The new stage `themes` has the algorithm `leiden`.
+- **Neighbours and paths are fast on large graphs.** The agent tool `neighbours` and `KnowledgeService/FindPaths` read only what lies around the entities they are asked about. On a million entities that takes 3 to 21 milliseconds, where it took 8 to 9 seconds.
+
+### A model can judge a broad question
+
+- **Let a model judge an overview or the themes.** It scores what each group says about the question, drops those that do not help, reads finer themes only inside the ones that do, and writes one answer with sources. It is off until you turn it on in Ask or set `judge` in a request. [The guide](docs/pages/ask-and-search.html#let-a-model-judge)
+- **A model can write the report of a theme**, with a title, a summary and findings that name their facts. It is shown while its facts stay the same, and deleted when one of them is purged. [The guide](docs/pages/themes.html#a-report-by-a-model)
+- New call `KnowledgeService/WriteThemeReport`, and the new model steps `weigh` and `theme_report`. The groups of an overview have `score` and `points`.
+
+### Counts and top lists
+
+- **"Which customer has the most incidents?" gets an exact answer.** Ask goes through every fact on record instead of the best few: the most, the fewest, the highest, the latest, the top 5, the most common, and how many for each. The answer says what was counted and shows the facts behind each number. No model is called. [The guide](docs/pages/ask-and-search.html#which-has-the-most)
+- A count that names no kind of thing and no property says that it covers only what the search found.
+- The answer has the table as `standing`. Reflect has the tool `count_facts`, so a model does not count by itself.
+
 ### Say how much evidence a class needs
 
 - **How often something has to come up before it joins the ontology is a setting now**: examples, documents and pairs. Press **Evidence needed** on the Ontology or the Overview, move a slider, and see what it means for what was read so far before you save. [The guide](docs/pages/ontology.html#how-much-evidence-it-takes)

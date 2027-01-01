@@ -2520,6 +2520,9 @@ func StepPrompt(ctx context.Context, step string) guidance.Prompt {
 		return guidance.Prompt{System: guidance.Add(ctx, prompts.Fill("knowledge/summarize", "summaries",
 			guidance.Standard(ctx, guidance.Summaries)), guidance.Summaries),
 			Message: prompts.Form("knowledge/summarize_message")}
+	case reportStep:
+		return guidance.Prompt{System: prompts.Text("knowledge/theme_report"),
+			Message: prompts.Form("knowledge/theme_report_message")}
 	}
 	return guidance.Prompt{}
 }
@@ -2573,9 +2576,16 @@ func (j llmJudge) Summarize(ctx context.Context, models *commonv1.Models, entity
 // call makes one structured request for a step, with the model the request's Models resolve to.
 func (j llmJudge) call(ctx context.Context, models *commonv1.Models, step, system, user string,
 	schema map[string]any) (map[string]any, error) {
+	out, _, err := j.ask(ctx, models, step, system, user, schema)
+	return out, err
+}
+
+// ask is call, and says which model answered.
+func (j llmJudge) ask(ctx context.Context, models *commonv1.Models, step, system, user string,
+	schema map[string]any) (map[string]any, string, error) {
 	st, err := structpb.NewStruct(schema)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	cc := &gatewayv1.CallContext{Step: step}
 	if s, ok := scope.From(ctx); ok {
@@ -2586,18 +2596,19 @@ func (j llmJudge) call(ctx context.Context, models *commonv1.Models, step, syste
 		MaxTokens: spec.GetMaxTokens(), OutputSchema: st, Messages: []*gatewayv1.Message{{Role: "user",
 			Content: []*gatewayv1.ContentPart{{Part: &gatewayv1.ContentPart_Text{Text: user}}}}}})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	model := cmp.Or(resp.GetModel(), spec.GetModel())
 	if resp.GetStructured() != nil {
-		return resp.GetStructured().AsMap(), nil
+		return resp.GetStructured().AsMap(), model, nil
 	}
 	for _, p := range resp.GetContent() {
 		var out map[string]any
 		if t := p.GetText(); t != "" && json.Unmarshal([]byte(t), &out) == nil {
-			return out, nil
+			return out, model, nil
 		}
 	}
-	return nil, nil
+	return nil, model, nil
 }
 
 // objSchema is a closed JSON Schema object whose listed properties are all required.

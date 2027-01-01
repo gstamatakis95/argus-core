@@ -713,3 +713,29 @@ func TestForget(t *testing.T) {
 }
 
 // Tests of the places on the plane.
+
+// TestGroupTexts groups texts by their words without vectors, by their vectors when all have one, and copes with one
+// text and with none.
+func TestGroupTexts(t *testing.T) {
+	texts := []string{"the heat shield lost pieces of char", "a new launch pad crane was built",
+		"char came off the heat shield", "the crane at the launch pad is late", "pieces of the heat shield cracked",
+		"the launch pad needs a second crane"}
+	by := KMeans{Restarts: 2, Rounds: 25, Sample: 4000, Small: 4}
+	of, words := GroupTexts(by, texts, nil, 2, 3)
+	if want := []int{0, 1, 0, 1, 0, 1}; !slices.Equal(of, want) {
+		t.Fatalf("by words the groups are %v, want %v", of, want)
+	}
+	if !slices.Contains(words[0], "shield") || !slices.Contains(words[1], "crane") {
+		t.Errorf("the words that tell the groups apart are %v", words)
+	}
+	vectors := [][]float32{{1, 0}, {1, 0.1}, {0, 1}, {0.1, 1}, {1, 0}, {0, 1}}
+	if of, _ = GroupTexts(by, texts, vectors, 2, 3); !slices.Equal(of, []int{0, 0, 1, 1, 0, 1}) {
+		t.Errorf("by vectors the groups are %v", of)
+	}
+	if of, _ = GroupTexts(by, texts[:1], nil, 5, 3); !slices.Equal(of, []int{0}) {
+		t.Errorf("one text is in group %v", of)
+	}
+	if of, _ = GroupTexts(by, nil, nil, 5, 3); len(of) != 0 {
+		t.Errorf("no texts are in groups %v", of)
+	}
+}

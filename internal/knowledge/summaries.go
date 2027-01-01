@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -92,8 +93,8 @@ func (s *Summaries) writer(ctx context.Context) (Writer, error) {
 	return writers.Build(in, s.k.choice(ctx, writers.Name(), s.mode, "summarize", "template"), nil)
 }
 
-// context reads every live fact that is not rejected, with evidence, entities and document titles.
-func (s *Summaries) context(ctx context.Context) (*sumContext, error) {
+// empty is a context without facts: the ontology, the review tags and the day it is seen from.
+func (s *Summaries) empty(ctx context.Context) (*sumContext, error) {
 	o, err := s.k.onto(ctx)
 	if err != nil {
 		return nil, err
@@ -106,15 +107,23 @@ func (s *Summaries) context(ctx context.Context) (*sumContext, error) {
 	if v := store.ViewOf(ctx); v != nil && v.ValidAt != "" {
 		at = v.ValidAt
 	}
-	c := &sumContext{at: at, o: o, tags: tags, byEnt: map[string][]store.Row{}, ev: map[string][]store.Row{},
-		ents: map[string]store.Row{}, titles: map[string]string{}}
+	return &sumContext{at: at, o: o, tags: tags, byEnt: map[string][]store.Row{}, ev: map[string][]store.Row{},
+		ents: map[string]store.Row{}, titles: map[string]string{}}, nil
+}
+
+// context reads every live fact that is not rejected, with evidence, entities and document titles.
+func (s *Summaries) context(ctx context.Context) (*sumContext, error) {
+	c, err := s.empty(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.k.rows(ctx, Assertions, expr.In("status", "committed", "superseded"))
 	if err != nil {
 		return nil, err
 	}
 	var ids []string
 	for _, a := range rows {
-		if _, ok := o.Property(store.Str(a, "property_id")); !ok || ReviewTag(a, tags) == "REJECTED" {
+		if _, ok := c.o.Property(store.Str(a, "property_id")); !ok || ReviewTag(a, c.tags) == "REJECTED" {
 			continue
 		}
 		ids = append(ids, store.Str(a, "id"))
@@ -310,7 +319,10 @@ func joinNames(xs []string) string {
 
 // compose writes the template sentences: one per property and direction for what holds now, one for what used to
 // hold, one each for what is denied, asked for or only talked about.
-func compose(name string, facts []*SumFact) []Drafted {
+func compose(name string, facts []*SumFact) []Drafted { return composeMost(name, facts, len(facts)) }
+
+// composeMost is compose with at most so many facts in a sentence, which then says how many more there are.
+func composeMost(name string, facts []*SumFact, most int) []Drafted {
 	type gk struct{ prop, dir, kind string }
 	groups := map[gk][]*SumFact{}
 	var order []gk
@@ -340,7 +352,12 @@ func compose(name string, facts []*SumFact) []Drafted {
 			}
 			return fs[i].Other < fs[j].Other
 		})
-		out = append(out, Drafted{Text: sentence(name, k.prop, k.dir, k.kind, fs), FactIDs: factIDs(fs)})
+		ids := factIDs(fs)
+		if len(fs) > most {
+			more := &SumFact{Other: fmt.Sprint(len(fs)-most, " more"), IsAttribute: fs[0].IsAttribute}
+			fs, ids = append(fs[:most:most], more), ids[:most]
+		}
+		out = append(out, Drafted{Text: sentence(name, k.prop, k.dir, k.kind, fs), FactIDs: ids})
 	}
 	return out
 }
@@ -1089,27 +1106,76 @@ func (k *Knowledge) Uses(ctx context.Context, id string) (string, error) {
 	return "the entity " + store.Str(ents[0], "id"), nil
 }
 
-// adjacency loads the live facts between entities that are not set aside, indexed both ways.
-func (k *Knowledge) adjacency(ctx context.Context) (map[string][]hop, map[string]store.Row, error) {
-	rows, err := k.rows(ctx, Assertions, expr.And(expr.In("status", LiveFactStates...), expr.NotNull("object_id")))
-	if err != nil {
-		return nil, nil, err
-	}
-	aside, err := AsideIn(ctx, k.st)
-	if err != nil {
-		return nil, nil, err
-	}
-	adj, byID := map[string][]hop{}, map[string]store.Row{}
-	for _, f := range rows {
-		s, o, id := store.Str(f, "subject_id"), store.Str(f, "object_id"), store.Str(f, "id")
-		if aside[s] || aside[o] {
-			continue
+// walker reads the graph around some entities, one ring at a time, so that a look at a few entities costs the same in a
+// graph of a hundred and of a million. It keeps what it has read.
+type walker struct {
+	k    *Knowledge
+	adj  map[string][]hop     // the links of the entities that were opened, oldest first
+	fact map[string]store.Row // the facts behind them
+}
+
+// walkCols are the columns of a fact that a walk needs, and ringRead is how many entities one read opens.
+var walkCols = []string{"id", "subject_id", "object_id", "property_id", "assertion_status", "created_at"}
+
+const ringRead = 1000
+
+// walker starts a walk.
+func (k *Knowledge) walker() *walker {
+	return &walker{k: k, adj: map[string][]hop{}, fact: map[string]store.Row{}}
+}
+
+// open reads the live facts that link some entities to others, without those that are set aside, and gives the links.
+func (w *walker) open(ctx context.Context, ids []string) error {
+	for part := range slices.Chunk(ids, ringRead) {
+		rows, err := w.k.links(ctx, expr.Or(expr.In("subject_id", part...), expr.In("object_id", part...)))
+		if err != nil {
+			return err
 		}
-		adj[s] = append(adj[s], hop{fact: id, other: o})
-		adj[o] = append(adj[o], hop{fact: id, other: s})
-		byID[id] = f
+		if rows, err = w.k.withoutAside(ctx, rows); err != nil {
+			return err
+		}
+		opens := basic.SetOf(part)
+		for _, f := range rows {
+			s, o, id := store.Str(f, "subject_id"), store.Str(f, "object_id"), store.Str(f, "id")
+			w.fact[id] = f
+			if opens[s] {
+				w.adj[s] = append(w.adj[s], hop{fact: id, other: o})
+			}
+			if opens[o] && o != s {
+				w.adj[o] = append(w.adj[o], hop{fact: id, other: s})
+			}
+		}
 	}
-	return adj, byID, nil
+	return nil
+}
+
+// links reads live facts between entities, the oldest first.
+func (k *Knowledge) links(ctx context.Context, where expr.Expr) ([]store.Row, error) {
+	return k.st.Rows(ctx, Assertions, store.Query{Cols: walkCols,
+		Where: expr.And(expr.In("status", LiveFactStates...), expr.NotNull("object_id"), where),
+		Order: []expr.Order{expr.Asc("created_at"), expr.Asc("id")}})
+}
+
+// withoutAside leaves out the facts that have an end which is set aside.
+func (k *Knowledge) withoutAside(ctx context.Context, facts []store.Row) ([]store.Row, error) {
+	ends := map[string]bool{}
+	for _, f := range facts {
+		ends[store.Str(f, "subject_id")], ends[store.Str(f, "object_id")] = true, true
+	}
+	aside := map[string]bool{}
+	for part := range slices.Chunk(basic.SortedKeys(ends), ringRead) {
+		rows, err := k.st.Rows(ctx, Entities, store.Query{Cols: []string{"id"},
+			Where: expr.And(expr.In("id", part...), expr.In("status", Waiting, "rejected"))})
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range rows {
+			aside[store.Str(e, "id")] = true
+		}
+	}
+	return slices.DeleteFunc(facts, func(f store.Row) bool {
+		return aside[store.Str(f, "subject_id")] || aside[store.Str(f, "object_id")]
+	}), nil
 }
 
 // edgeOf is the edge a fact row makes.
@@ -1130,52 +1196,52 @@ func (k *Knowledge) Neighbours(ctx context.Context, id string, depth, limit int)
 		return nil, nil, fault.Missing(id)
 	}
 	depth, limit = max(1, min(depth, 3)), basic.LimitOr(limit, 200)
-	adj, byID, err := k.adjacency(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
+	w := k.walker()
 	order, seen := []string{store.Str(e, "id")}, map[string]bool{store.Str(e, "id"): true}
-	frontier := order
-	for d := 0; d < depth && len(order) < limit; d++ {
-		var next []string
-		for _, n := range frontier {
-			for _, h := range adj[n] {
+	ring := order
+	for d := 0; d < depth && len(order) < limit && len(ring) > 0; d++ {
+		if err := w.open(ctx, ring); err != nil {
+			return nil, nil, err
+		}
+		start := len(order)
+		for _, n := range ring {
+			for _, h := range w.adj[n] {
 				if !seen[h.other] && len(order) < limit {
 					seen[h.other] = true
 					order = append(order, h.other)
-					next = append(next, h.other)
 				}
 			}
 		}
-		frontier = next
+		ring = order[start:]
 	}
-	return k.neighbourhood(ctx, order, seen, byID)
+	return k.neighbourhood(ctx, order)
 }
 
 // neighbourhood reads the entities found and the edges among them.
-func (k *Knowledge) neighbourhood(ctx context.Context, order []string, seen map[string]bool,
-	byID map[string]store.Row) ([]store.Row, []Edge, error) {
+func (k *Knowledge) neighbourhood(ctx context.Context, order []string) ([]store.Row, []Edge, error) {
+	rows, err := k.st.Rows(ctx, Entities, store.Query{Where: expr.In("id", order...)})
+	if err != nil {
+		return nil, nil, err
+	}
+	at := make(map[string]store.Row, len(rows))
+	for _, e := range rows {
+		at[store.Str(e, "id")] = e
+	}
 	ents := make([]store.Row, 0, len(order))
 	for _, id := range order {
-		e, err := k.get(ctx, Entities, id)
-		if err != nil {
-			return nil, nil, err
-		}
-		if e != nil {
-			ents = append(ents, e)
+		if at[id] != nil {
+			ents = append(ents, at[id])
 		}
 	}
-	ids := make([]string, 0, len(byID))
-	for id, f := range byID {
-		if seen[store.Str(f, "subject_id")] && seen[store.Str(f, "object_id")] {
-			ids = append(ids, id)
-		}
+	facts, err := k.links(ctx, expr.And(expr.In("subject_id", order...), expr.In("object_id", order...)))
+	if err != nil {
+		return nil, nil, err
 	}
-	sort.Strings(ids)
-	edges := make([]Edge, 0, len(ids))
-	for _, id := range ids {
-		edges = append(edges, edgeOf(byID[id]))
+	edges := make([]Edge, 0, len(facts))
+	for _, f := range facts {
+		edges = append(edges, edgeOf(f))
 	}
+	slices.SortFunc(edges, func(a, b Edge) int { return cmp.Compare(a.FactID, b.FactID) })
 	return ents, edges, nil
 }
 
@@ -1194,57 +1260,105 @@ func (k *Knowledge) Paths(ctx context.Context, a, b string, maxHops, limit int) 
 		return nil, fault.Missing(map[bool]string{true: a, false: b}[ea == nil])
 	}
 	hops, limit := max(1, min(basic.LimitOr(maxHops, 4), 6)), basic.LimitOr(limit, 3)
-	adj, byID, err := k.adjacency(ctx)
+	w := k.walker()
+	chains, err := w.shortest(ctx, store.Str(ea, "id"), store.Str(eb, "id"), hops, limit)
 	if err != nil {
 		return nil, err
-	}
-	chains := shortest(adj, store.Str(ea, "id"), store.Str(eb, "id"), hops)
-	if len(chains) > limit {
-		chains = chains[:limit]
 	}
 	out := make([][]Edge, 0, len(chains))
 	for _, c := range chains {
 		p := make([]Edge, 0, len(c))
 		for _, fid := range c {
-			p = append(p, edgeOf(byID[fid]))
+			p = append(p, edgeOf(w.fact[fid]))
 		}
 		out = append(out, p)
 	}
 	return out, nil
 }
 
-// step is a node reached by a walk and the facts that led there.
-type step struct {
-	node string
-	path []string
+// shortest finds the shortest chains of facts between two entities, at most so many. It searches from both ends and
+// always goes on at the end with fewer entities, so it reads two small balls and not one large one.
+func (w *walker) shortest(ctx context.Context, a, b string, hops, limit int) ([][]string, error) {
+	if a == b {
+		return nil, nil
+	}
+	seen := [2]map[string]bool{{a: true}, {b: true}}
+	ring := [2][]string{{a}, {b}}
+	for depth := 1; depth <= hops; depth++ {
+		side := 0
+		if len(ring[1]) < len(ring[0]) {
+			side = 1
+		}
+		if err := w.open(ctx, ring[side]); err != nil {
+			return nil, err
+		}
+		next, met := w.ring(ring[side], seen[side], seen[1-side])
+		if met {
+			return w.chains(a, b, depth, limit), nil
+		}
+		if len(next) == 0 {
+			return nil, nil
+		}
+		ring[side] = next
+	}
+	return nil, nil
 }
 
-// shortest is the breadth-first search of graphview.paths: every chain of the first depth that reaches b.
-func shortest(adj map[string][]hop, a, b string, hops int) [][]string {
-	var chains [][]string
-	frontier, seen := []step{{node: a}}, map[string]int{a: 0}
-	for depth := range hops {
-		var next []step
-		for _, s := range frontier {
-			for _, h := range adj[s.node] {
-				path := append(append([]string{}, s.path...), h.fact)
-				if h.other == b {
-					chains = append(chains, path)
-					continue
-				}
-				d, ok := seen[h.other]
-				if (!ok || d >= depth+1) && h.other != a {
-					seen[h.other] = depth + 1
-					next = append(next, step{node: h.other, path: path})
+// ring is what lies one link beyond some entities and was not seen from this end, and whether the other end has seen
+// any of it.
+func (w *walker) ring(from []string, seen, other map[string]bool) (next []string, met bool) {
+	for _, n := range from {
+		for _, h := range w.adj[n] {
+			if !seen[h.other] {
+				seen[h.other] = true
+				next = append(next, h.other)
+				met = met || other[h.other]
+			}
+		}
+	}
+	return next, met
+}
+
+// chains lists the chains of exactly so many facts from a to b in what was read, where no shorter one exists. Each step
+// goes to an entity that is one link closer to b, so none leads nowhere.
+func (w *walker) chains(a, b string, length, limit int) [][]string {
+	links := map[string][]hop{}
+	facts := slices.SortedFunc(maps.Values(w.fact), func(x, y store.Row) int {
+		return cmp.Or(cmp.Compare(store.Str(x, "created_at"), store.Str(y, "created_at")),
+			cmp.Compare(store.Str(x, "id"), store.Str(y, "id")))
+	})
+	for _, f := range facts {
+		id, s, o := store.Str(f, "id"), store.Str(f, "subject_id"), store.Str(f, "object_id")
+		links[s], links[o] = append(links[s], hop{id, o}), append(links[o], hop{id, s})
+	}
+	left := map[string]int{b: 0}
+	for ring, d := []string{b}, 1; d <= length; d++ {
+		var next []string
+		for _, n := range ring {
+			for _, h := range links[n] {
+				if _, ok := left[h.other]; !ok {
+					left[h.other] = d
+					next = append(next, h.other)
 				}
 			}
 		}
-		if len(chains) > 0 {
-			break
-		}
-		frontier = next
+		ring = next
 	}
-	return chains
+	var out [][]string
+	var walk func(at string, path []string)
+	walk = func(at string, path []string) {
+		if at == b {
+			out = append(out, slices.Clone(path))
+			return
+		}
+		for _, h := range links[at] {
+			if d, ok := left[h.other]; ok && d == left[at]-1 && len(out) < limit {
+				walk(h.other, append(path, h.fact))
+			}
+		}
+	}
+	walk(a, nil)
+	return out
 }
 
 // Band is how the facts of one property of an entity changed: every version, oldest belief first.
@@ -1493,4 +1607,154 @@ func (k *Knowledge) Pointing(ctx context.Context, id, property string) ([]any, e
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// Counting over facts: which entities have the most or the fewest of something linked to them. The database groups the
+// facts, so every one of them is counted and none has to be loaded.
+
+// TallyQuery says what is counted, and by what. The families are class ids with those below them, nil for any class.
+type TallyQuery struct {
+	Properties []string        // only facts of these properties, all when empty
+	By         map[string]bool // the classes of the entities that get a number
+	Of         map[string]bool // the classes of what is counted, which then are entities
+	Values     bool            // count by the value or object of the facts, instead of by either end
+	ValidFrom  string          // with ValidTo, facts that held at some time in between, open when empty
+	ValidTo    string
+	Past       bool // count facts that were replaced since too
+	Least      bool // the smallest numbers first
+}
+
+// Tallied is the number of one entity, or of one value when ID is empty.
+type Tallied struct {
+	ID    string
+	Value string
+	N     int
+}
+
+// Tally is what was counted.
+type Tally struct {
+	Groups  []Tallied
+	Counted int // different things that were counted
+	Pairs   int // different pairs of a group and a thing counted for it
+	None    int // entities of the classes counted by that have nothing
+}
+
+// ends are the two ends of a counted pair: what gets the number, and what is counted.
+type ends struct{ by, of Tallied }
+
+// kinds tell the entities of the two families, and those that are set aside.
+type kinds struct {
+	q     TallyQuery
+	by    map[string]bool
+	of    map[string]bool
+	aside map[string]bool
+}
+
+// Tally counts the different things that facts link to each entity. A fact counts from whichever end fits the classes,
+// the subject first.
+func (k *Knowledge) Tally(ctx context.Context, q TallyQuery) (*Tally, error) {
+	where := []expr.Expr{expr.In("status", LiveFactStates...)}
+	if q.Past {
+		where[0] = expr.In("status", append(slices.Clone(LiveFactStates), "superseded")...)
+	}
+	where = append(where, expr.Eq("assertion_status", "asserted"))
+	if len(q.Properties) > 0 {
+		where = append(where, expr.In("property_id", q.Properties...))
+	}
+	if q.ValidTo != "" {
+		where = append(where, expr.Or(expr.IsNull("valid_from"), expr.Lt("valid_from", q.ValidTo)))
+	}
+	if q.ValidFrom != "" {
+		where = append(where, expr.Or(expr.IsNull("valid_to"), expr.Gt("valid_to", q.ValidFrom)))
+	}
+	if q.Of != nil {
+		where = append(where, expr.NotNull("object_id"))
+	}
+	rows, err := k.st.GroupBy(ctx, Assertions, expr.And(where...), "subject_id", "object_id", "value_norm")
+	if err != nil {
+		return nil, err
+	}
+	ks, err := k.kindsOf(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return ks.tally(rows), nil
+}
+
+// kindsOf reads which entities are in the families of a query.
+func (k *Knowledge) kindsOf(ctx context.Context, q TallyQuery) (*kinds, error) {
+	out := &kinds{q: q, aside: map[string]bool{}}
+	where := []expr.Expr{expr.In("status", Waiting, "rejected")}
+	if q.By != nil {
+		out.by = map[string]bool{}
+		where = append(where, expr.In("class_id", basic.SortedKeys(q.By)...))
+	}
+	if q.Of != nil {
+		out.of = map[string]bool{}
+		where = append(where, expr.In("class_id", basic.SortedKeys(q.Of)...))
+	}
+	rows, err := k.st.Rows(ctx, Entities, store.Query{Cols: []string{"id", "class_id", "status"},
+		Where: expr.Or(where...)})
+	for _, e := range rows {
+		id, class := store.Str(e, "id"), store.Str(e, "class_id")
+		switch store.Str(e, "status") {
+		case Waiting, "rejected":
+			out.aside[id] = true
+		case "active":
+			if q.By[class] {
+				out.by[id] = true
+			}
+			if q.Of[class] {
+				out.of[id] = true
+			}
+		}
+	}
+	return out, err
+}
+
+// pair says which end of a fact gets the number, and false when neither fits.
+func (ks *kinds) pair(g store.Group) (ends, bool) {
+	text := func(i int) string { s, _ := g.Keys[i].(string); return s }
+	s, o := Tallied{ID: text(0)}, Tallied{ID: text(1)}
+	if o.ID == "" {
+		o.Value = text(2)
+	}
+	if ks.aside[s.ID] || ks.aside[o.ID] {
+		return ends{}, false
+	}
+	fits := func(by, of Tallied) bool {
+		return (ks.by == nil || ks.by[by.ID]) && (ks.of == nil || ks.of[of.ID])
+	}
+	switch {
+	case ks.q.Values:
+		return ends{by: o, of: s}, fits(o, s)
+	case fits(s, o):
+		return ends{by: s, of: o}, true
+	}
+	return ends{by: o, of: s}, o.ID != "" && fits(o, s)
+}
+
+// tally adds up the pairs.
+func (ks *kinds) tally(rows []store.Group) *Tally {
+	pairs, counted, sums := map[ends]bool{}, map[Tallied]bool{}, map[Tallied]int{}
+	for _, g := range rows {
+		p, ok := ks.pair(g)
+		if !ok || pairs[p] {
+			continue
+		}
+		pairs[p], counted[p.of] = true, true
+		sums[p.by]++
+	}
+	out := &Tally{Counted: len(counted), Pairs: len(pairs), None: max(0, len(ks.by)-len(sums))}
+	for g, n := range sums {
+		out.Groups = append(out.Groups, Tallied{ID: g.ID, Value: g.Value, N: n})
+	}
+	slices.SortFunc(out.Groups, func(a, b Tallied) int {
+		d := b.N - a.N
+		if ks.q.Least {
+			d = -d
+		}
+		return cmp.Or(d, cmp.Compare(a.Value, b.Value), cmp.Compare(a.ID, b.ID))
+	})
+	return out
 }

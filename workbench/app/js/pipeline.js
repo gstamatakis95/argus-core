@@ -153,6 +153,9 @@ export const KNOBS = {
   [ALG("patterns", "alike")]: { label: "Words that must match", min: .1, max: .9, step: .05, show: percent },
   [ALG("patterns", "varied")]: { label: "Different words that make a gap", min: 2, max: 20, show: plain },
   [ALG("patterns", "words")]: { label: "Words read of each", min: 50, max: 2000, step: 50, show: plain },
+  [ALG("themes", "largest")]: { label: "Splits a theme of more than", min: 2, max: 50, show: plain },
+  [ALG("themes", "resolution")]: { label: "Smaller themes", min: .2, max: 3, step: .1, show: v => v.toFixed(1) },
+  [ALG("themes", "depth")]: { label: "Levels at most", min: 1, max: 12, show: plain },
   [ALG("topics", "restarts")]: { label: "Tries for each number of groups", min: 1, max: 10, show: plain },
   [ALG("topics", "small")]: { label: "Small groups to start from", min: 1, max: 10, show: v => `× ${v}` },
   [ALG("taxonomy_build", "least")]: { label: "Documents in a subject", min: 2, max: 50, show: plain },
@@ -177,7 +180,7 @@ export const KNOBS = {
 // How a value of a setting reads, for a table.
 export const said = (path, v) => v == null ? "not set" : KNOBS[path]?.options?.[v] || KNOBS[path]?.show?.(v) || NAMES[v] || String(v)
 // What algorithms are called on these screens. Any other one has its own title.
-export const NAMES = { heuristic: "Patterns, no model", llm: "A model", claude: "A model", model: "A model", rules: "Rules", off: "Nobody", template: "Fixed sentences", evidence: "Evidence", mapping: "Mapping", weighted: "Names and facts",
+export const NAMES = { leiden: "Links", heuristic: "Patterns, no model", llm: "A model", claude: "A model", model: "A model", rules: "Rules", off: "Nobody", template: "Fixed sentences", evidence: "Evidence", mapping: "Mapping", weighted: "Names and facts",
   words: "Words", diverse: "No repeats", near: "Near first", none: "Nothing", service: "A ranking service", kmeans: "Shared words", shared_words: "Shared words", groups: "Groups", topdown: "A model, top down", counts: "Counts", hash: "Spelling, no model" }
 
 // One setting that can be moved. The small line on a slider is the standard. In a table it is `slim`.
@@ -249,7 +252,7 @@ export const Says = ({ children, n, of }) => html`<div class="pl-says"><p>${chil
 const ICONS = { read: "M4 2h6l3 3v9H4zM10 2v3h3M6 8h5M6 11h5", extract: "M3 13l1-3l7-7l2 2l-7 7zM9 5l2 2", verify: "M3 8.5l3.5 3.5L13 4.5", ontology: "M8 3v4M8 7H4v3M8 7h4v3M6.5 1.5h3v2h-3zM2.5 10.5h3v3h-3zM10.5 10.5h3v3h-3z",
   map: "M2 5h9M8 2l3 3l-3 3M14 11H5M8 8l-3 3l3 3", tidy: "M3 3l5 5v6M13 3L8 8", index: "M3 3h10M3 6.5h10M3 10h6M11.5 12.5a2 2 0 1 0-.01 0M13 14l1.5 1.5", question: "M5.5 6a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .8-1 1.7M8 13v.2",
   words: "M7 11.5a4.5 4.5 0 1 0-.01 0M10.5 10.5L14 14", meaning: "M3 13L8 3l5 10z", graph: "M3 12.5a1.5 1.5 0 1 0 .01 0M8 4a1.5 1.5 0 1 0 .01 0M13 10a1.5 1.5 0 1 0 .01 0M4 11.5L7.3 6.5M9 6l3 4.3", rank: "M12 3H4l4 5l-4 5h8",
-  rerank: "M4 3v10M4 13l-2-2M4 13l2-2M8 4h6M8 8h4.5M8 12h3", answer: "M2 3h12v8H7l-3 3v-3H2z", groups: "M5 7.5a2.8 2.8 0 1 0-.01 0M11.5 7a2 2 0 1 0-.01 0M9 14a2.5 2.5 0 1 0-.01 0", subjects: "M2 3h4M4 3v9h4M4 7.5h4M10 7.5h4M10 12h4", summaries: "M3 3h10M3 6h10M3 9h10M3 12h6" }
+  rerank: "M4 3v10M4 13l-2-2M4 13l2-2M8 4h6M8 8h4.5M8 12h3", answer: "M2 3h12v8H7l-3 3v-3H2z", groups: "M5 7.5a2.8 2.8 0 1 0-.01 0M11.5 7a2 2 0 1 0-.01 0M9 14a2.5 2.5 0 1 0-.01 0", subjects: "M2 3h4M4 3v9h4M4 7.5h4M10 7.5h4M10 12h4", themes: "M4 4l8 2M4 4l2 8M12 6l-6 6M4 2.5a1.5 1.5 0 1 0 .01 0M12 4.5a1.5 1.5 0 1 0 .01 0M6 10.5a1.5 1.5 0 1 0 .01 0", summaries: "M3 3h10M3 6h10M3 9h10M3 12h6" }
 
 // The sign of a stage in a ring, filled where a model works.
 export const Sign = ({ id, filled, tone = "" }) => html`<span class=${`pl-sign ${filled ? "filled" : ""} ${tone}`}><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d=${ICONS[id]}/></svg></span>`
@@ -267,13 +270,14 @@ export const STAGES = [
   { part: "documents", id: "index", name: "Index", does: "Words and vectors", told: "Everything is kept twice for a search: by its words, and as a vector. Without an embedding model vectors only know spelling.", by: { path: "search.embedder", step: "embed", options: { hash: "Spelling", llm: "A model" } }, words: s => s.get("search.embedder") === "hash" ? ["Vectors by spelling", "A model would add meaning"] : ["Vectors by meaning", "From an embedding model"], knobs: [], steps: ["embed"] },
   { part: "groups", id: "groups", name: "Groups", does: "Documents that are alike", told: "Documents that use the same words come together, and those with the same text count as one wording.", by: alg("topics", ""), also: [alg("cluster_names", "name_topics", { label: "Names them" }), alg("cluster_check", "check_clusters", { label: "Checks them" })], knobs: [ALG("patterns", "alike"), ALG("patterns", "varied"), ALG("patterns", "words"), ALG("topics", "restarts")], steps: ["name_topics", "check_clusters", "explain_cluster", "regroup_clusters", "report_clusters", "read_pattern", "draft_labels", "label_documents"], see: ["grouping", "See the groups"] },
   { part: "groups", id: "subjects", name: "Subjects", does: "A tree to file them under", told: "A tree of subjects is drafted from the groups. New documents are filed in it as they come.", by: alg("taxonomy_build", "subjects"), also: [alg("taxonomy_filing", "file_documents", { label: "Files documents" })], knobs: [ALG("taxonomy_build", "least"), ALG("taxonomy_build", "widest"), ALG("taxonomy_filing", "close"), ALG("taxonomy_filing", "most")], steps: ["subjects", "file_documents"], see: ["subjects", "See the tree"] },
+  { part: "groups", id: "themes", name: "Themes", does: "Things that hang together", told: "Things with many links between them form a theme, and large themes hold finer ones. Broad questions are answered from them.", by: alg("themes", ""), knobs: [ALG("themes", "largest"), ALG("themes", "resolution"), ALG("themes", "depth")], steps: ["theme_report"], asks: () => false, see: ["themes", "See the themes"] },
   { part: "questions", id: "question", name: "Question", does: "Names, dates and kinds", told: "Argus looks for names of things, for days and for what kind of answer is wanted. The walk in the graph starts from the names.", fixed: "Rules", knobs: ["search.anchors", "ask.recipe", "search.timeout_ms", "ask.timeout_ms"], steps: [], see: ["explain", "Explain a question"] },
   { part: "questions", id: "words", name: "Words", does: "Finds by full text", told: "Looks for the words of the question, in all their forms.", fixed: "Full text", knobs: ["search.candidates"], steps: [], see: ["explain", "Explain a question"] },
   { part: "questions", id: "meaning", name: "Meaning", does: "Finds by vectors", told: "Looks for what is close to the question, also when it uses other words.", by: { path: "search.embedder", step: "embed", options: { hash: "Spelling", llm: "A model" } }, knobs: ["search.vector_weight"], steps: ["embed"], see: ["explain", "Explain a question"] },
   { part: "questions", id: "graph", name: "Graph", does: "Walks along the links", told: "Starts at the names in the question and follows the links. What it reaches is a list of its own, beside words and meaning.", fixed: "A walk", knobs: ["search.max_hops", "search.fan_out", "search.anchors", "search.graph_weight", "search.keep_near"], steps: [], see: ["walk", "See a walk"] },
   { part: "questions", id: "rank", name: "Rank", does: "Three lists become one", told: "The place in each list counts, not the score, so that no way of finding drowns the others.", fixed: "By place", knobs: ["search.graph_weight", "search.vector_weight"], steps: [], see: ["explain", "Explain a question"] },
   { part: "questions", id: "rerank", name: "Rerank", does: "The best to the top", told: "Reads what was found once more and puts it in its last order. Only the top of that list is given to the answer.", by: alg("reranker", "rerank"), words: s => [(s.algorithm("reranker")?.does || "").split(". ")[0], ""], knobs: [], steps: ["rerank"], see: ["explain", "Explain a question"] },
-  { part: "questions", id: "answer", name: "Answer", does: "Writes it, with its sources", told: "Rules make sentences out of the facts. A model reads the passages too and writes in its own words, with a source for each sentence.", by: { path: "ask.writer", step: "answer", options: { rules: "Rules", model: "A model" } }, knobs: ["ask.passages"], steps: ["answer", "reflect"], see: ["explain", "Explain a question"] },
+  { part: "questions", id: "answer", name: "Answer", does: "Writes it, with its sources", told: "Rules make sentences out of the facts. A model reads the passages too and writes in its own words, with a source for each sentence.", by: { path: "ask.writer", step: "answer", options: { rules: "Rules", model: "A model" } }, knobs: ["ask.passages"], steps: ["answer", "reflect", "weigh"], see: ["explain", "Explain a question"] },
 ]
 export const stage = id => STAGES.find(x => x.id === id)
 const byOf = x => x.by ? { asks: x.asks, ...x.by } : { step: x.steps[0], asks: x.asks || (() => false) }
@@ -286,6 +290,8 @@ const works = (s, x) => x.steps.length > 0 && !!s.model(x.steps[0]) && (x.asks ?
 // Each row draws its own piece of the pipe, 96 wide and 100 high, so that rows can have any height.
 const V = (x, a = 0, b = 100) => `M${x} ${a}V${b}`
 const bend = (x0, y0, x1, y1) => `M${x0} ${y0}C${x0} ${(y0 + y1) / 2} ${x1} ${(y0 + y1) / 2} ${x1} ${y1}`
+// How far down the side pipe goes in the rows of what is grouped.
+const BESIDE = { groups: 100, subjects: 100, themes: 50 }
 const WAYS = { words: 18, meaning: 48, graph: 78 }
 // The strands between Extract and Ontology, one for each reading.
 const strands = n => n < 2 ? [48] : Array.from({ length: Math.min(n, 5) }, (_, i) => 23 + 50 * i / (Math.min(n, 5) - 1))
@@ -294,14 +300,14 @@ function pipeOf(id, readings) {
   if (id === "extract") return [["", V(48, 0, 50)], ...strands(readings).map(x => ["thin", bend(48, 50, x, 100)])]
   if (id === "verify") return strands(readings).map(x => ["thin", V(x)])
   if (id === "ontology") return [...strands(readings).map(x => ["thin", bend(x, 0, 48, 50)]), ["", V(48, 50)]]
-  if (["groups", "subjects"].includes(id)) return [["", V(18)], ["side", V(58, 0, id === "subjects" ? 50 : 100)]]
+  if (id in BESIDE) return [["", V(18)], ["side", V(58, 0, BESIDE[id])]]
   if (id === "question") return [["", bend(18, 0, 48, 50)], ...Object.entries(WAYS).map(([k, x]) => [k, bend(48, 50, x, 100)])]
   if (id in WAYS) return Object.entries(WAYS).map(([k, x]) => [k, V(x)])
   if (id === "rank") return [...Object.entries(WAYS).map(([k, x]) => [k, bend(x, 0, 48, 50)]), ["", V(48, 50)]]
   return [["", V(48, 0, id === "answer" ? 50 : 100)]]
 }
 function Pipe({ id, filled, readings }) {
-  const x = WAYS[id] || (["groups", "subjects"].includes(id) ? 58 : 48)
+  const x = WAYS[id] || (id in BESIDE ? 58 : 48)
   return html`<div class="pl-pipe"><svg viewBox="0 0 96 100" preserveAspectRatio="none" aria-hidden="true">${pipeOf(id, readings).map(([kind, d]) => html`<path class=${kind} d=${d}/>`)}</svg><i style=${{ left: `${x / .96}%` }}><${Sign} id=${id} filled=${filled} tone=${id in WAYS ? id : ""}/></i></div>`
 }
 
@@ -341,7 +347,7 @@ function About({ s, x }) {
 }
 
 const HEADS = ["", "Stage", "Done by", "Model", "Main setting", "Tokens", "Set by"]
-const PARTS = [["documents", "Documents"], ["groups", "Groups and subjects"], ["questions", "Questions"]]
+const PARTS = [["documents", "Documents"], ["groups", "Groups, subjects and themes"], ["questions", "Questions"]]
 
 // What the stages before filled, and the questions draw from.
 const Tank = ({ counts: c }) => html`<div class="pl-tank"><b>The graph</b>${c && html`<span>${plural(c.documents, "document")}</span><span>${plural(c.entities, "entity", "entities")}</span><span>${plural(c.assertions.committed || 0, "fact")}</span>`}<span class="pl-quiet">Everything a question can reach</span></div>`
@@ -378,6 +384,7 @@ const WHO = [
   { id: "meaning", name: "Meaning", does: "Turns text into vectors", of: "meaning", without: "Vectors are made from spelling. They find other forms of a word, and no other words for the same." },
   { id: "groups", name: "Groups", does: "Names and explains them", of: "groups", part: 1, without: "A group is called by the words that tell it from the others." },
   { id: "subjects", name: "Subjects", does: "Drafts the tree and files", of: "subjects", without: "The tree comes from groups of documents, and a document goes to the subject whose words it has." },
+  { id: "themes", name: "Themes", does: "Writes the report of one", of: "themes", without: "The report is made out of the facts of the theme, each with its source." },
   { id: "rerank", name: "Rerank", does: "Orders what was found", of: "rerank", without: "What holds the rare words of the question, close together, comes first." },
   { id: "answer", name: "Answer", does: "Writes it, with sources", of: "answer", without: "Sentences are made out of the facts, each with its source. Passages are not read." },
 ].map(w => {

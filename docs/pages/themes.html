@@ -1,0 +1,93 @@
+<h1>Themes</h1>
+<p>A theme is a group of entities that are closely linked by facts, such as a mission with its crew, its rocket and its launch pad. Argus finds the themes of your graph by itself, from broad to fine, and says what each one is about. Ask uses them to answer a question about everything.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/themes-levels-phone.svg">
+<img src="../diagrams/themes-levels.svg" alt="Facts link entities. Closely linked ones form broad themes, and a large theme holds finer ones"></picture>
+<p>It is one of three kinds of groups:</p>
+<table>
+<thead><tr><th></th><th>What is in a group</th><th>Made from</th></tr></thead>
+<tbody>
+<tr><td><strong>Themes</strong></td><td>Entities</td><td>The facts that link them</td></tr>
+<tr><td><a href="clusters.html">Clusters</a></td><td>Documents</td><td>Their wording and meaning</td></tr>
+<tr><td><a href="ask-and-search.html#overview">An overview</a></td><td>Facts and passages found for one question</td><td>Their meaning, on the spot</td></tr>
+</tbody>
+</table>
+
+<h2 id="look-at-them">Look at them</h2>
+<p>Open <strong>Themes</strong> in the workbench. Each circle is a theme. It is as large as its number of entities and as dark as its rating. The buttons at the top go from the broadest themes to the finest.</p>
+<img src="../img/themes/list.png" alt="The Themes screen: the levels at the top, the themes as circles, and a list of them with their sizes and ratings">
+<p>Click a theme to read its report:</p>
+<ul>
+<li><strong>A summary</strong> in a few sentences.</li>
+<li><strong>What it says</strong>: its main findings, the most important first. Each one comes from facts and shows the quotes behind them.</li>
+<li><strong>A rating</strong> from 0 to 10, for how much its facts weigh beside those of the largest theme. A fact that only hangs one entity on, such as a photo taken at a place, counts little.</li>
+<li><strong>What it is made of</strong>, its entities with the most linked ones first, and the finer themes inside.</li>
+</ul>
+<img src="../img/themes/one.png" alt="One theme: its summary and main findings with their sources, the finer themes inside, and at the side its rating, what it is made of and its entities">
+<p>The page of an entity lists the themes it is in.</p>
+
+<h2 id="ask-with-themes">Ask with themes</h2>
+<p>In Ask, press <strong>Themes</strong> under the box. The answer is made in two stages:</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/themes-answer-phone.svg">
+<img src="../diagrams/themes-answer.svg" alt="Every theme of one level gives a partial answer with a score. The best ones are joined, and those with no score are left out"></picture>
+<ol>
+<li><strong>Every theme answers on its own.</strong> Argus looks for up to 300 facts that fit the question. A theme gets a score from 0 to 100 for how much of them it holds and how well they fit. When the question names no subject, such as "what are the main themes?", the rating of the theme decides.</li>
+<li><strong>The best partial answers are joined.</strong> A theme without a score is left out. Every line has its numbered sources.</li>
+</ol>
+<p>Argus takes the broadest level that has enough themes to fill the answer. Set <code>level</code> to choose one yourself, where 0 is the broadest. A finer level reads more themes and is more exact about each.</p>
+<p>Which one to pick for a broad question:</p>
+<table>
+<thead><tr><th></th><th>Overview</th><th>Themes</th></tr></thead>
+<tbody>
+<tr><td>Reads</td><td>The facts and passages that fit the words or the meaning best</td><td>Every theme of one level, and its facts</td></tr>
+<tr><td>Good for</td><td>What the texts say about a subject</td><td>How things hang together, and what the whole graph is about</td></tr>
+<tr><td>Needs</td><td>Only sources</td><td>Facts that link entities to each other</td></tr>
+</tbody>
+</table>
+<p>Neither calls a model, so neither judges. A theme can be listed that only touches your question. To have each theme read and scored, and one answer written from the best, <a href="ask-and-search.html#let-a-model-judge">let a model judge</a>.</p>
+
+<h2 id="a-report-by-a-model">A report by a model</h2>
+<p>The report of a theme comes from rules, so it lists facts and does not say what they mean together. With a <a href="llm-gateway.html">model set up</a>, the page of a theme has the button <strong>Have a model write it</strong>. The model reads up to 150 facts inside the theme and writes a title, a summary, how much the theme matters from 0 to 10, and up to ten findings.</p>
+<ul>
+<li><strong>Each finding names its facts</strong>, with their quotes one click away. One that names none, or one it was not given, is left out.</li>
+<li><strong>It is shown while its facts stay the same.</strong> When one of them changes, the page says so, and you can have it written again.</li>
+<li><strong>It goes with its sources.</strong> When a document is purged, every report that was written from its facts is deleted.</li>
+<li><strong>Ask reads it.</strong> When a model judges the themes, it sees the title and summary of this report.</li>
+</ul>
+<p>It happens only when somebody asks for it, one theme at a time, because it costs. The step is <code>theme_report</code> and the prompt is <a href="../../prompts/knowledge/theme_report.txt">theme_report.txt</a>.</p>
+
+<h2 id="how-they-stay-up-to-date">How they stay up to date</h2>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/themes-upkeep-phone.svg">
+<img src="../diagrams/themes-upkeep.svg" alt="On a read, Argus looks whether a fact changed. If so it finds the themes again in memory, from where they were, and keeps what differs in Postgres"></picture>
+<ul>
+<li><strong>Nothing runs in the background.</strong> The first read after a change finds the themes again. It starts from the themes that were there and stays with them unless new ones are clearly better, so most stay as they are and keep their addresses.</li>
+<li><strong>On a large graph it waits a little.</strong> Finding them takes at most 5% of the time. Until then you see the themes from before, and the screen says that newer facts are still to join them.</li>
+<li><strong>They keep to both dates.</strong> Move the day, and the themes are those of the facts that held then and were known then. These are made on the spot and not kept.</li>
+<li><strong>They hold no text.</strong> Only ids and numbers are kept. Names, summaries and findings come from the facts at the moment you look, so a document that is deleted leaves nothing behind in a theme. Only <a href="#a-report-by-a-model">a report by a model</a> is text that is kept.</li>
+</ul>
+<p>How long that takes, measured on one machine with Postgres and made-up graphs with three facts for each entity:</p>
+<table>
+<thead><tr><th>Entities</th><th>Facts</th><th>The first time</th><th>After a change</th><th>Reading kept themes</th></tr></thead>
+<tbody>
+<tr><td>100,000</td><td>300,000</td><td>5 seconds</td><td>3 seconds</td><td>under 0.1 seconds</td></tr>
+<tr><td>1,000,000</td><td>3,000,000</td><td>1 minute</td><td>35 seconds</td><td>0.1 to 0.2 seconds</td></tr>
+</tbody>
+</table>
+<p>A graph of a million entities takes up to 3 GB of memory while its themes are found.</p>
+
+<h2 id="how-they-are-found">How they are found</h2>
+<p>Two entities are linked when a fact that holds now connects them, and the link counts more when more documents say so. Argus then uses <strong>Leiden</strong>, a method that looks for groups with many links inside and few to the outside. A theme with more than ten entities is split again in the same way, which gives the next level. This goes on until the themes are small or cannot be split.</p>
+<p>A theme that cannot be split further counts on all finer levels too, so each level covers every linked entity. An entity that no fact links to another is in no theme.</p>
+<p>The idea of levels of groups with a report each, and of an answer in two stages, comes from the paper <a href="https://arxiv.org/abs/2404.16130">From Local to Global: A GraphRAG Approach to Query-Focused Summarization</a>. There a language model writes the reports and the scores. Here they come from the facts, so they cost nothing and each finding has its sources. A model can do both when you ask for it.</p>
+<p>The <a href="algorithms.html">algorithm</a> is the stage <code>themes</code> and can be swapped or set differently for each namespace.</p>
+
+<h2 id="use-it-from-a-program">Use it from a program</h2>
+<table>
+<thead><tr><th>Call</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>KnowledgeService/ListThemes</code></td><td>The themes of a <code>level</code>, inside a theme with <code>parent_id</code>, or those of one entity with <code>entity_id</code></td></tr>
+<tr><td><code>KnowledgeService/GetTheme</code></td><td>One theme with its report: summary, findings with facts and quotes, entities and the themes inside</td></tr>
+<tr><td><code>KnowledgeService/WriteThemeReport</code></td><td>Has a model write the report of a theme. <code>GetTheme</code> then shows it as <code>written</code></td></tr>
+<tr><td><code>AskService/Ask</code></td><td>With <code>mode</code> set to <code>themes</code>, and <code>level</code>, <code>limits.groups</code> and <code>judge</code> if you like</td></tr>
+</tbody>
+</table>
+<p>Agents use <code>themes: true</code> on the tool <code>ask_graph</code>, and the operations <code>list_themes</code>, <code>get_theme</code> and <code>write_theme_report</code>.</p>

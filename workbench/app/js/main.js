@@ -34,6 +34,7 @@ import { TimelineView } from "./timeline.js"
 import { TestsView } from "./tests.js"
 import { LiveDocsView } from "./livedocs.js"
 import { ClustersView } from "./clusters.js"
+import { ThemesView } from "./themes.js"
 import { SamePatterns } from "./clusterhelp.js"
 import { TaxonomiesView } from "./taxonomies.js"
 import { RecordsView } from "./records.js"
@@ -182,6 +183,7 @@ const VIEWS = {
   facts: ({ query }, g) => html`<${FactsView} query=${query} graph=${g}/>`,
   item: ({ id }, g) => html`<${ItemView} id=${location.hash.split(/[/?]/)[3]} graph=${g}/>`,
   graph: ({ query }, g) => html`<${GraphView} query=${query} graph=${g}/>`,
+  themes: ({ id, query }) => html`<${ThemesView} id=${id} query=${query} key=${id || "all"}/>`,
   timeline: ({ id, query }, g) => html`<${TimelineView} id=${id} query=${query} graph=${g} key=${id || "all"}/>`,
   sources: ({ id, query }, g) => id ? html`<${DocumentView} id=${id} query=${query} graph=${g} key=${id}/>` : html`<${SourcesView} query=${query}/>`,
   records: ({ id, query }) => html`<${RecordsView} id=${id} query=${query}/>`,

@@ -8,10 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode"
 
 	"google.golang.org/protobuf/proto"
 
@@ -20,6 +23,7 @@ import (
 	pb "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/clusters/v1"
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	gatewayv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/llmgateway/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/ask"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/clusters"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
@@ -50,6 +54,7 @@ type Options struct {
 	N      int                   // texts of a set, 0 for the standard
 	Set    string                // one set, empty for all
 	Log    func(string)
+	URL    string // the database of the overviews, one in memory when empty. It keeps the texts when it is Postgres
 }
 
 // set is a set of texts, with what a person would ask to have them labelled by.
@@ -204,7 +209,11 @@ func (o Options) open(ctx context.Context, s set) (*place, error) {
 		gw.Register(own)
 	}
 	var err error
-	p.Domains, err = core.Open(ctx, core.Options{URL: fmt.Sprintf("memory://labelling%d", opened.Add(1)),
+	where := o.URL
+	if where == "" || where == "memory://" {
+		where = fmt.Sprintf("memory://labelling%d", opened.Add(1))
+	}
+	p.Domains, err = core.Open(ctx, core.Options{URL: where,
 		Config: o.Config, LLM: &llmgateway.Domain{Gateway: gw, Handler: &llmgateway.Handler{Gateway: gw}}})
 	return p, err
 }
@@ -396,4 +405,141 @@ func (p *place) matched(got, want map[string]string) float64 {
 		sum -= cost[x[0]][x[1]]
 	}
 	return sum / float64(len(p.order))
+}
+
+// Overviews: does Ask find every kind of thing that a question about everything is about? The texts are entries of an
+// encyclopedia, which people sorted into kinds, such as politicians into mayors, governors and five more. Each question
+// asks for all kinds of one thing. It counts how many kinds the cited passages have, and how many of the passages are
+// about the thing at all.
+
+const (
+	overviewTexts = 6000
+	fewKinds      = 3 // a thing with fewer kinds is no question
+	fewOfKind     = 3 // and a kind with fewer texts is none
+)
+
+// asking is a way to ask, with the most passages that it lists.
+type asking struct {
+	name, mode string
+	passages   int
+}
+
+// askings are the ways that are compared: Ask as it answers by itself, Ask with the same room as an overview, and
+// overviews that read more or less.
+var askings = []asking{{"rules", "", 0}, {"rules_25", "", 25}, {"overview_25", "overview", 25},
+	{"overview", "overview", 0}, {"overview_300", "overview", 300}}
+
+// RunOverviews asks every question in every way.
+func RunOverviews(ctx context.Context, o Options) (M, error) {
+	ctx = scope.With(textutil.WithIDs(ctx, seed), scope.Default)
+	p, err := o.open(ctx, set{name: "encyclopedia"})
+	if err != nil {
+		return nil, err
+	}
+	defer p.Close()
+	texts, err := public.SubjectTexts(ctx, "encyclopedia", seed)
+	if err != nil {
+		return nil, err
+	}
+	n := o.N
+	if n <= 0 {
+		n = overviewTexts
+	}
+	if err := p.fill(ctx, texts[:min(n, len(texts))]); err != nil {
+		return nil, err
+	}
+	kinds := p.kinds()
+	o.Log(fmt.Sprintf("%d texts, %d questions", len(p.order), len(kinds)))
+	heads := M{}
+	for _, how := range askings {
+		h, err := p.ask(ctx, how, kinds)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", how.name, err)
+		}
+		o.Log(fmt.Sprintf("%s: %v", how.name, h))
+		heads[how.name] = h
+	}
+	return M{"headline": heads, "texts": len(p.order), "questions": len(kinds)}, nil
+}
+
+// kinds are the kinds of every thing that has enough of them, and how many texts each has.
+func (p *place) kinds() map[string]map[string]int {
+	out := map[string]map[string]int{}
+	for _, t := range p.right {
+		if out[t.Narrow] == nil {
+			out[t.Narrow] = map[string]int{}
+		}
+		out[t.Narrow][t.Finest]++
+	}
+	maps.DeleteFunc(out, func(_ string, in map[string]int) bool {
+		enough := 0
+		for _, n := range in {
+			if n >= fewOfKind {
+				enough++
+			}
+		}
+		return enough < fewKinds
+	})
+	return out
+}
+
+// ask asks for the kinds of every thing, and tells the share of kinds found, the share of passages about the thing, and
+// how many passages and milliseconds an answer took.
+func (p *place) ask(ctx context.Context, how asking, kinds map[string]map[string]int) (M, error) {
+	a, err := p.Asker(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var found, right, read, took, first, grouped float64
+	for _, thing := range basic.SortedKeys(kinds) {
+		q := ask.Request{Question: fmt.Sprintf("What does the collection say about each kind of %s?", spaced(thing)),
+			Options: ask.Options{MaxPassages: how.passages}}
+		if err := q.ReadMode(how.mode); err != nil {
+			return nil, err
+		}
+		out, err := a.Ask(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		seen, hits := map[string]bool{}, 0
+		for _, c := range out.Citations {
+			if t := p.right[c.Evidence[0].DocID]; t.Narrow == thing {
+				hits++
+				seen[t.Finest] = true
+			}
+		}
+		found += float64(len(seen)) / float64(len(kinds[thing]))
+		right += float64(hits) / float64(max(1, len(out.Citations)))
+		read += float64(len(out.Citations))
+		took += out.Stats.TookMS
+		if o := out.Overview; o != nil {
+			grouped++
+			hits := 0
+			for _, c := range o.Groups[0].Citations {
+				if p.right[out.Citations[c-1].Evidence[0].DocID].Narrow == thing {
+					hits++
+				}
+			}
+			first += float64(hits) / float64(len(o.Groups[0].Citations))
+		}
+	}
+	n := float64(len(kinds))
+	out := M{"kinds": basic.Round(found/n, 3), "right": basic.Round(right/n, 3), "read": basic.Round(read/n, 1),
+		"ms": math.Round(took / n)}
+	if grouped > 0 {
+		out["first_group_right"] = basic.Round(first/grouped, 3)
+	}
+	return out, nil
+}
+
+// spaced writes a name such as SportsTeam as words.
+func spaced(name string) string {
+	var b strings.Builder
+	for i, r := range name {
+		if i > 0 && unicode.IsUpper(r) {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
 }

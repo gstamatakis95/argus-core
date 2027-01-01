@@ -37,9 +37,9 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 239) rotate(90)"/>
 <rect class="box agent" x="12" y="325" width="312" height="65" rx="8"/>
 <text class="strong" x="26" y="351">Groups</text>
-<text class="body" x="26" y="373">Groups, subjects</text>
+<text class="body" x="26" y="373">Groups, subjects, themes</text>
 <rect class="box people" x="12" y="418" width="312" height="42" rx="8"/>
-<text class="strong" x="26" y="444">Which documents belong together?</text>
+<text class="strong" x="26" y="444">What belongs together?</text>
 <path class="flow" d="M52 390L52 411"/>
 <path class="head" d="M0 0L-10 -5.5L-10 5.5Z" transform="translate(52 418) rotate(90)"/>
 <rect class="box store" x="12" y="488" width="312" height="62" rx="8"/>

@@ -1350,7 +1350,7 @@ var factFolds = &store.Table{Name: "fact_folds", Key: "seq", Serial: true, Unver
 
 // tables lists every table of the schema.
 var tables = []*store.Table{Entities, Mentions, Assertions, Evidence, EntityMerges, FactLinks, EntitySummaries,
-	factFolds, Oplog}
+	factFolds, Oplog, Themes, ThemeMembers, themeRuns, themeReports}
 
 // liveAtTheTime shows a fact that was later superseded as live at a moment it held.
 func liveAtTheTime(r store.Row) {

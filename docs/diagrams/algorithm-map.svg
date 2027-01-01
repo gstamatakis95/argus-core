@@ -43,12 +43,13 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="body" x="656" y="153.5">Edit distance</text>
 <text class="body" x="656" y="173.5">Bitemporal versions</text>
 <rect class="box agent" x="30" y="220" width="288" height="176" rx="8"/>
-<text class="strong" x="44" y="261.5">Search and walk</text>
-<text class="body" x="44" y="283.5">BM25</text>
-<text class="body" x="44" y="303.5">Nearest vectors</text>
-<text class="body" x="44" y="323.5">Breadth-first search</text>
-<text class="body" x="44" y="343.5">Reciprocal Rank Fusion</text>
-<text class="body" x="44" y="363.5">Maximal Marginal Relevance</text>
+<text class="strong" x="44" y="251.5">Search and walk</text>
+<text class="body" x="44" y="273.5">BM25</text>
+<text class="body" x="44" y="293.5">Nearest vectors</text>
+<text class="body" x="44" y="313.5">Breadth-first search</text>
+<text class="body" x="44" y="333.5">Leiden communities</text>
+<text class="body" x="44" y="353.5">Reciprocal Rank Fusion</text>
+<text class="body" x="44" y="373.5">Maximal Marginal Relevance</text>
 <rect class="box agent" x="336" y="220" width="288" height="176" rx="8"/>
 <text class="strong" x="350" y="261.5">Group documents</text>
 <text class="body" x="350" y="283.5">MinHash with LSH</text>

@@ -51,6 +51,13 @@ var book = draw.Book{
 	"alerts":               {Wide: alerts, Phone: alertsPhone},
 	"ask":                  {Wide: ask, Phone: askPhone},
 	"ask-options":          {Wide: askOptions, Phone: askOptionsPhone},
+	"ask-overview":         {Wide: overviews, Phone: overviewsPhone},
+	"ask-order":            inRow("How a question for the most is answered", askOrder),
+	"ask-judge":            inRow("How a model judges a broad question", askJudge),
+	"themes-levels":        {Wide: themeLevels, Phone: themeLevelsPhone},
+	"algorithm-themes":     inRow("From facts to themes", algorithmThemes),
+	"themes-answer":        {Wide: themeAnswer, Phone: themeAnswerPhone},
+	"themes-upkeep":        {Wide: themeUpkeep, Phone: themeUpkeepPhone},
 	"reflect":              {Wide: reflects, Phone: reflectsPhone},
 	"answer-tests":         {Wide: answerTests, Phone: answerTestsPhone},
 	"answer-tests-sight":   {Wide: answerTestsSight, Phone: answerTestsSightPhone},
@@ -458,7 +465,7 @@ func agentUndoPhone(p *phone) {
 	p.Box(draw.Store, "Argus keeps", "What was before")
 }
 
-// The drawings of docs/pages/algorithms.html: the twenty-three steps with what can fill them, and what an algorithm
+// The drawings of docs/pages/algorithms.html: the twenty-four steps with what can fill them, and what an algorithm
 // may do.
 
 // algorithmRows are the steps, the question each answers, and its algorithms.
@@ -471,6 +478,7 @@ var algorithmRows = [][4]string{
 	{"dedupe", "Do we have this fact already?", "near", ""},
 	{"summaries", "What do we know about it?", "template", "model"},
 	{"review_order", "What should a person check first?", "learned", ""},
+	{"themes", "What hangs together?", "leiden", ""},
 	{"patterns", "Which documents say the same?", "shared_words", ""},
 	{"topics", "Which are about the same?", "kmeans", ""},
 	{"cluster_names", "What is a topic called?", "words", "model"},
@@ -490,7 +498,7 @@ var algorithmRows = [][4]string{
 
 // algorithmSteps lines up the steps, each with its algorithms and a free place.
 func algorithmSteps() *canvas {
-	c := draw.New(960, 1676, "Twenty-three steps, and the algorithms that can fill each one")
+	c := draw.New(960, 1745, "Twenty-four steps, and the algorithms that can fill each one")
 	c.Text(30, 48, draw.Heading, "Step")
 	c.Text(390, 48, draw.Heading, "Standard")
 	c.Text(590, 48, draw.Heading, "Also there")
@@ -567,8 +575,8 @@ var algorithmKinds = [6][]string{
 		"Lowest common ancestor"},
 	{"Keep the graph right", "Blocking", "Ratcliff and Obershelp", "Adamic-Adar", "Edit distance",
 		"Bitemporal versions"},
-	{"Search and walk", "BM25", "Nearest vectors", "Breadth-first search", "Reciprocal Rank Fusion",
-		"Maximal Marginal Relevance"},
+	{"Search and walk", "BM25", "Nearest vectors", "Breadth-first search", "Leiden communities",
+		"Reciprocal Rank Fusion", "Maximal Marginal Relevance"},
 	{"Group documents", "MinHash with LSH", "Average linkage", "Spherical k-means, Ward", "TF-IDF",
 		"Multidimensional scaling"},
 	{"Check and conclude", "Active learning", "Bayesian regression", "OWL 2 EL and RL", "Hitting set tree", "SHACL"},
@@ -652,6 +660,33 @@ var algorithmTopics = []stage{
 	{draw.Agent, "Small groups", []string{"k-means makes 4 for each topic"}},
 	{draw.Agent, "Merge", []string{"Ward joins the two that lose the least"}},
 	{draw.Store, "Settle", []string{"every text goes to the nearest centre"}},
+}
+
+// algorithmThemes are the steps from facts to themes.
+var algorithmThemes = []stage{
+	{draw.Source, "Links", []string{"facts between two entities, by how many documents say so"}},
+	{draw.Agent, "Move", []string{"each entity goes where it has the most links"}},
+	{draw.Agent, "Cut", []string{"into parts that hang together"}},
+	{draw.Agent, "Shrink", []string{"each part is one thing, then move again"}},
+	{draw.Store, "Themes", []string{"those above 10 entities are split again"}},
+}
+
+// askJudge is how a model judges the groups of a broad question.
+var askJudge = []stage{
+	{draw.Plain, "Rules answer", []string{"groups or themes with sources", "free, and there at once"}},
+	{draw.Agent, "Model scores", []string{"0 to 100 for what each group says", "with its sources"}},
+	{draw.Plain, "Dropped early", []string{"groups without a score", "only themes that help are opened"}},
+	{draw.Agent, "Model joins", []string{"the best points become one answer"}},
+	{draw.Store, "Checked", []string{"every sentence names sources it was given"}},
+}
+
+// askOrder are the steps from a question for the most to its answer.
+var askOrder = []stage{
+	{draw.People, "Question", []string{"Which customer has the most incidents?"}},
+	{draw.Agent, "Read it", []string{"a number for each customer", "incidents are counted"}},
+	{draw.Agent, "Count", []string{"every fact that links the two", "each incident once"}},
+	{draw.Agent, "Put in order", []string{"the most first, equal ones together"}},
+	{draw.Store, "Answer", []string{"the numbers, with the facts behind them"}},
 }
 
 // mergeOutcomes are what becomes of a pair, and when.
@@ -1420,7 +1455,7 @@ func cloneStepsPhone(p *phone) {
 var pipelineParts = []struct{ name, stages, asks, screens string }{
 	{"Documents come in", "Read, extract, verify, ontology, map, tidy, index", "What did it do with this document?",
 		"Explain a document, From words to ontology, Same or different"},
-	{"Groups", "Groups, subjects", "Which documents belong together?",
+	{"Groups", "Groups, subjects, themes", "What belongs together?",
 		"Groups of documents, From few to many, Inside a group, Subjects"},
 	{"Questions are answered", "Question, words, meaning, graph, rank, rerank, answer", "Why did it answer that?",
 		"Explain a question, Graph walk"},
@@ -4338,9 +4373,207 @@ func reflectsPhone(p *phone) {
 	})
 }
 
+// overviewGroups are the groups of the drawn overview: the name, what it counts, and its best source.
+var overviewGroups = [][3]string{
+	{"Blue Origin, SpaceX", "9 facts, 31 passages", "“NASA Names Companies to Develop Human Landers” [1]"},
+	{"Axiom Space", "3 facts, 12 passages", "“Axiom Space will deliver the moonwalking system” [2]"},
+	{"payload, lunar, science", "8 passages", "“Five companies can now bid on deliveries” [3]"},
+}
+
+const (
+	overviewQuestion = "“What do the releases say about companies?”"
+	overviewTop      = "Read 12 facts and 51 passages from 40 documents, in 3 groups."
+)
+
+// overviews follows a broad question through a wide search and the groups made of it to the answer.
+func overviews() *canvas {
+	c := draw.New(960, 500, "An overview reads many sources and shows them in groups")
+	c.Box(30, 30, 900, 50, draw.People, overviewQuestion)
+	c.Text(30, 118, draw.Heading, "1. Read much, not only the best few")
+	c.Box(30, 134, 440, 70, draw.Store, "Up to 100 facts", "by words and by meaning")
+	c.Box(490, 134, 440, 70, draw.Store, "Up to 100 passages", "by words and by meaning")
+	c.Down("", pt{X: 480, Y: 204}, 236)
+	c.Box(30, 236, 900, 70, draw.Agent, "2. Put what is alike into groups",
+		"On the spot, for this question. Nothing is stored and no model is called.")
+	c.Down("", pt{X: 480, Y: 306}, 338)
+	c.Area(30, 338, 900, 142, "3. The answer")
+	c.Text(50, 388, draw.Body, overviewTop)
+	for i, g := range overviewGroups {
+		y := 412 + float64(i)*24
+		c.Text(50, y, draw.Strong, g[0])
+		c.Text(260, y, draw.Body, g[1])
+		c.Text(450, y, draw.Body, g[2])
+	}
+	return c
+}
+
+// overviewsPhone is overviews for a phone.
+func overviewsPhone(p *phone) {
+	p.Box(draw.People, overviewQuestion)
+	p.Down("")
+	p.Area("1. Read much, not only the best few", func() {
+		p.Box(draw.Store, "Up to 100 facts", "by words and by meaning")
+		p.Box(draw.Store, "Up to 100 passages", "by words and by meaning")
+	})
+	p.Down("")
+	p.Box(draw.Agent, "2. Put what is alike into groups",
+		"On the spot, for this question. Nothing is stored and no model is called.")
+	p.Down("")
+	p.Area("3. The answer", func() {
+		p.Say(draw.Body, overviewTop)
+		for _, g := range overviewGroups {
+			p.Card(draw.Plain, g[0], [2]string{g[1], g[2]})
+		}
+	})
+}
+
+// themeBroad are the broad themes of an example, each with the finer ones inside it.
+var themeBroad = []struct {
+	name, size string
+	fine       [][2]string
+}{
+	{"Artemis II, NASA and Reid Wiseman", "17 entities", [][2]string{{"Artemis II and its crew", "6 entities"},
+		{"NASA and its people", "8 entities"}, {"Artemis I, SLS and Pad 39B", "3 entities"}}},
+	{"Artemis III, Blue Origin and SpaceX", "9 entities", [][2]string{{"No finer one", "9 are few enough"}}},
+}
+
+// themeLinks are facts that link entities, which themes are made of.
+var themeLinks = []string{"Reid Wiseman commands Artemis II", "Artemis II flew on SLS", "SpaceX builds for Artemis III"}
+
+// themeLevels goes from the facts between entities to broad themes and the finer ones inside them.
+func themeLevels() *canvas {
+	c := draw.New(960, 470, "Facts link entities, close ones form a theme, and large themes split into finer ones")
+	c.Text(30, 44, draw.Heading, "Facts")
+	c.Text(336, 44, draw.Heading, "Broadest themes")
+	c.Text(670, 44, draw.Heading, "Finer themes inside")
+	one := c.Box(340, 142, 270, 80, draw.Agent, themeBroad[0].name, themeBroad[0].size)
+	two := c.Box(340, 346, 270, 80, draw.Agent, themeBroad[1].name, themeBroad[1].size)
+	for i, l := range themeLinks {
+		b := c.Box(30, 78+float64(i)*136+float64(i/2)*8, 240, 56, draw.Source, l)
+		to := one.Left(float64(i*24 - 12))
+		if i == 2 {
+			to = two.Left(0)
+		}
+		c.Rule(b.Right(0), to)
+	}
+	for i, f := range themeBroad[0].fine {
+		b := c.Box(680, 62+float64(i)*88, 250, 72, draw.Store, f[0], f[1])
+		c.Rule(one.Right(float64(i*20-20)), b.Left(0))
+	}
+	last := themeBroad[1].fine[0]
+	b := c.Box(680, 350, 250, 72, draw.Plain, last[0], last[1])
+	c.Rule(two.Right(0), b.Left(0))
+	return c
+}
+
+// themeLevelsPhone is themeLevels for a phone.
+func themeLevelsPhone(p *phone) {
+	p.Area("Facts", func() {
+		for _, l := range themeLinks {
+			p.Box(draw.Source, l)
+		}
+	})
+	p.Down("")
+	p.Say(draw.Heading, "Broadest themes")
+	for _, t := range themeBroad {
+		p.Box(draw.Agent, t.name, t.size)
+	}
+	p.Down("")
+	p.Say(draw.Heading, "Finer themes inside")
+	for i, t := range themeBroad {
+		for _, f := range t.fine {
+			p.Box([]draw.Tone{draw.Store, draw.Plain}[i], f[0], f[1])
+		}
+	}
+}
+
+// themeScores are the partial answers of an example: the theme, its score, and what becomes of it.
+var themeScores = [][3]string{
+	{"Artemis III, Blue Origin and SpaceX", "100", "goes first"},
+	{"Dynetics and its landing system", "12", "goes second"},
+	{"Photos taken at KSC", "0", "left out"},
+}
+
+// themeAnswer shows the two stages of an answer from themes.
+func themeAnswer() *canvas {
+	c := draw.New(960, 480, "Every theme gives a partial answer with a score, and the best ones are joined")
+	c.Box(30, 30, 900, 50, draw.People, "“What do the releases say about companies and contracts?”")
+	c.Down("", pt{X: 480, Y: 80}, 112)
+	c.Area(30, 112, 900, 220, "1. Every theme of one level answers on its own, with a score from 0 to 100")
+	for i, t := range themeScores {
+		y := 154 + float64(i)*58
+		kind := draw.Agent
+		if i == 2 {
+			kind = draw.Plain
+		}
+		c.Box(50, y, 560, 46, kind, t[0])
+		c.Text(640, y+28, draw.Strong, "Score "+t[1])
+		c.Text(760, y+28, draw.Body, t[2])
+	}
+	c.Down("", pt{X: 480, Y: 332}, 364)
+	c.Box(30, 364, 900, 86, draw.Store, "2. The best partial answers, joined",
+		"Each with its theme, its score and numbered sources")
+	return c
+}
+
+// themeAnswerPhone is themeAnswer for a phone.
+func themeAnswerPhone(p *phone) {
+	p.Box(draw.People, "“What do the releases say about companies and contracts?”")
+	p.Down("")
+	p.Area("1. Every theme of one level answers on its own, with a score from 0 to 100", func() {
+		for i, t := range themeScores {
+			kind := draw.Agent
+			if i == 2 {
+				kind = draw.Plain
+			}
+			p.Box(kind, t[0], "Score "+t[1], t[2])
+		}
+	})
+	p.Down("")
+	p.Box(draw.Store, "2. The best partial answers, joined", "Each with its theme, its score and numbered sources")
+}
+
+// themeSteps are what happens when somebody reads the themes.
+var themeSteps = []struct {
+	kind  draw.Tone
+	lines []string
+}{
+	{draw.People, []string{"Somebody reads themes", "on the screen, in Ask, or an agent"}},
+	{draw.Agent, []string{"Did a fact change?", "one look at the newest change"}},
+	{draw.Agent, []string{"Find the themes again", "in memory, from where they were"}},
+	{draw.Store, []string{"Keep what differs", "ordinary rows in Postgres"}},
+}
+
+// themeUpkeep follows a read through the check for changes to the kept themes.
+func themeUpkeep() *canvas {
+	c := draw.New(960, 210, "Themes are found again on the first read after a change, and kept as rows")
+	for i, s := range themeSteps {
+		x := 30 + float64(i)*232
+		b := c.Box(x, 40, 204, 96, s.kind, s.lines[0], s.lines[1:]...)
+		if i > 0 {
+			c.Arrow("", pt{X: x - 28, Y: 88}, b.Left(0))
+		}
+	}
+	c.Text(262, 172, draw.Body, "No change: read the kept themes, at once.")
+	return c
+}
+
+// themeUpkeepPhone is themeUpkeep for a phone.
+func themeUpkeepPhone(p *phone) {
+	for i, s := range themeSteps {
+		if i > 0 {
+			p.Down("")
+		}
+		p.Box(s.kind, s.lines[0], s.lines[1:]...)
+		if i == 1 {
+			p.Say(draw.Body, "No change: read the kept themes, at once.")
+		}
+	}
+}
+
 // askChoices are the groups of options, what is in each, and what holds without them.
 var askChoices = [][3]string{
-	{"Who answers", "rules, a model, or Reflect", "rules"},
+	{"Who answers", "rules, a model, Reflect, an overview, or themes", "rules"},
 	{"What it may rest on", "facts, passages, summaries, logic, facts held for review",
 		"facts, passages where they help"},
 	{"How much", "facts, passages, rounds, a budget in tokens or dollars", "a few of the best, no budget"},

@@ -1182,6 +1182,27 @@ func (g *API) load(ctx context.Context) (*wb, error) {
 	return w, err
 }
 
+// explorer reads facts with the names of what they are about, for a call that looks at a few facts only.
+func (g *API) explorer(ctx context.Context) (*search.Explorer, error) {
+	k, err := g.d.KnowledgeIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r, err := g.d.ReviewIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := g.d.RegistryIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	o, err := reg.Ontology(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	return &search.Explorer{K: k.Store(), Review: r, Docs: g.d.Docs, Registry: fixedSchema{core.SchemaOf(o)}}, nil
+}
+
 // fixedSchema is search's Registry port over an ontology already read.
 type fixedSchema struct {
 	s *search.Schema
@@ -1447,6 +1468,26 @@ func (g *API) getSummary(ctx context.Context, k *knowledge.Knowledge, m *knowled
 			"version": 0, "stale": false, "locked": false}, nil
 	}
 	return withScope(ctx, s), nil
+}
+
+// listThemes answers ListThemes: groups of linked entities.
+func (g *API) listThemes(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.ListThemesRequest) (any, error) {
+	if m.GetLevel() < 0 || m.GetOffset() < 0 || m.GetLimit() < 0 {
+		return nil, fault.Invalid("level, offset and limit cannot be below 0")
+	}
+	return k.ListThemes(ctx, knowledge.ThemeQuery{Level: int(m.GetLevel()), ParentID: m.GetParentId(),
+		EntityID: m.GetEntityId(), Offset: int(m.GetOffset()), Limit: int(m.GetLimit())})
+}
+
+// getTheme answers GetTheme: what one theme is about.
+func (g *API) getTheme(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.GetThemeRequest) (any, error) {
+	return k.Theme(ctx, m.GetId())
+}
+
+// writeThemeReport answers WriteThemeReport: a model writes what a theme is about.
+func (g *API) writeThemeReport(ctx context.Context, k *knowledge.Knowledge,
+	m *knowledgev1.WriteThemeReportRequest) (any, error) {
+	return k.WriteTheme(ctx, m.GetId(), nil)
 }
 
 // The knowledge base API beside the workbench: one entity with its facts, running the knowledge passes, the summary
@@ -2002,99 +2043,48 @@ func (g *API) listFactsBetween(ctx context.Context, m *knowledgev1.ListFactsBetw
 	return w.cited(rows)
 }
 
-// pathEdge is one step of the walk: the fact and the entity at its other end.
-type pathEdge struct {
-	fact, other string
-}
-
-// pathStep is a node of the walk with the facts that led to it.
-type pathStep struct {
-	node string
-	path []string
-}
-
 // findPaths answers FindPaths: the shortest chains of live facts between two entities.
-func (g *API) findPaths(ctx context.Context, w *wb, m *knowledgev1.FindPathsRequest) (any, error) {
-	hops := cmp.Or(int(m.GetMaxHops()), 4)
-	limit := cmp.Or(int(m.GetLimit()), 3)
-	a, b := m.GetA(), m.GetB()
-	ea, eb := w.c.Resolve(a), w.c.Resolve(b)
-	if ea == nil || eb == nil {
-		missing := a
-		if ea != nil {
-			missing = b
+func (g *API) findPaths(ctx context.Context, k *knowledge.Knowledge, m *knowledgev1.FindPathsRequest) (any, error) {
+	hops := max(1, min(cmp.Or(int(m.GetMaxHops()), 4), 6))
+	ends := [2]store.Row{}
+	for i, id := range []string{m.GetA(), m.GetB()} {
+		e, err := k.Entity(ctx, id)
+		if err != nil {
+			return nil, err
 		}
-		return nil, fault.NotFound("not found: '%s'", missing)
+		if e == nil {
+			return nil, fault.NotFound("not found: '%s'", id)
+		}
+		ends[i] = e
 	}
-	hops = max(1, min(hops, 6))
-	chains, err := w.walk(store.Str(ea, "id"), store.Str(eb, "id"), hops, max(1, min(limit, 10)))
+	a, b := ends[0], ends[1]
+	limit := max(1, min(cmp.Or(int(m.GetLimit()), 3), 10))
+	chains, err := k.Paths(ctx, store.Str(a, "id"), store.Str(b, "id"), hops, limit)
 	if err != nil {
 		return nil, err
 	}
-	paths, err := w.pathViews(store.Str(ea, "id"), chains)
+	paths, err := g.pathViews(ctx, store.Str(a, "id"), chains)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"from": map[string]any{"id": ea["id"], "name": ea["name"]},
-		"to": map[string]any{"id": eb["id"], "name": eb["name"]}, "max_hops": hops, "engine": "in-process",
+	return map[string]any{"from": map[string]any{"id": a["id"], "name": a["name"]},
+		"to": map[string]any{"id": b["id"], "name": b["name"]}, "max_hops": hops, "engine": "in-process",
 		"paths": paths}, nil
 }
 
-// walk is a breadth-first search over the live facts, in either direction, stopping at the first depth that
-// reaches b.
-func (w *wb) walk(a, b string, hops, limit int) ([][]string, error) {
-	rows, err := w.rows(knowledge.Assertions, expr.In("status", "committed", "pending"), expr.Asc("created_at"),
-		expr.Asc("id"))
-	if err != nil {
-		return nil, err
-	}
-	adj := map[string][]pathEdge{}
-	for _, f := range rows {
-		s, o := store.Str(f, "subject_id"), store.Str(f, "object_id")
-		if o == "" || w.c.Aside(f) {
-			continue
-		}
-		adj[s] = append(adj[s], pathEdge{store.Str(f, "id"), o})
-		adj[o] = append(adj[o], pathEdge{store.Str(f, "id"), s})
-	}
-	var chains [][]string
-	frontier, seen := []pathStep{{node: a}}, map[string]int{a: 0}
-	for depth := range hops {
-		var next []pathStep
-		for _, st := range frontier {
-			for _, e := range adj[st.node] {
-				p := append(append([]string(nil), st.path...), e.fact)
-				d, ok := seen[e.other]
-				switch {
-				case e.other == b:
-					chains = append(chains, p)
-				case (!ok || d >= depth+1) && e.other != a:
-					seen[e.other] = depth + 1
-					next = append(next, pathStep{e.other, p})
-				}
-			}
-		}
-		if len(chains) > 0 {
-			break
-		}
-		frontier = next
-	}
-	return chains[:min(limit, len(chains))], nil
-}
-
 // pathViews describes each chain step by step, with a quote for each.
-func (w *wb) pathViews(from string, chains [][]string) ([]pathView, error) {
+func (g *API) pathViews(ctx context.Context, from string, chains [][]knowledge.Edge) ([]pathView, error) {
 	ids := map[string]bool{}
 	for _, ch := range chains {
-		for _, f := range ch {
-			ids[f] = true
+		for _, e := range ch {
+			ids[e.FactID] = true
 		}
 	}
-	rows, err := w.factRows(basic.SortedKeys(ids))
+	x, err := g.explorer(ctx)
 	if err != nil {
 		return nil, err
 	}
-	cited, err := w.cited(rows)
+	cited, err := x.FactsNamed(ctx, basic.SortedKeys(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -2131,14 +2121,14 @@ type pathStepView struct {
 }
 
 // pathSteps describes one chain, false when one of its facts or their ends is gone.
-func pathSteps(at string, chain []string, facts map[string]knowledge.Cited) ([]pathStepView, bool) {
+func pathSteps(at string, chain []knowledge.Edge, facts map[string]knowledge.Cited) ([]pathStepView, bool) {
 	steps := []pathStepView{}
-	for _, id := range chain {
-		f, ok := facts[id]
+	for _, e := range chain {
+		f, ok := facts[e.FactID]
 		if !ok || f.Subject == nil || f.Object == nil {
 			return nil, false
 		}
-		step := pathStepView{Fact: id, Subject: f.Subject.Name, Property: f.Property.Label, Object: f.Object.Name,
+		step := pathStepView{Fact: e.FactID, Subject: f.Subject.Name, Property: f.Property.Label, Object: f.Object.Name,
 			Forward: f.Subject.ID == at, Stance: f.AssertionStatus, Review: f.Review, Confidence: f.Confidence}
 		if at = f.Subject.ID; step.Forward {
 			at = f.Object.ID
