@@ -364,7 +364,7 @@ func By(ctx context.Context, a *commonv1.Author) *commonv1.Author {
 var codes = map[error]connect.Code{fault.ErrNotFound: connect.CodeNotFound,
 	fault.ErrInvalid: connect.CodeInvalidArgument, fault.ErrForbidden: connect.CodePermissionDenied,
 	fault.ErrConflict: connect.CodeFailedPrecondition, fault.ErrTooLarge: connect.CodeResourceExhausted,
-	fault.ErrUnavailable: connect.CodeUnavailable}
+	fault.ErrUnavailable: connect.CodeUnavailable, fault.ErrTimeout: connect.CodeDeadlineExceeded}
 
 // errHidden is all that a caller reads of an error nobody foresaw. The log has the error.
 var errHidden = errors.New("something went wrong on the server")
@@ -372,7 +372,7 @@ var errHidden = errors.New("something went wrong on the server")
 // told is the error that a caller reads: a refusal with its code, and nothing of an error that nobody foresaw, which
 // may quote the database.
 func told(ctx context.Context, procedure string, err error) error {
-	if errors.Is(err, fault.ErrUnavailable) {
+	if errors.Is(err, fault.ErrUnavailable) || errors.Is(err, fault.ErrTimeout) {
 		slog.WarnContext(ctx, "a call got no answer", "call", procedure, "err", err)
 	}
 	err = Coded(err)

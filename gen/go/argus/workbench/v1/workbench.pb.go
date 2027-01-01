@@ -117,6 +117,7 @@ type SearchAllRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Q             string                 `protobuf:"bytes,2,opt,name=q,proto3" json:"q,omitempty"`
+	TimeoutMs     int32                  `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"` // the most milliseconds it may take, up to 600000. The setting search.timeout_ms when it is 0
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -163,6 +164,13 @@ func (x *SearchAllRequest) GetQ() string {
 		return x.Q
 	}
 	return ""
+}
+
+func (x *SearchAllRequest) GetTimeoutMs() int32 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
 }
 
 type ListHistoryRequest struct {
@@ -311,10 +319,12 @@ const file_argus_workbench_v1_workbench_proto_rawDesc = "" +
 	"\x12GetOverviewRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"A\n" +
 	"\x11GetMetricsRequest\x12,\n" +
-	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"N\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"m\n" +
 	"\x10SearchAllRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\f\n" +
-	"\x01q\x18\x02 \x01(\tR\x01q\"\xa7\x01\n" +
+	"\x01q\x18\x02 \x01(\tR\x01q\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x03 \x01(\x05R\ttimeoutMs\"\xa7\x01\n" +
 	"\x12ListHistoryRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05layer\x18\x02 \x01(\tR\x05layer\x12\x1f\n" +

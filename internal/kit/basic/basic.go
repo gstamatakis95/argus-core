@@ -124,6 +124,21 @@ func Later(a, b time.Time) time.Time {
 	return b
 }
 
+// Spell says a duration in words: 2 minutes, 10 seconds or 500 milliseconds.
+func Spell(d time.Duration) string {
+	for _, u := range []struct {
+		one  time.Duration
+		name string
+	}{{time.Minute, "minute"}, {time.Second, "second"}} {
+		if n := d / u.one; n == 1 && d == u.one {
+			return "1 " + u.name
+		} else if n > 0 && d%u.one == 0 {
+			return fmt.Sprintf("%d %ss", n, u.name)
+		}
+	}
+	return fmt.Sprintf("%d milliseconds", d.Milliseconds())
+}
+
 // Sleep waits, or ends with the error of the context when that ends first.
 func Sleep(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)

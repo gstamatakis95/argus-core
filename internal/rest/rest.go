@@ -1159,7 +1159,8 @@ const serverFault = "something went wrong on the server"
 // statuses are the statuses of the kinds of refusals.
 var statuses = map[error]int{fault.ErrNotFound: http.StatusNotFound, fault.ErrInvalid: http.StatusBadRequest,
 	fault.ErrForbidden: http.StatusForbidden, fault.ErrConflict: http.StatusConflict,
-	fault.ErrTooLarge: http.StatusRequestEntityTooLarge, fault.ErrUnavailable: http.StatusServiceUnavailable}
+	fault.ErrTooLarge: http.StatusRequestEntityTooLarge, fault.ErrUnavailable: http.StatusServiceUnavailable,
+	fault.ErrTimeout: http.StatusGatewayTimeout}
 
 // classify maps an error to its status and detail.
 func classify(err error) (int, string) {

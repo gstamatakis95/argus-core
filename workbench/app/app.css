@@ -741,5 +741,6 @@ i.k.said { width: 2px; height: .75rem; background: var(--ink); } i.k.main.dot { 
 .search-page .find { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-bottom: 1rem; } .search-page .find > input { flex: 1 1 18rem; max-width: 44rem; }
 .search-page .cols { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem 2rem; align-items: start; } .search-page aside { position: sticky; top: 4rem; }
 .search-page [aria-busy=true] { opacity: .6; }
+.waiting { display: flex; align-items: center; gap: .75rem; margin: 0 0 .5rem; }
 .hits { list-style: none; margin: 0; padding: 0; max-width: 60rem; } .hits li { padding: .5rem 0; border-bottom: 1px solid var(--line-2); } .hits p { margin: .125rem 0; color: var(--ink-2); overflow-wrap: anywhere; } .hits .why { display: block; }
 @media (max-width: 900px) { .search-page .cols { grid-template-columns: minmax(0, 1fr); } .search-page aside { position: static; order: -1; } }
