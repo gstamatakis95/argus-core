@@ -193,8 +193,9 @@ func (k *Knowledge) ctx(ctx context.Context) context.Context {
 	return withDocs(ctx, k.docs)
 }
 
-// onto reads the ontology as of the context's view.
+// onto reads the ontology as of the context's view, in the scope of the domain, whatever scope the context names.
 func (k *Knowledge) onto(ctx context.Context) (Ontology, error) {
+	ctx = scope.With(ctx, k.st.Scope())
 	if o := onceIn(ctx, k.st.Scope()); o != nil {
 		return o.ontology(ctx, k.reg.Ontology)
 	}

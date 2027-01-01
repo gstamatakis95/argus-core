@@ -175,6 +175,64 @@ func TestNothingOfADeletedWorkspaceStays(t *testing.T) {
 	}
 }
 
+// TestARestartKeepsAutomations starts Argus again on a database whose automations are in another scope than the
+// standard one. Each is checked against the ontology of its own scope, so it stays live.
+func TestARestartKeepsAutomations(t *testing.T) {
+	ctx, o := context.Background(), Options{URL: dbtest.Database(t), Blobs: blob.NewMemory()}
+	o.Config.SecretsKeyFile = filepath.Join(t.TempDir(), "key")
+	d, err := Open(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Access.Operator = func(http.Header) bool { return true }
+	_, err = d.Access.CreateWorkspace(ctx, connect.NewRequest(&accessv1.CreateWorkspaceRequest{Id: "acme",
+		Name: "Acme"}))
+	if err != nil {
+		d.Close()
+		t.Fatal(err)
+	}
+	work(t, d)
+	before := automations(t, d)
+	d.Close()
+	if !slices.ContainsFunc(before, func(s string) bool { return strings.HasSuffix(s, " "+rules.Live+" ") }) {
+		t.Fatalf("no automation is live, so this test sees none paused: %q", before)
+	}
+	if d, err = Open(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	if err := d.ResumeRules(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after := automations(t, d); !slices.Equal(before, after) {
+		t.Errorf("the automations were\n%q and are\n%q", before, after)
+	}
+}
+
+// automations lists the automations outside the standard scope, each with its state and why it is paused.
+func automations(t *testing.T, d *Domains) []string {
+	t.Helper()
+	scopes, err := d.Search.Scopes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, s := range scopes[1:] {
+		r, err := d.Rules.For(t.Context(), s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := r.List(scope.With(t.Context(), s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range list {
+			out = append(out, fmt.Sprintf("%s/%s %s %s %s", s.Tenant, s.Namespace, x.ID, x.State, x.Note))
+		}
+	}
+	return out
+}
+
 // TestNothingOfADeletedNamespaceStays deletes a namespace that has the sample, a run of an answer test, a file and
 // a job that wait. Then it looks through every table of the database that says in which namespace its rows are. The
 // namespace beside it keeps its own.
