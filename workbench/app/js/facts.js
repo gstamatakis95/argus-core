@@ -242,10 +242,10 @@ export function FactsView({ query, graph }) {
           <td class="check"><input type="checkbox" disabled=${state.old} aria-label="Select this fact" checked=${sel.has(f.id)} onChange=${() => toggle(f.id)}/></td>
           <td class="cut">${f.subject ? html`<a class="name" href=${href("entities", f.subject.id)} title=${`${f.subject.name}, ${f.subject.class}`}>${f.subject.name}</a>` : html`<span class="faint">unknown</span>`}</td>
           <td class="cut"><a class="p" href=${href("ontology", f.property.id)} title="Open this property">${f.property.label}</a></td>
-          <td class="cut wide-cut">${f.object ? html`<a class="v" href=${href("entities", f.object.id)}>${f.object.name}</a>` : html`<span class="v" title=${factValue(f)}>${String(f.value ?? "")}</span>`}
+          <td class="cut wide-cut"><div class="fit">${f.object ? html`<a class="v" href=${href("entities", f.object.id)}>${f.object.name}</a>` : html`<span class="v" title=${factValue(f)}>${String(f.value ?? "")}</span>`}
             ${f.assertion_status !== "asserted" && html` <span class="tag ${f.assertion_status}" title=${STANCE[f.assertion_status]}>${f.assertion_status}</span>`}
             ${f.flagged && !gone && f.review === "UNREVIEWED" && html` <span class="tag flag" title="The agents were not sure about this one">needs a look</span>`}
-            ${word && html` <span class="tag" title=${help}>${word}</span>`} <${Held} f=${f}/></td>
+            ${word && html` <span class="tag" title=${help}>${word}</span>`} <${Held} f=${f}/></div></td>
           <td class="num dim since">${f.valid_from ? f.valid_from.slice(0, 10) : ""}</td>
           <td class="r num" title=${f.evidence_count ? null : f.suggested_by ? "No source quote" : "Entered by a person"}>${f.evidence_count || ""}</td>
           <td>${f.origin === "agent" ? html`<${Conf} value=${f.confidence}/>` : html`<span class="faint small">${f.origin === "suggested" ? "accepted" : "by hand"}</span>`}</td>

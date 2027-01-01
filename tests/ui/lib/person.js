@@ -278,4 +278,13 @@ module.exports = async (run, { as = "Maria Keller", fine = /status of 4/ } = {})
   console.log(failed ? `${failed} check(s) failed` : "all checks passed")
   process.exit(failed ? 1 : 0)
 }
+// How many parts of a list run under the pane beside it, in a window of that width.
+module.exports.under = async (page, width) => {
+  await page.setViewportSize({ width, height: 900 })
+  await page.locator(".beside .pane").waitFor()
+  return page.evaluate(() => {
+    const pane = document.querySelector(".beside .pane").getBoundingClientRect().left
+    return [...document.querySelectorAll(".beside .slim table, .beside .slim th")].filter(e => e.getBoundingClientRect().right > pane).length
+  })
+}
 module.exports.bar = bar

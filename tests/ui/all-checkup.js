@@ -38,6 +38,8 @@ async function checkup({ rpc, page, open, here, button, press, says, leads, link
   await links(() => open("checkup"))
   await open("checkup")
   await check("the first problem is open beside the list", async () => (await pane.innerText()).includes(await rows.first().locator("td").first().innerText()))
+  await check("the list keeps clear of the pane in a narrow window", async () => await person.under(page, 1240) === 0)
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.keyboard.press("j")
   await check("the next one is a key away", async () => await rows.nth(1).getAttribute("aria-current") === "true")
   await page.keyboard.press("k")

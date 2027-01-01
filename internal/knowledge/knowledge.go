@@ -692,10 +692,13 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 	*knowledgev1.WriteFactsResponse, error) {
 	origin, author := originOf(m.GetAuthor(), "pipeline")
 	origin = access.HandOf(ctx, origin)
+	if err := k.stays(ctx, m.GetFacts()); err != nil {
+		return nil, err
+	}
 	out := &knowledgev1.WriteFactsResponse{}
 	ids := map[string]string{}
 	for _, e := range m.GetEntities() {
-		id, _, err := k.ResolveEntity(ctx, NewEntity{ID: e.GetId(), ClassID: e.GetClassIri(), Name: e.GetName(),
+		id, err := k.resolveFor(ctx, NewEntity{ID: e.GetId(), ClassID: e.GetClassIri(), Name: e.GetName(),
 			Aliases: e.GetAliases(), Origin: origin, Author: author, ValidFrom: dateOf(e.GetValidity().GetFrom()),
 			ValidTo: dateOf(e.GetValidity().GetTo())})
 		if err != nil {
@@ -725,6 +728,41 @@ func (k *Knowledge) writeFacts(ctx context.Context, m *knowledgev1.WriteFactsReq
 	out.MergedDuplicates = int32(res["resolution"]["merged"])
 	out.Contradictions = int32(res["contradiction"]["retired"] + res["contradiction"]["asked"])
 	return out, nil
+}
+
+// stays refuses facts of an agent under a property that is being phased out, before any of them is written.
+func (k *Knowledge) stays(ctx context.Context, facts []*knowledgev1.Fact) error {
+	if !access.ByAgent(ctx) {
+		return nil
+	}
+	o, err := k.onto(ctx)
+	if err != nil {
+		return err
+	}
+	for _, f := range facts {
+		p, _ := o.Property(f.GetPropertyIri())
+		if err := Stays(ctx, p.Leaves); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// resolveFor finds or adds an entity that a caller names. An agent adds none to a class that is being phased out.
+func (k *Knowledge) resolveFor(ctx context.Context, e NewEntity) (string, error) {
+	id, err := k.existing(ctx, e)
+	if err != nil || id != "" {
+		return id, err
+	}
+	o, err := k.onto(ctx)
+	if err != nil {
+		return "", err
+	}
+	c, _ := o.Class(e.ClassID)
+	if err := Stays(ctx, c.Leaves); err != nil {
+		return "", err
+	}
+	return k.AddEntity(ctx, e)
 }
 
 // factIn reads a fact message as a fact to write, its entities mapped to the resolved ids.
@@ -1153,7 +1191,8 @@ type Class struct {
 	Origin     string
 	Locked     bool
 	MergedInto string
-	Fixed      bool // a fixed list: only a person adds an entity
+	Fixed      bool   // a fixed list: only a person adds an entity
+	Leaves     string // why it is being phased out and what to take instead, empty when it stays
 }
 
 // Property is one property of the ontology.
@@ -1171,6 +1210,7 @@ type Property struct {
 	Origin      string
 	Locked      bool
 	MergedInto  string
+	Leaves      string // why it is being phased out and what to take instead, empty when it stays
 }
 
 // Ontology answers class and property lookups and subsumption, as of the context's point of view.
@@ -1650,7 +1690,9 @@ func (v OntologyView) Class(id string) (Class, bool) {
 	if !ok {
 		return Class{}, false
 	}
-	return classOf(c), true
+	out := classOf(c)
+	out.Leaves = v.O.Instead(id)
+	return out, true
 }
 
 // Property returns a property by id.
@@ -1659,7 +1701,9 @@ func (v OntologyView) Property(id string) (Property, bool) {
 	if !ok {
 		return Property{}, false
 	}
-	return propertyOf(p), true
+	out := propertyOf(p)
+	out.Leaves = v.O.Instead(id)
+	return out, true
 }
 
 // Classes lists the ids of the classes in use.

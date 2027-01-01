@@ -407,6 +407,17 @@ table.list td.r, table.list th.r { text-align: right; }
 .toast button { border: 0; padding: 0; background: none; color: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .help { font-size: var(--t-sm); color: var(--ink-2); }
 
+/* a long value gives way to the words after it, since "negated" turns its meaning round */
+table.list .fit { display: flex; align-items: center; gap: .25rem; } .fit > * { flex: none; } .fit > .v { flex: 0 1 auto; min-width: 3rem; overflow: hidden; text-overflow: ellipsis; }
+/* beside the pane the long texts share what the other columns leave, so that a list is never wider than its place */
+@media (min-width: 1181px) {
+  .beside table.list .cut, .beside table.list .whys { max-width: 0; width: 20%; } .beside table.list .wide-cut { width: 36%; } .beside table.queue .cut, .beside table.queue .whys { width: 40%; }
+}
+@media (min-width: 1181px) and (max-width: 1400px) {
+  .beside { grid-template-columns: minmax(0, 1fr) 22rem; }
+  /* the quotes in the pane say how many sources there are */
+  .beside table.facts :is(th, td):nth-child(6) { display: none; }
+}
 @media (max-width: 1180px) {
   .onto { grid-template-columns: 12.5rem minmax(0, 1fr); height: auto; }
   .onto .map { height: 28.75rem; }

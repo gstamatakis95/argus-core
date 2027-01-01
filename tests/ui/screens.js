@@ -7,7 +7,7 @@
 //
 // Needs Node 18+ and Playwright.
 const { chromium } = require("playwright")
-const { bar } = require("./lib/person.js")
+const { bar, under } = require("./lib/person.js")
 const fs = require("fs")
 const path = require("path")
 
@@ -71,6 +71,19 @@ async function main() {
     }
   }
   await Promise.all([walk(page, "laptop"), walk(phone, "phone")])
+
+  // ---- a list beside its pane, in windows where both just fit ----
+  for (const width of [1190, 1240, 1440]) {
+    for (const place of ["facts", "entities", "review", "sources"]) {
+      await open(page, place)
+      check(`${place} keeps clear of its pane at ${width} px`, await under(page, width) === 0)
+    }
+  }
+  await page.setViewportSize({ width: 1240, height: 900 })
+  await open(page, "facts")
+  const clipped = await page.evaluate(() => [...document.querySelectorAll("table.facts .tag.negated")].filter(t => t.getBoundingClientRect().right > t.closest("td").getBoundingClientRect().right).length)
+  check("no fact hides that it is negated", clipped === 0, `${clipped} do`)
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // ---- an address without a screen ----
   await page.goto(`${base}/#/nowhere`)
