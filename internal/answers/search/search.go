@@ -640,6 +640,9 @@ func (p *plan) rows(cands []candidate) []map[string]any {
 		if p.req.Vectors {
 			row["vector"] = c.doc.Vector()
 		}
+		if p.req.Vectors {
+			row["vector"] = c.doc.Vector()
+		}
 		out = append(out, row)
 	}
 	return out
