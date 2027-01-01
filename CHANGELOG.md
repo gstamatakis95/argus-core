@@ -4,6 +4,13 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Tune how search walks the graph
+
+- **Choose how many links a search follows, and what counts how much**, for one question or search, or as the standard of a namespace: links to follow, links out of each thing, where it starts, how much closeness counts, words or meaning, what is left out when it is far, and how many results each method brings. [The guide](docs/pages/ask-and-search.html#tune-the-search)
+- **New screen Search**, beside Ask. It ranks everything for a text, and says for each result how many links away it is and why it is there. The box in the bar leads to it.
+- `SearchRequest`, `AskRequest` and the runs of answer tests take one `ranking` with all of it, and so do the agent tools `search`, `search_facts` and `ask_graph`. `SearchService/Rankings` lists the recipes with their values.
+- The agent tool `neighbours` goes up to three links.
+
 ### A new look
 
 - **The workbench has a new design.** One slim bar replaces the menu at the left and the rows of tabs. It holds a menu with all places in six groups, the screens of the place you are in, the namespace, the search, the day and your own list. All of the window is for your data. [Designing the workbench](docs/pages/design.html#look)
@@ -110,6 +117,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### Upgrading
 
+- **In a search request, `recipe`, `reranker` and `vector_weight` stand inside `ranking`**, as in a question. The old fields are refused by name. `Suggest` no longer lists recipes and rerankers, `SearchService/Rankings` does.
 - **Automations are carried over** when they say what the form can say: kinds of change, one class and property, simple conditions, waits, and calls with values in their texts. Any other is paused with a note, and the workbench shows its old text so that you can write it again. Look at the list of automations after the upgrade. The actions have shorter names, `log` in place of `log:1.0.0@default`.
 - **Alignments are not carried over.** Export them as SSSOM from v0.3.0 first when you need them. Argus leaves the schema `align` in the database, but does not read it, and does not empty it when a namespace is deleted. `DROP SCHEMA align CASCADE` removes it.
 - **Take `vocabularies`, `settings.align`, `discovery: {name: profile}` and `tree_block` out of `argus.yaml`.** The start names what it does not know. In the settings of namespaces they go by themselves.

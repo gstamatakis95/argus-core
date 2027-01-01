@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/answers/search/searchtest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -152,7 +153,7 @@ func TestSearchAtAPastPointOfTransactionTime(t *testing.T) {
 	}
 	found := func(q string, w search.When) []string {
 		rows := must(t, b, search.Request{Q: q, Kinds: []string{"entities"}, Mode: "lexical", When: w,
-			Recipe: "flat"})["results"].([]map[string]any)
+			Ranking: &settingsv1.Ranking{Recipe: new("flat")}})["results"].([]map[string]any)
 		var ids []string
 		for _, r := range rows {
 			ids = append(ids, r["id"].(string))
@@ -202,7 +203,7 @@ func TestAStoreWithoutHistoryLeavesLaterDocumentsOut(t *testing.T) {
 	_, b := open(t)
 	count := func(w search.When) int {
 		rows := must(t, b, search.Request{Q: "juniper retail", Kinds: []string{"chunks", "documents"}, When: w,
-			Recipe: "flat", Limit: 50})["results"].([]map[string]any)
+			Ranking: &settingsv1.Ranking{Recipe: new("flat")}, Limit: 50})["results"].([]map[string]any)
 		return len(rows)
 	}
 	if n := count(search.When{ValidAt: "2001-01-01"}); n != 0 {
@@ -231,8 +232,8 @@ func TestSearchRefusesDatesOffTheCalendar(t *testing.T) {
 // named tells whether a lexical search finds an entity.
 func named(t *testing.T, b *search.Bound, q, id string, w search.When) bool {
 	t.Helper()
-	rows := must(t, b, search.Request{Q: q, Kinds: []string{"entities"}, Mode: "lexical", Recipe: "flat",
-		When: w})["results"].([]map[string]any)
+	rows := must(t, b, search.Request{Q: q, Kinds: []string{"entities"}, Mode: "lexical",
+		Ranking: &settingsv1.Ranking{Recipe: new("flat")}, When: w})["results"].([]map[string]any)
 	return slices.ContainsFunc(rows, func(r map[string]any) bool { return r["id"] == id })
 }
 
@@ -420,3 +421,72 @@ func TestARefreshIsNotHeldUpByASlowWrite(t *testing.T) {
 }
 
 // Tests of facts about things that nothing links to what a question names, and of the passages that places are in.
+
+// ranked opens the gold graph for searches with a ranking, and gives the name of one of its entities.
+func ranked(t *testing.T) (*search.Bound, context.Context, string) {
+	t.Helper()
+	env := searchtest.Load(t)
+	svc := search.New(search.Options{Knowledge: env.K, Registry: search.StaticRegistry{S: env.Schema},
+		Docs: env.Library})
+	b, err := svc.For(env.Ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ents, err := env.K.Store().Rows(env.Ctx, knowledge.Entities, store.Query{})
+	if err != nil || len(ents) == 0 {
+		t.Fatal(len(ents), err)
+	}
+	return b, env.Ctx, store.Str(ents[0], "name")
+}
+
+// TestARankingTunesTheWalk sets each part of a ranking for one search: the request wins over the recipe, and what it
+// does not name stays.
+func TestARankingTunesTheWalk(t *testing.T) {
+	b, ctx, name := ranked(t)
+	find := func(k *settingsv1.Ranking) (found, anchors int, methods []string, used *settingsv1.Ranking) {
+		t.Helper()
+		res, err := b.Search(ctx, search.Request{Q: name, Kinds: []string{"entities"},
+			Limit: 200, Trace: true, Ranking: k})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := res["trace"].(map[string]any)
+		for _, r := range tr["retrievers"].([]map[string]any) {
+			methods = append(methods, r["retriever"].(string))
+		}
+		return len(res["results"].([]map[string]any)), len(res["anchors"].([]map[string]any)), methods,
+			tr["ranking"].(*settingsv1.Ranking)
+	}
+	one := new(int32(1))
+	near, from, _, used := find(&settingsv1.Ranking{MaxHops: new(int32(0)), Anchors: one})
+	if near != 1 || from != 1 || used.GetMaxHops() != 0 || used.GetFanOut() != 50 || used.GetRecipe() != "default" {
+		t.Errorf("without a hop: %d from %d, %v", near, from, used)
+	}
+	far, _, methods, _ := find(&settingsv1.Ranking{MaxHops: new(int32(6)), Anchors: one})
+	if far <= near || slices.Contains(methods, "graph") {
+		t.Errorf("six hops find %d, none %d, %v", far, near, methods)
+	}
+	if narrow, _, _, _ := find(&settingsv1.Ranking{MaxHops: one, Anchors: one, FanOut: one}); narrow > 2 {
+		t.Errorf("one link out of one entity reaches %d", narrow)
+	}
+	if _, from, _, _ := find(&settingsv1.Ranking{Anchors: new(int32(0))}); from != 0 {
+		t.Errorf("starts from %d", from)
+	}
+	if all, _, _, _ := find(&settingsv1.Ranking{MaxHops: new(int32(0)), KeepNear: new("none")}); all <= near {
+		t.Errorf("nothing is left out, and %d are found", all)
+	}
+	if _, _, m, _ := find(&settingsv1.Ranking{GraphWeight: new(0.5)}); !slices.Contains(m, "graph") {
+		t.Errorf("being close does not count: %v", m)
+	}
+}
+
+// TestARankingOutOfRange refuses values that no search can have.
+func TestARankingOutOfRange(t *testing.T) {
+	b, ctx, _ := ranked(t)
+	for _, k := range []*settingsv1.Ranking{{MaxHops: new(int32(7))}, {FanOut: new(int32(0))}, {KeepNear: new("x")},
+		{GraphWeight: new(3.0)}, {Candidates: new(int32(0))}, {Recipe: new("x")}, {VectorWeight: new(math.NaN())}} {
+		if _, err := b.Search(ctx, search.Request{Q: "x", Ranking: k}); !errors.Is(err, fault.ErrInvalid) {
+			t.Errorf("%v: %v", k, err)
+		}
+	}
+}

@@ -696,6 +696,7 @@ var (
 	Contradicts = []string{"rules", "model", "off"}
 	Summaries   = []string{"template", "model", "off"}
 	ReadNew     = []string{"uploads", "all", "none"}
+	KeepNear    = []string{"none", "entities", "all"}
 )
 
 // Validate reports every problem with the set fields of st, joined, nil settings are valid.
@@ -772,6 +773,12 @@ func validateSearch(s *settingsv1.Search) []error {
 	}
 	errs = append(errs, inRange("search.max_hops", s.MaxHops, 0, 6)...)
 	errs = append(errs, inRange("search.fan_out", s.FanOut, 1, 1000)...)
+	errs = append(errs, inRange("search.anchors", s.Anchors, 0, 20)...)
+	errs = append(errs, inRange("search.candidates", s.Candidates, 1, 200)...)
+	errs = append(errs, oneOf("search.keep_near", s.KeepNear, KeepNear)...)
+	if w := s.GetGraphWeight(); !(w >= 0 && w <= 2) {
+		errs = append(errs, errors.New("search.graph_weight must be between 0 and 2"))
+	}
 	errs = append(errs, inRange("search.limit", s.Limit, 1, 500)...)
 	return errs
 }

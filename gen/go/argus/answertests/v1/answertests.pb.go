@@ -17,6 +17,7 @@ package answertestsv1
 import (
 	v11 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/ask/v1"
 	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	v12 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -818,7 +819,7 @@ type AskOptions struct {
 	Mode          v11.AnswerMode         `protobuf:"varint,1,opt,name=mode,proto3,enum=argus.ask.v1.AnswerMode" json:"mode,omitempty"`
 	Include       *v11.Include           `protobuf:"bytes,2,opt,name=include,proto3" json:"include,omitempty"`
 	Limits        *v11.Limits            `protobuf:"bytes,3,opt,name=limits,proto3" json:"limits,omitempty"` // without a budget_usd, which the run has
-	Ranking       *v11.Ranking           `protobuf:"bytes,4,opt,name=ranking,proto3" json:"ranking,omitempty"`
+	Ranking       *v12.Ranking           `protobuf:"bytes,4,opt,name=ranking,proto3" json:"ranking,omitempty"`
 	Today         string                 `protobuf:"bytes,5,opt,name=today,proto3" json:"today,omitempty"` // the day (YYYY-MM-DD) that counts as today, for old documents. Empty is the day of the run
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -875,7 +876,7 @@ func (x *AskOptions) GetLimits() *v11.Limits {
 	return nil
 }
 
-func (x *AskOptions) GetRanking() *v11.Ranking {
+func (x *AskOptions) GetRanking() *v12.Ranking {
 	if x != nil {
 		return x.Ranking
 	}
@@ -2789,7 +2790,7 @@ var File_argus_answertests_v1_answertests_proto protoreflect.FileDescriptor
 
 const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\n" +
-	"&argus/answertests/v1/answertests.proto\x12\x14argus.answertests.v1\x1a\x16argus/ask/v1/ask.proto\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa0\x02\n" +
+	"&argus/answertests/v1/answertests.proto\x12\x14argus.answertests.v1\x1a\x16argus/ask/v1/ask.proto\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa0\x02\n" +
 	"\aDataset\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -2859,13 +2860,13 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"started_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
 	"\vfinished_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"finishedAt\x122\n" +
-	"\x03ask\x18\x12 \x01(\v2 .argus.answertests.v1.AskOptionsR\x03ask\"\xe0\x01\n" +
+	"\x03ask\x18\x12 \x01(\v2 .argus.answertests.v1.AskOptionsR\x03ask\"\xe5\x01\n" +
 	"\n" +
 	"AskOptions\x12,\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x18.argus.ask.v1.AnswerModeR\x04mode\x12/\n" +
 	"\ainclude\x18\x02 \x01(\v2\x15.argus.ask.v1.IncludeR\ainclude\x12,\n" +
-	"\x06limits\x18\x03 \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x12/\n" +
-	"\aranking\x18\x04 \x01(\v2\x15.argus.ask.v1.RankingR\aranking\x12\x14\n" +
+	"\x06limits\x18\x03 \x01(\v2\x14.argus.ask.v1.LimitsR\x06limits\x124\n" +
+	"\aranking\x18\x04 \x01(\v2\x1a.argus.settings.v1.RankingR\aranking\x12\x14\n" +
 	"\x05today\x18\x05 \x01(\tR\x05today\"\xdd\x01\n" +
 	"\bCitation\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
@@ -3111,7 +3112,7 @@ var file_argus_answertests_v1_answertests_proto_goTypes = []any{
 	(v11.AnswerMode)(0),             // 41: argus.ask.v1.AnswerMode
 	(*v11.Include)(nil),             // 42: argus.ask.v1.Include
 	(*v11.Limits)(nil),              // 43: argus.ask.v1.Limits
-	(*v11.Ranking)(nil),             // 44: argus.ask.v1.Ranking
+	(*v12.Ranking)(nil),             // 44: argus.settings.v1.Ranking
 	(*v1.Scope)(nil),                // 45: argus.common.v1.Scope
 }
 var file_argus_answertests_v1_answertests_proto_depIdxs = []int32{
@@ -3133,7 +3134,7 @@ var file_argus_answertests_v1_answertests_proto_depIdxs = []int32{
 	41, // 15: argus.answertests.v1.AskOptions.mode:type_name -> argus.ask.v1.AnswerMode
 	42, // 16: argus.answertests.v1.AskOptions.include:type_name -> argus.ask.v1.Include
 	43, // 17: argus.answertests.v1.AskOptions.limits:type_name -> argus.ask.v1.Limits
-	44, // 18: argus.answertests.v1.AskOptions.ranking:type_name -> argus.ask.v1.Ranking
+	44, // 18: argus.answertests.v1.AskOptions.ranking:type_name -> argus.settings.v1.Ranking
 	10, // 19: argus.answertests.v1.Answer.citations:type_name -> argus.answertests.v1.Citation
 	0,  // 20: argus.answertests.v1.CheckResult.verdict:type_name -> argus.answertests.v1.Verdict
 	0,  // 21: argus.answertests.v1.Correction.verdict:type_name -> argus.answertests.v1.Verdict
