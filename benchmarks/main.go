@@ -1315,7 +1315,7 @@ func runDates(ctx context.Context, j *job) (M, error) {
 		}
 		results = append(results, r)
 	}
-	res := M{"backend": be.Name(), "results": results}
+	res := M{"backend": be.Name(ctx), "results": results}
 	unusable.Into(res)
 	return res, nil
 }

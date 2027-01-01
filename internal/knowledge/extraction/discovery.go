@@ -649,7 +649,7 @@ func (d *Discovery) Run(ctx context.Context, docIDs []string, runID, author stri
 		return nil, d.err
 	}
 	return d.proposer().propose(ctx, o, d.Ops(ctx, o), proposal{algorithm: "evidence", documents: len(docIDs),
-		runID: runID, author: author, stats: d.stats()})
+		runID: runID, author: author, stats: d.stats(ctx)})
 }
 
 // proposer is what records this discovery's proposals.
@@ -658,8 +658,9 @@ func (d *Discovery) proposer() *proposer {
 }
 
 // stats are the figures of the reading.
-func (d *Discovery) stats() map[string]any {
-	out := map[string]any{"dropped_ungrounded": d.dropped(), "facts_seen": d.factsSeen(), "backend": d.backend.Name()}
+func (d *Discovery) stats(ctx context.Context) map[string]any {
+	out := map[string]any{"dropped_ungrounded": d.dropped(), "facts_seen": d.factsSeen(),
+		"backend": d.backend.Name(ctx)}
 	if d.report != nil {
 		out["consensus"] = d.report
 	}

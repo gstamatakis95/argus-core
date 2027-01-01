@@ -1105,7 +1105,7 @@ func PredictParents(ctx context.Context, be extraction.Backend, types []string, 
 	error) {
 	pp, ok := be.(ParentProposer)
 	if !ok {
-		return nil, nil, fmt.Errorf("backend %s cannot propose parents (llms4ol needs a model backend)", be.Name())
+		return nil, nil, fmt.Errorf("backend %s cannot propose parents (llms4ol needs a model backend)", be.Name(ctx))
 	}
 	votes := map[Pair]int{}
 	single := make([]int, samples)
@@ -2207,7 +2207,7 @@ func Run(ctx context.Context, env *pipeline.Env, name string, be pipeline.Backen
 		return nil, "", err
 	}
 	b := be()
-	res["benchmark"], res["split"], res["setting"], res["backend"] = name, o.Split, o.Setting, b.Name()
+	res["benchmark"], res["split"], res["setting"], res["backend"] = name, o.Split, o.Setting, b.Name(ctx)
 	res["seed"], res["code"], res["license"] = o.Seed, gitHead(ctx), spec.License
 	res["seconds"], res["usage"], res["failures"] = basic.Round(time.Since(t0).Seconds(), 1), b.Usage(), []any{}
 	unusable.Into(res)
@@ -2348,7 +2348,7 @@ type labels struct {
 }
 
 // Name names the reader.
-func (l *labels) Name() string { return "labels" }
+func (l *labels) Name(context.Context) string { return "labels" }
 
 // NeedsLexiconPasses is false: the labels do not change from one reading to the next.
 func (l *labels) NeedsLexiconPasses() bool { return false }

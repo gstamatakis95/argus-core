@@ -405,9 +405,9 @@ func (c *clock) take(doc string) map[string]time.Duration {
 }
 
 // readingOf is what became of the facts of a document, from the counters of the run before and after it.
-func (pp *population) readingOf(dx *DocExtraction, before map[string]int) *extractionv1.Reading {
+func (pp *population) readingOf(ctx context.Context, dx *DocExtraction, before map[string]int) *extractionv1.Reading {
 	n := func(k string) int32 { return int32(pp.stats[k] - before[k]) }
-	out := &extractionv1.Reading{At: store.Now(), Reader: pp.be.Name(), Pieces: int32(dx.Pieces),
+	out := &extractionv1.Reading{At: store.Now(), Reader: pp.be.Name(ctx), Pieces: int32(dx.Pieces),
 		Read: int32(len(dx.Facts) + dx.Dropped), NotInText: int32(dx.Dropped),
 		NoPlace: n("unmapped_facts") + n("unresolved_facts"), Known: n("support_added"), Usable: n("committed"),
 		Waiting: max(0, n("queued")), Flagged: max(0, n("flagged")), Refused: n("rule_blocked")}
@@ -482,7 +482,7 @@ func (pp *population) Run(ctx context.Context, docIDs []string, runID string) (m
 	for k, v := range pp.stats {
 		out[k] = v
 	}
-	out["ontology_version"], out["backend"] = o.VersionString(), pp.be.Name()
+	out["ontology_version"], out["backend"] = o.VersionString(), pp.be.Name(ctx)
 	if len(pp.failed) > 0 {
 		out["failed_documents"] = basic.Anys(pp.failed)
 	}
@@ -643,7 +643,7 @@ func (pp *population) mark(ctx context.Context, dx *DocExtraction, before map[st
 		return err
 	}
 	if k, ok := pp.docs.(keeper); ok {
-		return k.KeepReading(ctx, dx.DocID, pp.readingOf(dx, before))
+		return k.KeepReading(ctx, dx.DocID, pp.readingOf(ctx, dx, before))
 	}
 	return nil
 }
@@ -3476,7 +3476,7 @@ func NewHeuristic() *Heuristic {
 }
 
 // Name names the backend.
-func (h *Heuristic) Name() string { return "heuristic-v1" }
+func (h *Heuristic) Name(context.Context) string { return "heuristic-v1" }
 
 // NeedsLexiconPasses is true: it learns type words from the corpus, then re-reads with them.
 func (h *Heuristic) NeedsLexiconPasses() bool { return true }
