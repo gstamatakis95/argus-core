@@ -54,6 +54,7 @@ type Options struct {
 	N      int                   // texts of a set, 0 for the standard
 	Set    string                // one set, empty for all
 	Log    func(string)
+	URL    string // the database of the overviews, one in memory when empty. It keeps the texts when it is Postgres
 }
 
 // set is a set of texts, with what a person would ask to have them labelled by.
@@ -208,7 +209,11 @@ func (o Options) open(ctx context.Context, s set) (*place, error) {
 		gw.Register(own)
 	}
 	var err error
-	p.Domains, err = core.Open(ctx, core.Options{URL: fmt.Sprintf("memory://labelling%d", opened.Add(1)),
+	where := o.URL
+	if where == "" || where == "memory://" {
+		where = fmt.Sprintf("memory://labelling%d", opened.Add(1))
+	}
+	p.Domains, err = core.Open(ctx, core.Options{URL: where,
 		Config: o.Config, LLM: &llmgateway.Domain{Gateway: gw, Handler: &llmgateway.Handler{Gateway: gw}}})
 	return p, err
 }

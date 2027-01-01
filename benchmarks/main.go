@@ -1282,7 +1282,7 @@ func runOverviews(ctx context.Context, j *job) (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	return labelling.RunOverviews(ctx, labelling.Options{Config: c, N: j.opt.n, Log: j.log})
+	return labelling.RunOverviews(ctx, labelling.Options{Config: c, N: j.opt.n, Log: j.log, URL: j.opt.db})
 }
 
 // runRecords sorts invented records.
