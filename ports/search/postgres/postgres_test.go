@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -387,6 +388,25 @@ func TestTogether(t *testing.T) {
 func TestAwayIsNoFaultOfArgus(t *testing.T) {
 	_, err := Open(t.Context(), "postgres://argus:argus@127.0.0.1:1/argus?sslmode=disable", "")
 	if !errors.Is(err, fault.ErrUnavailable) || fault.Says(err) != isAway || err.Error() == isAway {
+		t.Error(err)
+	}
+}
+
+// TestACallerWhoStopsWaiting checks that a search ends with its context, and that the caller reads that as it is.
+func TestACallerWhoStopsWaiting(t *testing.T) {
+	x, _ := opened(t)
+	put(t, x, "facts", search.Doc{"id": "f1", "text": "Acme uses the Summit plan"})
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	err := x.raw(ctx, here, func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "SELECT pg_sleep(20)")
+		return err
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, fault.ErrUnavailable) {
+		t.Error(err)
+	}
+	if _, err := x.Rank(ctx, here, search.Query{Kind: "facts", Text: "summit", Size: 5}); !errors.Is(err,
+		context.DeadlineExceeded) || errors.Is(err, fault.ErrUnavailable) {
 		t.Error(err)
 	}
 }

@@ -21,7 +21,7 @@
 <li><strong>Words.</strong> The full text search of Postgres finds the documents that have a word of the question. They are ordered with <strong>BM25</strong>: a rare word counts more than a common one, a word that comes again counts a little more, and a long text loses a little. Postgres does not know how rare a word is, so Argus counts for each namespace in how many documents every word is. No other namespace or workspace has any influence.</li>
 <li><strong>The rarest words choose.</strong> Ranking costs time for every document that is looked at. So the rarest words of the question choose which documents are ranked, and all of its words say how. More words choose as long as those left out could still change the result. In a namespace with more than 2,000 documents, a word that most of them have chooses nothing by itself, unless a filter is set or the question has no other word.</li>
 <li><strong>Names and phrases.</strong> Of the best documents, those with the words in their name or title move up, and so do those with the words in a row.</li>
-<li><strong>Meaning.</strong> The extension pgvector finds the nearest vectors with an index of the kind <strong>HNSW</strong>. When a filter leaves 2,000 documents or fewer, all of them are compared and no index is needed, so a narrow question still gets a full list.</li>
+<li><strong>Meaning.</strong> The extension pgvector finds the nearest vectors with an index of the kind <strong>HNSW</strong>. When a filter or a small namespace leaves 10,000 documents or fewer, all of them are compared and no index is needed, so a narrow question still gets a full list.</li>
 </ol>
 <p>Each step reads an index of Postgres, and none reads a whole table to find a few rows:</p>
 <table>

@@ -349,26 +349,24 @@ type Secrets struct {
 	APIToken    string
 }
 
-// Load reads the file and the environment. Without a name it reads File when there is one. Search is in the
-// database unless the file says otherwise, or the database is in memory and search with it.
+// Load reads the file and the environment. Without a name it reads File when there is one.
 func Load(name string, set []string) (Config, Secrets, error) {
 	var c Config
 	if err := Decode(name, set, &c); err != nil {
 		return c, Secrets{}, err
 	}
 	s, err := c.Complete()
-	if c.SearchURL == "" && s.DatabaseURL != "" && !strings.HasPrefix(s.DatabaseURL, "memory:") {
-		c.SearchURL = DatabaseSearch
-	}
 	return c, s, err
 }
 
 // Complete checks a decoded value and adds what the environment holds: the credentials, and Anthropic with all of its
-// models when the variable of its key is set and the file registers no provider of that kind.
+// models when the variable of its key is set and the file registers no provider of that kind. Search is in the database
+// unless the file says otherwise.
 func (c *Config) Complete() (Secrets, error) {
 	if err := c.check(); err != nil {
 		return Secrets{}, err
 	}
+	c.SearchURL = cmp.Or(c.SearchURL, DatabaseSearch)
 	m := &c.Models
 	listed := slices.ContainsFunc(m.Providers, func(p Provider) bool {
 		return p.Kind == Anthropic || p.Name == Anthropic

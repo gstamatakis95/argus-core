@@ -70,7 +70,7 @@ func schemaOf(name string, format int) string {
 func Open(ctx context.Context, url, name string) (*Index, error) {
 	d, err := pg.Open(ctx, url, Schema(name))
 	if err != nil {
-		return nil, away(err)
+		return nil, away(ctx, err)
 	}
 	x := &Index{db: d, ext: map[string]string{}, sizes: map[string]bool{}}
 	if err := x.setup(ctx, name); err != nil {
@@ -92,8 +92,12 @@ func (x *Index) Drop(ctx context.Context) error { return x.db.Drop(ctx) }
 // isAway is what a caller reads when Postgres does not answer.
 const isAway = "search does not answer right now, try again in a moment"
 
-// away says so when an error means that Postgres was not reached or is going down.
-func away(err error) error {
+// away says so when an error means that Postgres was not reached or is going down. A caller who stopped waiting gets
+// the error as it is.
+func away(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return err
+	}
 	var never *pgconn.ConnectError
 	var refused *pgconn.PgError
 	if errors.As(err, &never) || errors.As(err, &refused) && strings.HasPrefix(refused.Code, "57P") ||
@@ -225,7 +229,7 @@ func quote(name string) string { return pgx.Identifier{name}.Sanitize() }
 
 // raw runs fn in a transaction of a scope.
 func (x *Index) raw(ctx context.Context, s search.Scope, fn func(ctx context.Context, tx pgx.Tx) error) error {
-	return away(x.db.Raw(ctx, s, fn))
+	return away(ctx, x.db.Raw(ctx, s, fn))
 }
 
 // The longest vectors that pgvector has an index for, as single and as half precision. Longer ones are compared one by
@@ -837,12 +841,13 @@ func (x *Index) Keep(ctx context.Context, s search.Scope, layer string, st searc
 
 // The floor of a vector match, and how much of each list is read.
 const (
-	floor    = 0.15 // the cosine that a match must be above, that of core's in-process index
-	wider    = 3    // how many times the asked results are looked at before names and phrases put them in order
-	leastEf  = 200  // how many near vectors the index keeps in view, at least
-	mostEf   = 1000 // and at most, which is all that pgvector takes
-	mostPool = 2000 // the most documents that are put in order
-	few      = 2000 // up to how many candidates have their vectors compared one by one, without an index
+	floor    = 0.15   // the cosine that a match must be above, that of core's in-process index
+	wider    = 3      // how many times the asked results are looked at before names and phrases put them in order
+	leastEf  = 200    // how many near vectors the index keeps in view, at least
+	mostEf   = 1000   // and at most, which is all that pgvector takes
+	mostPool = 2000   // the most documents that are put in order
+	large    = 2000   // from how many documents on a namespace leaves out words that most of them have
+	few      = 10_000 // up to how many candidates have their vectors compared one by one, without an index
 )
 
 // statement is a query under construction.
@@ -1211,7 +1216,7 @@ func (x *Index) lexical(ctx context.Context, tx pgx.Tx, s search.Scope, q search
 		return nil, err
 	}
 	telling := len(words)
-	if !c.narrow && st.docs > few {
+	if !c.narrow && st.docs > large {
 		telling = slices.IndexFunc(words, func(w word) bool { return 2*w.n > st.docs })
 		if telling <= 0 {
 			telling = len(words)
