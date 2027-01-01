@@ -395,9 +395,9 @@ func (l *loader) schema(ctx context.Context, todo []documents.Document) (bool, e
 	if err != nil || has {
 		return has, err
 	}
-	some := todo
-	if len(todo) > l.o.Discover {
-		some = spread(todo, l.o.Discover)
+	some, n := todo, max(l.o.Discover, extraction.Window(ctx))
+	if len(todo) > n {
+		some = spread(todo, n)
 	}
 	l.o.Log("there is no ontology yet, proposing one from %d entries", len(some))
 	r, err := l.run(ctx, "discovery", some)

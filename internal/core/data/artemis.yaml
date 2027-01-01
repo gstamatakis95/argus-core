@@ -789,6 +789,7 @@ tour:
     shows: [Your agents]
 
 elsewhere:
+  Evidence needed: It counts when new files are read. Press the button on the screen Ontology to see what other limits mean for this sample.
   Large loads: A command. The guide loads the photo records of this sample with it.
   Kafka: It needs a queue of yours. The guide sends the photo records of this sample through one.
   Samples: It is what you are in.

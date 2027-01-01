@@ -6,6 +6,7 @@ syntax = "proto3";
 package argus.extraction.v1;
 
 import "argus/common/v1/common.proto";
+import "argus/settings/v1/settings.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1;extractionv1";
@@ -19,6 +20,8 @@ service ExtractionService {
   rpc WatchRun(GetRunRequest) returns (stream RunEvent);
   // One document, synchronously, writing nothing: what would be read from it.
   rpc Preview(PreviewRequest) returns (PreviewResponse);
+  // What the settings about evidence mean for what was read so far. It counts, asks no model and changes nothing.
+  rpc PreviewEvidence(PreviewEvidenceRequest) returns (PreviewEvidenceResponse);
 }
 
 enum Backend {
@@ -106,3 +109,33 @@ message Triple {
 }
 
 message PreviewResponse { repeated Mention mentions = 1; repeated Triple triples = 2; double spend_usd = 3; }
+
+// PreviewEvidence counts with the evidence that is set, and with what the request says in its place. Nothing is saved.
+message PreviewEvidenceRequest {
+  argus.common.v1.Scope scope = 1;
+  argus.settings.v1.Evidence evidence = 2;
+}
+
+// Supported is a class or property with what speaks for it.
+message Supported {
+  string kind = 1;      // class or property
+  string id = 2;        // empty for a word that the ontology does not have
+  string label = 3;
+  int32 examples = 4;   // the things of a class, or the pairs of a property
+  int32 documents = 5;
+  bool enough = 6;
+  string example = 7;   // one of the things, or a sentence that says it
+}
+
+message PreviewEvidenceResponse {
+  argus.settings.v1.Evidence evidence = 1;  // what was counted with
+  bool by_algorithm = 2;     // the parameters of the algorithm set some of it, and win over the settings of this name
+  int32 documents = 3;       // how many documents there are
+  int32 documents_needed = 4;  // how many of them a class or property needs when all are looked at
+  repeated Supported present = 5;  // what the ontology has, the least supported first, 200 at most
+  repeated Supported missing = 6;  // words without a place in it, the most supported first, 200 at most
+  int32 present_total = 7;
+  int32 present_enough = 8;
+  int32 missing_total = 9;
+  int32 missing_enough = 10;
+}
