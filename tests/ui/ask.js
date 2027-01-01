@@ -89,6 +89,7 @@ async function main() {
   // the options: nothing is set at first, and Reflect without a model is one look at every kind of source
   const button = name => page.locator(".composer .ak-bar button", { hasText: name })
   await button("Options").click()
+  await page.locator(".ak-opts .tune").waitFor()
   ok(await page.locator(".ak-opts select").evaluateAll(xs => xs.length === 9 && xs.every(x => x.value === "")), "every option starts at its standard")
   await page.fill(".ak-opts input[name=max_facts]", "2")
   t = await ask("What do we know about Juniper Retail?")

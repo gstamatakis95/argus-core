@@ -72,6 +72,7 @@ person(async ({ page, open, press, check, rpc, snap }) => {
     await hits.first().locator("a").click()
     await check(`a result of the kind ${kind} opens`, () => page.evaluate(() => location.hash).then(h => address.test(h)))
   }
+  await page.reload()
   await open(`search?q=${encodeURIComponent(name)}&kind=passage`)
   await hits.first().locator("a").click()
   await check("a passage opens its source beside the list", () => page.locator(".drawer").first().isVisible())
