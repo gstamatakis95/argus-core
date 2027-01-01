@@ -178,6 +178,8 @@ async function main() {
 
   // ---- zoom, keyboard ----
   await open()
+  await page.reload()   // the graph of the screen before is gone for sure
+  await still()
   const z0 = await G(() => document.querySelector(".gstage canvas").__graph.zoom())
   await page.click('.gzoom button[aria-label="Zoom in"]')
   check("zoom in", (await G(() => document.querySelector(".gstage canvas").__graph.zoom())) > z0)
