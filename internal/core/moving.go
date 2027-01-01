@@ -18,6 +18,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -174,7 +175,7 @@ func (d *Domains) fetch(ctx context.Context, m Merging) (*load, error) {
 	if all[i].State != namespaces.Ready {
 		return nil, fault.Conflict("%s is not ready yet", name)
 	}
-	return d.packed(scope.With(store.Live(ctx), from), name, m.SchemaOnly)
+	return d.packed(scope.With(store.Live(db.Looking(ctx)), from), name, m.SchemaOnly)
 }
 
 // packed reads everything of the namespace of the context.

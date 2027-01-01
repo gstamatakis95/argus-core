@@ -169,11 +169,15 @@ type txKey struct{ d *DB }
 
 // InTx runs fn in a transaction confined to a scope.
 func (d *DB) InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx db.Tx) error) (err error) {
+	looks := false
 	if x, ok := ctx.Value(txKey{d}).(*tx); ok {
-		if x.scope != s {
+		switch {
+		case x.scope == s:
+			return fn(ctx, x)
+		case !db.Looks(ctx):
 			return db.ErrOtherScope
 		}
-		return fn(ctx, x)
+		looks = true
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -183,7 +187,7 @@ func (d *DB) InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Contex
 		ses = &session{}
 		ctx = context.WithValue(ctx, sessionKey{d.srv}, ses)
 	}
-	x := &tx{d: d, scope: s, ses: ses}
+	x := &tx{d: d, scope: s, ses: ses, looks: looks}
 	done := false
 	defer func() { x.end(done) }()
 	if err := fn(context.WithValue(ctx, txKey{d}, x), x); err != nil {
@@ -511,6 +515,7 @@ type tx struct {
 	wrote  bool
 	undo   []func()
 	broken error
+	looks  bool // inside a transaction of another scope, where it only reads
 }
 
 // fail marks the transaction broken when a write broke a key, and returns the error.
@@ -519,6 +524,14 @@ func (x *tx) fail(err error) error {
 		x.broken = fmt.Errorf("the transaction failed before: %w", err)
 	}
 	return err
+}
+
+// mayWrite says why the transaction cannot write.
+func (x *tx) mayWrite() error {
+	if x.looks {
+		return db.ErrLooking
+	}
+	return x.broken
 }
 
 // write takes the write lock, once per transaction.
@@ -690,8 +703,8 @@ func (x *tx) add(t *db.Table, tb *table, cols []string, r db.Row) (db.Row, error
 
 // Insert writes rows and returns them as stored.
 func (x *tx) Insert(_ context.Context, t *db.Table, cols []string, rows []db.Row) ([]db.Row, error) {
-	if x.broken != nil {
-		return nil, x.broken
+	if err := x.mayWrite(); err != nil {
+		return nil, err
 	}
 	x.write()
 	tb := x.d.table(x.scope, t)
@@ -708,8 +721,8 @@ func (x *tx) Insert(_ context.Context, t *db.Table, cols []string, rows []db.Row
 
 // InsertNew writes the rows that break no unique set.
 func (x *tx) InsertNew(_ context.Context, t *db.Table, cols []string, rows []db.Row) (int, error) {
-	if x.broken != nil {
-		return 0, x.broken
+	if err := x.mayWrite(); err != nil {
+		return 0, err
 	}
 	x.write()
 	tb := x.d.table(x.scope, t)
@@ -727,8 +740,8 @@ func (x *tx) InsertNew(_ context.Context, t *db.Table, cols []string, rows []db.
 
 // change sets values on the matching rows and hands each changed row to fn.
 func (x *tx) change(t *db.Table, where expr.Expr, vals db.Row, fn func(db.Row)) (int, error) {
-	if x.broken != nil {
-		return 0, x.broken
+	if err := x.mayWrite(); err != nil {
+		return 0, err
 	}
 	where, err := db.CanonExpr(t, where)
 	if err != nil {
@@ -772,8 +785,8 @@ func (x *tx) Set(_ context.Context, t *db.Table, where expr.Expr, vals db.Row) (
 
 // Delete removes the matching rows and returns their keys.
 func (x *tx) Delete(_ context.Context, t *db.Table, where expr.Expr) ([]string, error) {
-	if x.broken != nil {
-		return nil, x.broken
+	if err := x.mayWrite(); err != nil {
+		return nil, err
 	}
 	where, err := db.CanonExpr(t, where)
 	if err != nil {

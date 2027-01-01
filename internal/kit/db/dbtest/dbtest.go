@@ -149,7 +149,8 @@ var (
 func Run(t *testing.T, open func(t *testing.T) db.DB) {
 	for name, fn := range map[string]func(*testing.T, db.DB){"values": values, "filters": filters,
 		"aggregates": aggregates, "changes": changes, "unique": unique, "scopes": scopes, "rollback": rollback,
-		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "exact": exact,
+		"nested": nested, "locks": locks, "times": times, "carried": carried, "broken": broken, "looks": looks,
+		"exact":        exact,
 		"locks within": locksWithin, "listed": lists, "within": within,
 		"global": global, "unclean": unclean} {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
@@ -567,6 +568,48 @@ func broken(t *testing.T, d db.DB) {
 	})
 	if !errors.Is(err, db.ErrOtherScope) {
 		t.Errorf("a transaction inside one of another scope gave %v", err)
+	}
+}
+
+// looks checks that a transaction can read another scope when its context says so, cannot write there, and goes on in
+// its own scope with all that it wrote.
+func looks(t *testing.T, d db.DB) {
+	seed(t, d)
+	put := func(ctx context.Context, tx db.Tx, id string) error {
+		_, err := tx.Insert(ctx, things, []string{"id", "name"}, []db.Row{{"id": id, "name": id}})
+		return err
+	}
+	if err := d.InTx(context.Background(), there, func(ctx context.Context, tx db.Tx) error {
+		return put(ctx, tx, "far")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	far := db.Query{Where: expr.Eq("id", "far")}
+	err := d.InTx(context.Background(), here, func(ctx context.Context, tx db.Tx) error {
+		if err := put(ctx, tx, "before"); err != nil {
+			return err
+		}
+		if err := d.InTx(db.Looking(ctx), there, func(ctx context.Context, tx db.Tx) error {
+			rows, err := tx.Select(ctx, things, db.Query{})
+			if err == nil && (len(rows) != 1 || rows[0]["id"] != "far") {
+				t.Errorf("the other scope shows %v", rows)
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+		if err := d.InTx(db.Looking(ctx), there, func(ctx context.Context, tx db.Tx) error {
+			return put(ctx, tx, "never")
+		}); err == nil {
+			t.Error("a look wrote to the other scope")
+		}
+		if rows, err := tx.Select(ctx, things, far); err != nil || len(rows) != 0 {
+			t.Errorf("after the look the transaction reads %v %v", rows, err)
+		}
+		return put(ctx, tx, "after")
+	})
+	if got := ids(t, d, db.Query{Where: expr.In("id", "before", "after", "never")}); err != nil || len(got) != 2 {
+		t.Errorf("the transaction kept %v (%v)", got, err)
 	}
 }
 

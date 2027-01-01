@@ -95,6 +95,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 - **Two people who merge the same two entities at once, each into the other name, no longer both read that it worked.** The second one is told which name was kept.
 - **A search for facts with a filter finds what the filter names.** A search for “launch date” among the launch dates found nothing, because the words also name a launch pad and only its neighbourhood was looked at.
 - **A filter value that does not exist is refused with the values that do.** The lists of facts and entities, the graph and the search answered with an empty list.
+- **An agent can try a change first in every namespace.** With `preview`, `change_operation` failed in any namespace but `default`, and `merge_ontology` from a namespace failed in all of them.
 - **An agent no longer takes away what a person accepted by rejecting the thing it is about.** It could reject an entity with accepted facts on it, and facts and entities marked as reviewed. What nobody confirmed it may still reject.
 - **“How many missions are there?” counts the missions.** Ask read the word as the first half of “mission specialist” and counted two of those. When a part of a question could not be read and nothing matches, it no longer says 0.
 - **“Which missions launch before 2027 but after Artemis I?” lists the launches before 2027** and says that it did not compare with Artemis I. It was read as the last day of 2026.
