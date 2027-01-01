@@ -2458,7 +2458,7 @@ func sameLength(vs [][]float32, n int) bool {
 		!slices.ContainsFunc(vs, func(v []float32) bool { return len(v) != len(vs[0]) })
 }
 
-// renumbered gives groups new numbers in the order in which they turn up, so that none is empty, and how many there are.
+// renumbered gives groups new numbers in the order in which they turn up, so that none is empty, and counts them.
 func renumbered(of []int) ([]int, int) {
 	now := map[int]int{}
 	out := make([]int, len(of))

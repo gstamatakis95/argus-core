@@ -842,40 +842,72 @@ func (b *byKind) Group(_ context.Context, hits []ask.Hit, groups int) ([]int, []
 	return of, [][]string{{"first", "words"}, {"second"}}[:1+slices.Max(of)], nil
 }
 
+// answered asks a question in a mode, as the API does.
+func answered(ctx context.Context, t *testing.T, a *ask.Asker, q, mode string, o ask.Options) *ask.Answer {
+	t.Helper()
+	r := ask.Request{Question: q, Today: today, Options: o}
+	if err := r.ReadMode(mode); err != nil {
+		t.Fatal(err)
+	}
+	out, err := a.Ask(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// aboutAll is a question that names nothing on record.
+const aboutAll = "What do the sources say about seats?"
+
+// TestOverviewIsOffered offers an overview for a question that names nothing, and for no other.
+func TestOverviewIsOffered(t *testing.T) {
+	env, a := open(t)
+	if plain := answered(env.Ctx, t, a, aboutAll, "", ask.Options{}); !plain.Broad || plain.Overview != nil {
+		t.Errorf("a question about everything gets no offer of an overview: %+v", plain)
+	}
+	if named := answered(env.Ctx, t, a, planQ, "", ask.Options{}); named.Broad {
+		t.Error("a question that names an entity is offered an overview")
+	}
+}
+
 // TestOverview reads many sources for a question that names nothing, and shows all of them in groups.
 func TestOverview(t *testing.T) {
 	env, a := open(t)
 	g := &byKind{}
 	a.Groups = g
-	get := func(q, mode string, o ask.Options) *ask.Answer {
-		t.Helper()
-		r := ask.Request{Question: q, Today: today, Options: o}
-		if err := r.ReadMode(mode); err != nil {
-			t.Fatal(err)
-		}
-		out, err := a.Ask(env.Ctx, r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
-	const q = "What do the sources say about seats?"
-	if plain := get(q, "", ask.Options{}); !plain.Broad || plain.Overview != nil {
-		t.Errorf("a question about everything gets no offer of an overview: %+v", plain)
-	}
-	if named := get(planQ, "", ask.Options{}); named.Broad {
-		t.Error("a question that names an entity is offered an overview")
-	}
-	out := get(q, "overview", ask.Options{Groups: 2})
+	out := answered(env.Ctx, t, a, aboutAll, "overview", ask.Options{Groups: 2})
 	o := out.Overview
 	if o == nil || out.Broad || g.asked != 2 || len(o.Groups) != 2 || o.Facts == 0 || o.Passages == 0 {
 		t.Fatalf("the overview is %+v, asked for %d groups", o, g.asked)
 	}
 	for _, x := range out.Stats.Reads {
 		if x["step"] == "hybrid search" && x["query"] != "seats seat count" {
-			t.Errorf("it searched for %q, not for what the question is about and what the ontology calls it", x["query"])
+			t.Errorf("it searched for %q, not for the subject and what the ontology calls it", x["query"])
 		}
 	}
+	citesInOrder(t, out)
+}
+
+// TestOverviewLimits keeps to what a question asks for: how many sources, and which kinds.
+func TestOverviewLimits(t *testing.T) {
+	env, a := open(t)
+	a.Groups = &byKind{}
+	get := func(o ask.Options) *ask.Overview {
+		return answered(env.Ctx, t, a, aboutAll, "overview", o).Overview
+	}
+	if less := get(ask.Options{MaxFacts: 2, MaxPassages: 2}); !less.More || less.Facts > 2 {
+		t.Errorf("a short overview does not say that there is more: %+v", less)
+	}
+	off := false
+	if only := get(ask.Options{Facts: &off}); only.Facts != 0 || only.Passages == 0 {
+		t.Errorf("without facts the overview read %+v", only)
+	}
+}
+
+// citesInOrder checks that the groups of an overview hold all of its sources, each once and in order.
+func citesInOrder(t *testing.T, out *ask.Answer) {
+	t.Helper()
+	o := out.Overview
 	at := 0
 	for _, x := range o.Groups {
 		if x.Facts+x.Passages != len(x.Citations) {
@@ -889,13 +921,6 @@ func TestOverview(t *testing.T) {
 	}
 	if at != len(out.Citations) || at != o.Facts+o.Passages {
 		t.Errorf("%d sources in groups, %d cited, %d and %d counted", at, len(out.Citations), o.Facts, o.Passages)
-	}
-	if less := get(q, "overview", ask.Options{MaxFacts: 2, MaxPassages: 2}).Overview; !less.More || less.Facts > 2 {
-		t.Errorf("a short overview does not say that there is more: %+v", less)
-	}
-	off := false
-	if only := get(q, "overview", ask.Options{Facts: &off}).Overview; only.Facts != 0 || only.Passages == 0 {
-		t.Errorf("without facts the overview read %+v", only)
 	}
 }
 
@@ -917,8 +942,8 @@ func TestOverviewOfTheUnknown(t *testing.T) {
 func TestOverviewOfThePast(t *testing.T) {
 	env, a := open(t)
 	const then = "2026-04-15"
-	out, err := a.Ask(env.Ctx, ask.Request{Question: "What do the sources say about seats?", Today: today, Mode: "overview",
-		KnownAt: then})
+	out, err := a.Ask(env.Ctx, ask.Request{Question: "What do the sources say about seats?", Today: today,
+		Mode: "overview", KnownAt: then})
 	if err != nil {
 		t.Fatal(err)
 	}

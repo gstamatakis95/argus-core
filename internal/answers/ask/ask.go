@@ -180,7 +180,11 @@ func (a *Asker) ask(ctx context.Context, req Request) (*Answer, error) {
 	if req.Watch.Plan != nil {
 		req.Watch.Plan(r.interp)
 	}
-	out, err := r.answer()
+	answer := r.answer
+	if req.Mode == overviewMode && !r.tooEarly() {
+		answer = r.overviewOf
+	}
+	out, err := answer()
 	if err == nil && r.lacks(out) {
 		out.Notes = append(r.unreadNotes(), out.Notes...)
 	}
@@ -620,9 +624,6 @@ func (r *run) fallIn(fs []Fact) []Fact {
 
 // answer writes the answer for the intent.
 func (r *run) answer() (*Answer, error) {
-	if r.req.Mode == overviewMode && !r.tooEarly() {
-		return r.overviewOf()
-	}
 	if out, done, err := r.special(); done {
 		return out, err
 	}
@@ -780,7 +781,8 @@ func (r *run) finish() (*Answer, error) {
 	}
 	out := &Answer{Question: r.q, Answer: strings.TrimSpace(strings.Join(r.lines, "\n")), Writer: writerRules,
 		Status: r.status, Interpretation: r.interp, Citations: basic.OrEmpty(r.cites.list), Compare: r.compare,
-		Overview: r.overview, Broad: r.broad(), Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous), Notes: basic.OrEmpty(r.notes), More: r.more,
+		Overview: r.overview, Broad: r.broad(), Timeline: r.timeline, Ambiguous: basic.OrEmpty(r.u.Ambiguous),
+		Notes: basic.OrEmpty(r.notes), More: r.more,
 		Followups: basic.OrEmpty(followups(r.u, r.interp, r.status, r.first, r.tday, r.lead)), Context: next,
 		Stats: stats,
 		today: r.tday}
@@ -5245,11 +5247,11 @@ const (
 	groupSnippet     = 200
 )
 
-// plainWords ask for an overview and say nothing of what it is about. A search for them finds the wrong sources, such as
-// museums for "what does the collection say about each kind of politician".
-var plainWords = wordSet(`different various main major common often general overall whole kind kinds type types sort sorts
-say says said saying tell tells told talk talks talking mention mentions mentioned describe explain summarise summarize
-summary overview topic topics theme themes collection corpus source sources document documents
+// plainWords ask for an overview and say nothing of what it is about. A search for them finds the wrong sources, such
+// as museums for "what does the collection say about each kind of politician".
+var plainWords = wordSet(`different various main major common often general overall whole kind kinds type types sort
+sorts say says said saying tell tells told talk talks talking mention mentions mentioned describe explain
+summarise summarize summary overview topic topics theme themes collection corpus source sources document documents
 not does did been were have had will would can could its his her hers their them they he she we our you your who which
 this that these those than then also such other others into only after before when where while`)
 
@@ -5274,8 +5276,8 @@ func (r *run) subject() string {
 
 // Grouper puts what was read for one question into groups. Groups of an index that is kept can take its place.
 type Grouper interface {
-	// Group gives every hit a group, and words that tell each group from the others, the best first. Groups count from 0
-	// and none is empty. There may be fewer than asked for.
+	// Group gives every hit a group, and words that tell each group from the others, the best first. Groups count from
+	// 0 and none is empty. There may be fewer than asked for.
 	Group(ctx context.Context, hits []Hit, groups int) (of []int, words [][]string, err error)
 }
 
