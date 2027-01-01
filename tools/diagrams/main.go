@@ -88,7 +88,6 @@ var book = draw.Book{
 	"algorithm-topics":     inRow("From patterns to topics", algorithmTopics),
 	"algorithm-merge":      {Wide: algorithmMerge, Phone: algorithmMergePhone},
 	"algorithm-search":     {Wide: algorithmSearch, Phone: algorithmSearchPhone},
-	"algorithm-walk":       {Wide: algorithmWalk, Phone: algorithmWalkPhone},
 	"algorithm-decides":    {Wide: algorithmDecides, Phone: algorithmDecidesPhone},
 	"reading-help":         {Wide: readingDiagram, Phone: readingDiagramPhone},
 	"reading-scores":       {Wide: readingScores, Phone: readingScoresPhone},
@@ -724,41 +723,6 @@ func algorithmSearchPhone(p *phone) {
 	p.Box(draw.Agent, "Rank fusion", "weight divided by 60 plus the place, summed up")
 	p.Down("")
 	p.Box(draw.Store, "Rerank", "what covers most of the question comes first")
-}
-
-// walked are the things that a walk from Acme reaches, by how many links away they are.
-var walked = [4][2]string{{"Ann Lee", "1 link"}, {"Pro plan", "1 link"}, {"Globex", "2 links"},
-	{"Data export", "2 links"}}
-
-// beyond is what the walk of a search does not reach.
-const beyond = "3 links, for Ask only"
-
-// algorithmWalk shows a walk of two links from the entity that a question names.
-func algorithmWalk() *canvas {
-	c := draw.New(960, 260, "A walk from Acme, two links in every direction")
-	at := c.Box(30, 95, 170, 70, draw.People, "Acme", "the anchor")
-	one := c.Box(290, 30, 170, 70, draw.Store, walked[0][0], walked[0][1])
-	two := c.Box(290, 160, 170, 70, draw.Store, walked[1][0], walked[1][1])
-	three := c.Box(550, 30, 170, 70, draw.Store, walked[2][0], walked[2][1])
-	four := c.Box(550, 160, 170, 70, draw.Store, walked[3][0], walked[3][1])
-	far := c.Box(790, 90, 150, 80, draw.Quiet, "Berlin", beyond)
-	c.Rule(at.Right(0), one.Left(0))
-	c.Rule(at.Right(0), two.Left(0))
-	c.Across("", one.Right(0), three.X)
-	c.Across("", two.Right(0), four.X)
-	c.Dashed("", three.Right(0), pt{X: 755, Y: three.Y + 35}, pt{X: 755, Y: 130}, far.Left(0))
-	return c
-}
-
-// algorithmWalkPhone is algorithmWalk for a phone.
-func algorithmWalkPhone(p *phone) {
-	p.Box(draw.People, "Acme", "the anchor")
-	p.Down("")
-	p.Pair(draw.Store, walked[0][:], walked[1][:])
-	p.Down("")
-	p.Pair(draw.Store, walked[2][:], walked[3][:])
-	p.Maybe("")
-	p.Box(draw.Quiet, "Berlin", beyond)
 }
 
 // The drawings of benchmarks/README.md: the loop of one change, several loops at once, and

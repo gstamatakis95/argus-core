@@ -66,19 +66,19 @@
 <li><strong>Find the anchors.</strong> These are the entities that the question names: by exact name, by another name, by the start of a name, or by <strong>trigram similarity</strong> of 0.45 or more, which finds typos.</li>
 <li><strong>Search by words</strong> with <strong>BM25</strong>. Rare words count for more, and names more than running text.</li>
 <li><strong>Search by vectors</strong>, the nearest by <strong>cosine</strong>. A large index finds them with an <strong>HNSW</strong> graph, and the one in memory compares them all. Without an embedding model the vectors come from <strong>feature hashing</strong>: words, pairs of words and pieces of 3 and 4 letters go to 256 places. These vectors know spelling, not meaning.</li>
-<li><strong>Measure the way from the anchors</strong> in the graph. Ask uses this as a third list.</li>
+<li><strong>Measure the way from the anchors</strong> in the graph. Ask uses this as a third list, with a quarter of the weight of the others.</li>
 <li><strong>Join the lists</strong> with <strong>Reciprocal Rank Fusion</strong>: a result gets its weight divided by 60 plus its place, summed over the lists. It looks at places only, because the scores of BM25 and cosine cannot be compared. 60 is the usual value, and keeps one first place from deciding alone. Confirmed facts get up to 10% more, and what a person wrote 5%.</li>
 <li><strong>Rerank.</strong> The standard looks at how much of the question a result covers, rare words first (40%), how much of it is in the title (30%), the score of the search (20%) and how close together the words stand (10%). Others avoid repeats with <strong>Maximal Marginal Relevance</strong>, put what is near in the graph first, or ask a <strong>cross-encoder</strong> or a language model. See <a href="ask-and-search.html#the-reranker">The reranker</a>.</li>
 </ol>
 
 <h2 id="graph-traversal">Graph traversal</h2>
 <p>The graph is in Postgres, in the table of facts. There is no graph database. A walk is a <strong>breadth-first search</strong>, written as one <strong>recursive query</strong>.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-walk-phone.svg">
-<img src="../diagrams/algorithm-walk.svg" alt="From the entity in the question the walk goes two links out in both directions, and never back to where it was"></picture>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/search-walk-phone.svg">
+<img src="../diagrams/search-walk.svg" alt="The walk starts from Artemis III and follows two links in both directions. What is three links away is left out."></picture>
 <table>
 <thead><tr><th>Walk</th><th>Used by</th><th>How far</th></tr></thead>
 <tbody>
-<tr><td>Around the anchors</td><td>Search and Ask</td><td>2 links for a search, 3 for Ask, at most 50 links out of each entity and 20,000 steps in all</td></tr>
+<tr><td>Around the anchors</td><td>Search and Ask</td><td>2 links for a search, 3 for Ask, at most 50 links out of each entity and 20,000 steps in all. <a href="ask-and-search.html#tune-the-search">You can change it</a> for a question or a namespace</td></tr>
 <tr><td>Neighbours of an entity</td><td>The graph on the screen, agents</td><td>1 to 3 links, at most 200 entities</td></tr>
 <tr><td>Shortest paths between two entities</td><td>"How are these connected?"</td><td>4 links unless you say more, 6 at most. All ways of the shortest length are found, and 3 are shown</td></tr>
 </tbody>
@@ -86,7 +86,7 @@
 <ul>
 <li>Links are followed both ways, and a walk never comes back to an entity it has been at.</li>
 <li>The walk of a search takes a day on both time axes, so it can go through the graph as it was in March, or as you knew it then.</li>
-<li>A search keeps entities to what the walk reached. So a question about Acme finds a person two links away, and not a person of the same name elsewhere. Each result says which links led to it.</li>
+<li>A search leaves out entities and facts that the walk did not reach, and Ask only entities. So a question about Acme finds a person two links away, and not a person of the same name elsewhere. Each result says which links led to it.</li>
 <li>For patterns of your own there is <a href="query-and-export.html">SPARQL</a>.</li>
 </ul>
 <p>This is the local half of what is called <strong>GraphRAG</strong>: start at what the question names and collect what is around it, with its texts. The other half, dividing the whole graph into communities and writing a summary of each, is not there. For questions about everything at once, use <a href="#clusters">clusters</a> of the documents.</p>
