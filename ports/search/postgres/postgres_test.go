@@ -25,8 +25,8 @@ import (
 // here is the scope of the tests.
 var here = search.Scope{Tenant: "a", Namespace: "n"}
 
-// open makes an index in a database of its own.
-func open(t *testing.T) (*Index, string) {
+// opened makes an index in a database of its own.
+func opened(t *testing.T) (*Index, string) {
 	t.Helper()
 	dbtest.Server(t)
 	url := dbtest.Database(t)
@@ -64,14 +64,14 @@ func find(t *testing.T, x *Index, q search.Query) search.Ranked {
 
 // TestContract runs core's contract.
 func TestContract(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	porttest.Search(t, x)
 }
 
 // TestWords checks that words of any alphabet are found, in either case, with or without their accents, not typed to
 // the end, and with a slip. A word that documents have stands for itself.
 func TestWords(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	for _, name := range []string{"Αθήνα", "Θεσσαλονίκη", "Γιώργος Παπαδόπουλος", "Café Zürich", "Москва", "Έδεσσα",
 		"天気予報", "Globex", "Globes"} {
 		put(t, x, "entities", search.Doc{"id": name, "name": name, "status": "active"})
@@ -90,7 +90,7 @@ func TestWords(t *testing.T) {
 
 // TestOrder checks that a name counts more than running text, and words in a row more than the same words apart.
 func TestOrder(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	put(t, x, "chunks", search.Doc{"id": "text", "title": "Notes", "text": "we spoke about the price list today"},
 		search.Doc{"id": "title", "title": "Price list", "text": "every product with what it costs now"},
 		search.Doc{"id": "apart", "title": "Notes", "text": "the list has no price for that one today"})
@@ -102,7 +102,7 @@ func TestOrder(t *testing.T) {
 
 // TestLongQuestions asks with more and more words. One word is only in one text, which has to be found.
 func TestLongQuestions(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	var docs []search.Doc
 	var known []string
 	for i := range 40 {
@@ -130,7 +130,7 @@ func TestLongQuestions(t *testing.T) {
 // TestNarrow checks that a filter that few documents pass still fills the lists: in a large namespace, and in a small
 // one beside it.
 func TestNarrow(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	all := func(n, every int) []search.Doc {
 		docs := make([]search.Doc, n)
 		for i := range docs {
@@ -171,7 +171,7 @@ func TestNarrow(t *testing.T) {
 // TestVectorSizes checks that documents with vectors of other embedders share the tables, also where a vector is too
 // long for the full index, or for any.
 func TestVectorSizes(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	for _, n := range []int{3, 4, 3072, 4001} {
 		vec := make([]float32, n)
 		vec[0] = 1
@@ -190,7 +190,7 @@ func TestVectorSizes(t *testing.T) {
 
 // TestCounts checks that the counts of words are those of the live documents, whatever happened to them.
 func TestCounts(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	doc := func(id, text string, live bool) search.Doc { return search.Doc{"id": id, "text": text, "live": live} }
 	counts := func() map[string]int64 {
 		out := map[string]int64{}
@@ -234,7 +234,7 @@ func TestCounts(t *testing.T) {
 // TestFilterValues filters by values that mean something to Postgres, by very many, by none, and by a field that
 // nothing is indexed by.
 func TestFilterValues(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	odd := []string{`it's`, `back\slash`, `a' | 'b`, `two words & more:1`, "Ελλάδα", `!`}
 	for _, v := range odd {
 		put(t, x, "facts", search.Doc{"id": v, "text": "the same words", "live": true, "property_id": v,
@@ -266,7 +266,7 @@ func TestFilterValues(t *testing.T) {
 
 // TestScore compares the ranking of Postgres with BM25 as it is written in books.
 func TestScore(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	texts := map[string]string{"a": "red", "b": "red red red blue", "c": strings.Repeat("red ", 40) + "blue",
 		"d": "blue blue green green green", "e": "green"}
 	total := 0.0
@@ -286,7 +286,7 @@ func TestScore(t *testing.T) {
 
 // TestUnchanged checks that a document that is there as it is, is not written again, and that one that changed is.
 func TestUnchanged(t *testing.T) {
-	x, _ := open(t)
+	x, _ := opened(t)
 	version := func(id string) (v string) {
 		if err := x.raw(t.Context(), here, func(ctx context.Context, tx pgx.Tx) error {
 			return tx.QueryRow(ctx, "SELECT xmin::text FROM facts WHERE id = $1", id).Scan(&v)
@@ -311,7 +311,7 @@ func TestUnchanged(t *testing.T) {
 
 // TestVersions checks what a start finds: tables that are there stay, and so do those of the format before.
 func TestVersions(t *testing.T) {
-	x, url := open(t)
+	x, url := opened(t)
 	put(t, x, "facts", search.Doc{"id": "f", "text": "kept", "live": true})
 	if _, err := x.db.Pool.Exec(t.Context(), "CREATE SCHEMA "+schemaOf("", search.Format-1)); err != nil {
 		t.Fatal(err)

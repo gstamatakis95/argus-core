@@ -1,7 +1,7 @@
 // Clusters: documents that belong together. A topic holds documents about the same thing, and its patterns hold
 // documents with the same wording that differ in a few places. The settings change only this view. Pinning a cluster
 // keeps it in the graph, where new documents that fit are added to it.
-import { inWords, html, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource, setAlgorithm, ModelPick } from "./ui.js"
+import { Slider, inWords, html, useState, useEffect, act, toast, can, useData, Loading, Pager, href, go, goQuietly, useWhile, plural, when, Empty, openSource, setAlgorithm, ModelPick } from "./ui.js"
 import { PageHead, askFirst } from "./parts.js"
 import { call, author, viewOf, settings, PinForm, MEASURES, number, wordsOf, titleOf, wordOf, given, pinnable, into, outOf, enterable } from "./clusterparts.js"
 import { Pictures, Words, Example, OwnPictures, Scale } from "./clusterpictures.js"
@@ -20,15 +20,6 @@ function Measure({ name, value }) {
 const Measures = ({ of }) => MEASURES.map(([key]) => html`<td class="cl-num"><${Measure} name=${key} value=${of?.[key]}/></td>`)
 
 // ---- the settings ---------------------------------------------------------------------------------------------------
-// A slider that shows its value while it moves, and changes the view when it is let go.
-function Slider({ label, name, value, min, max, step, ends, show, onSet, children }) {
-  const [now, setNow] = useState(value)
-  useEffect(() => setNow(value), [value])
-  return html`<div class="cl-slider"><label><span>${label} <b class="num">${show(now)}</b></span>
-      <input type="range" name=${name} min=${min} max=${max} step=${step} value=${now} aria-valuetext=${show(now)} onInput=${e => setNow(+e.target.value)} onChange=${e => onSet(+e.target.value)}/></label>
-    <div class="cl-ends small faint"><span>${ends[0]}</span><span>${ends[1]}</span></div>${children}</div>`
-}
-
 const howAlike = d => d <= .2 ? "nearly equal" : d <= .45 ? "alike" : d <= .65 ? "roughly alike" : "loosely alike"
 
 // Who names the topics. It is a setting of the namespace, not of the view, because a language model costs money.

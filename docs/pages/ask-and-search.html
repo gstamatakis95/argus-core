@@ -102,7 +102,7 @@
 <tr><td>Most tokens of sources</td><td><code>limits.evidence_tokens</code></td><td>24,000 in Reflect</td></tr>
 <tr><td>Most rounds of Reflect</td><td><code>limits.rounds</code>, up to 20</td><td>6</td></tr>
 <tr><td>Most dollars for Reflect</td><td><code>limits.budget_usd</code></td><td>the limits of the <a href="llm-gateway.html">LLM Gateway</a></td></tr>
-<tr><td>Ranking</td><td><code>ranking.recipe</code>, <code>ranking.reranker</code></td><td>the settings</td></tr>
+<tr><td><a href="#tune-the-search">How it searches</a></td><td><code>ranking</code>: links to follow, what counts how much, the order</td><td>the settings</td></tr>
 <tr><td>Day in the world</td><td><code>world</code></td><td>read from the question</td></tr>
 <tr><td>Moment of knowledge</td><td><code>known_at</code></td><td>read from the question</td></tr>
 <tr><td>What counts as today</td><td><code>today</code></td><td>today</td></tr>
@@ -121,12 +121,54 @@
 <pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.ask.v1.AskService/Ask -H 'content-type: application/json' \
   -d '{"question": "What do we know about Globex?", "mode": "reflect", "include": {"pending": false}, "known_at": "2026-04-01"}'
 </code></pre>
-<p><code>Follow</code> takes the same and streams each step while it runs. The last message has the answer. Agents get the same over MCP: <code>ask_graph</code> takes the choice of sources, and the operation <code>ask_question</code> takes all of them.</p>
+<p><code>Follow</code> takes the same and streams each step while it runs. The last message has the answer. Agents get the same over MCP: <code>ask_graph</code> takes the choice of sources and how to search, and the operation <code>ask_question</code> takes all of them.</p>
 
-<h2 id="changing-how-results-are-ranked">Changing how results are ranked</h2>
-<p>A <strong>recipe</strong> says how to search: which methods (words, meaning, distance in the graph), what to search, how to combine the lists, and how far to follow links. Recipes are plain Go values with a name. A namespace picks one in its settings, and a request can pick another. Each result says why it ranked where it did. A passage from the middle of a long table has the row that names its columns in <code>table_header</code>.</p>
-<p>The recipe <code>ask</code> hands up to 150 facts from each method to the reranker, and the others 50 results of each kind.</p>
-<p>When a question names something, the search walks the graph from it. The recipe <code>ask</code> ranks every fact and gives those near the name an advantage, because a fact such as the date of "Ann's hike" may have no link to Ann. The recipes <code>default</code> and <code>diverse</code> show only facts near the name.</p>
+<h2 id="tune-the-search">Tune the search</h2>
+<p>When a text names something, the search walks the graph from it and keeps what is near. You can say how far it walks and what counts how much. It works the same on the screens <strong>Ask</strong> and <strong>Search</strong>, in a request and for an agent.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/search-walk-phone.svg">
+<img src="../diagrams/search-walk.svg" alt="The walk starts from Artemis III and follows two links: first to Orion and SpaceX, then to Lockheed Martin and Starship. What is three links away is left out."></picture>
+<p>On either screen, press <strong>Options</strong>. A control shows the standard until you move it. On Search the list changes at once, and each result says how many links away it is and its place by words, by meaning and by closeness.</p>
+<img src="../img/ask/search-options.png" alt="The Search screen with its options open: sliders for the links to follow, how much being close counts, and words or meaning. Each result says why it is there.">
+<table>
+<thead><tr><th>Control</th><th>Field of <code>ranking</code></th><th>Values</th><th>Standard of a search</th><th>Standard of a question</th></tr></thead>
+<tbody>
+<tr><td>Recipe</td><td><code>recipe</code></td><td><code>default</code>, <code>ask</code>, <code>diverse</code>, <code>flat</code></td><td><code>default</code></td><td><code>ask</code></td></tr>
+<tr><td>Links to follow</td><td><code>max_hops</code></td><td>0 to 6</td><td>2</td><td>3</td></tr>
+<tr><td>Being close counts</td><td><code>graph_weight</code></td><td>0 to 2, where words and meaning have 1 each</td><td>0</td><td>0.25</td></tr>
+<tr><td>Words or meaning</td><td><code>vector_weight</code></td><td>0 is words alone, 1 is meaning alone</td><td>0.5</td><td>0.5</td></tr>
+<tr><td>Things to start from</td><td><code>anchors</code></td><td>0 (no walk) to 20</td><td>5</td><td>5</td></tr>
+<tr><td>Links out of each thing</td><td><code>fan_out</code></td><td>1 to 1,000</td><td>50</td><td>50</td></tr>
+<tr><td>Results of each method</td><td><code>candidates</code></td><td>1 to 200 of each kind</td><td>50</td><td>50, and three times as many facts</td></tr>
+<tr><td>Leave out when far</td><td><code>keep_near</code></td><td><code>none</code>, <code>entities</code> or <code>all</code>, which is facts too</td><td><code>all</code></td><td><code>entities</code></td></tr>
+<tr><td>Last order by</td><td><code>reranker</code></td><td>see <a href="#the-reranker">the reranker</a></td><td><code>words</code></td><td><code>words</code></td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Too little comes back?</strong> Follow more links, or leave out nothing.</li>
+<li><strong>Too much that has nothing to do with it?</strong> Follow fewer links, or let being close count more.</li>
+<li><strong>A thing with thousands of links makes it slow?</strong> Follow fewer links out of each thing. A walk ends after 20,000 steps in any case.</li>
+</ul>
+<p>A question whose facts Argus finds by name alone needs no search, so these options change nothing in its answer. <strong>How this was found</strong> lists each search, with how far it walked and from where. With a model or Reflect there is always a search.</p>
+
+<h3 id="in-a-request">In a request</h3>
+<p>Send what you want to change. The rest stays as it is.</p>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.search.v1.SearchService/Search -H 'content-type: application/json' \
+  -d '{"query": "Globex", "ranking": {"max_hops": 4, "graph_weight": 0.5}, "trace": true}'
+</code></pre>
+<p><code>Ask</code>, <code>Follow</code> and the runs of <a href="answer-tests.html">answer tests</a> take the same <code>ranking</code>, and so do the agent tools <code>search</code>, <code>search_facts</code> and <code>ask_graph</code>. <code>SearchService/Rankings</code> lists the recipes with their values in your namespace. With <code>trace</code>, a search says which values it used.</p>
+
+<h3 id="a-standard-for-the-namespace">A standard for the namespace</h3>
+<p>Press <strong>Make this the standard here</strong>, and every search, question and agent in the namespace starts from it. It needs the right <code>settings.manage</code>. In <a href="configuration.html#the-file">argus.yaml</a> and in <code>SettingsService/Put</code> the fields are under <code>search</code>, such as <code>search.max_hops</code>. They count for every recipe. The recipe itself is <code>search.recipe</code> for searches and <code>ask.recipe</code> for questions.</p>
+
+<h3 id="recipes">Recipes</h3>
+<p>A <strong>recipe</strong> is a set of these values with a name. What you set yourself wins over it.</p>
+<ul>
+<li><code>default</code> shows only entities and facts near what the text names.</li>
+<li><code>ask</code> ranks every fact and gives those near the name an advantage, because a fact such as the date of "Ann's hike" may have no link to Ann.</li>
+<li><code>diverse</code> is like <code>default</code> and puts what says something new first.</li>
+<li><code>flat</code> does not walk the graph.</li>
+</ul>
+<p>A passage from the middle of a long table has the row that names its columns in <code>table_header</code>.</p>
 
 <h2 id="the-reranker">The reranker</h2>
 <p>The search methods each look at one result at a time. The reranker comes last and sees them all together: entities, facts and passages in one list. Its order is the order people see.</p>

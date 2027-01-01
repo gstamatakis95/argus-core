@@ -6,12 +6,14 @@ syntax = "proto3";
 package argus.search.v1;
 
 import "argus/common/v1/common.proto";
+import "argus/settings/v1/settings.proto";
 import "google/protobuf/struct.proto";
 
 option go_package = "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/search/v1;searchv1";
 
 service SearchService {
   rpc Search(SearchRequest) returns (SearchResponse);
+  rpc Rankings(RankingsRequest) returns (RankingsResponse);  // what a Ranking can choose from
   rpc Similar(SimilarRequest) returns (SearchResponse);
   rpc Status(StatusRequest) returns (StatusResponse);
   rpc Reindex(ReindexRequest) returns (ReindexResponse);
@@ -23,12 +25,10 @@ message SearchRequest {
   string query = 2;
   repeated string kinds = 3;  // entity, fact, term, passage, document. The recipe says which when none is given
   int32 limit = 4;  // the most results, 200 at most. The setting search.limit when it is not given
-  double vector_weight = 5;  // 0 lexical only, 1 vector only, default from config
+  reserved 5, 7, 10;
   argus.common.v1.Models models = 6;  // embed and rerank
-  string recipe = 7;  // a registered recipe name, default from settings (search.recipe)
   string center = 8;  // an entity id: results near it rank higher
   string mode = 9;  // hybrid (default), lexical or vector
-  string reranker = 10;  // puts what was found in order, default from settings (search.reranker)
   int32 budget_tokens = 11;  // results are cut when their text would pass this many tokens, 0 for no limit
   string class_id = 12;  // only entities of this class and facts about them
   repeated string review = 13;  // only what has one of these review states
@@ -40,6 +40,7 @@ message SearchRequest {
   string valid_from = 19;  // only facts that held at some time from here on
   string valid_to = 20;  // only facts that held at some time before
   bool trace = 21;  // say how each result was found
+  argus.settings.v1.Ranking ranking = 22;  // how far to walk the graph, what counts how much, and the order
 }
 
 message SearchResponse {
@@ -55,6 +56,14 @@ message SearchResponse {
 
 // Anchor is an entity that the query names.
 message Anchor { string id = 1; string name = 2; double score = 3; string via = 4; }
+
+message RankingsRequest { argus.common.v1.Scope scope = 1; }
+message RankingsResponse {
+  repeated argus.settings.v1.Ranking recipes = 1;  // each recipe with the values it has in this namespace
+  repeated string rerankers = 2;
+  string search = 3;  // the recipe of a search that names none
+  string ask = 4;     // the recipe of a question that names none
+}
 
 message SimilarRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 limit = 3; argus.common.v1.Models models = 4; }
 message StatusRequest { argus.common.v1.Scope scope = 1; }

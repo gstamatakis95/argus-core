@@ -148,6 +148,7 @@ var book = draw.Book{
 	"providers":            {Wide: providersOf, Phone: providersOfPhone},
 	"rate-limits":          {Wide: rateLimits, Phone: rateLimitsPhone},
 	"same-tests":           {Wide: sameTests, Phone: sameTestsPhone},
+	"search-walk":          {Wide: searchWalk, Phone: searchWalkPhone},
 	"reranker":             {Wide: reranker, Phone: rerankerPhone},
 	"without-model":        {Wide: withoutModel, Phone: withoutModelPhone},
 	"packages":             {Wide: packageLayers, Phone: packageLayersPhone},
@@ -3201,6 +3202,81 @@ var reordered = []struct {
 	{"Acme Corp subscribes to Summit", 0, draw.Store},
 }
 
+// walked are the things that a walk from Artemis III reaches, by the number of links.
+var walked = []struct {
+	far    string
+	things []string
+}{
+	{"What you named", []string{"Artemis III"}},
+	{"1 link away", []string{"Orion", "SpaceX"}},
+	{"2 links away", []string{"Lockheed Martin", "Starship"}},
+	{"3 links away", []string{"X-59", "Starlink"}},
+}
+
+// walkKnobs are the other controls of the walk, and what each does.
+var walkKnobs = [][2]string{
+	{"Links out of each thing", "how many arrows leave each box"},
+	{"Things to start from", "how many of the names you wrote"},
+	{"Being close counts", "near results move up"},
+}
+
+// searchWalk shows a walk that follows two links, and what it leaves out.
+func searchWalk() *canvas {
+	c := draw.New(960, 400, "The search walks the graph from what you named, as far as you let it")
+	c.Area(16, 54, 684, 206, "Links to follow: 2")
+	for i, step := range walked {
+		x, tone := 30+float64(i)*234, draw.Store
+		c.Text(x, 34, draw.Heading, step.far)
+		if i == 0 {
+			tone = draw.People
+		}
+		if i == 3 {
+			tone = draw.Quiet
+		}
+		for j, name := range step.things {
+			y := 98 + float64(j)*84
+			if i == 0 {
+				y = 140
+			}
+			c.Box(x, y, 188, 54, tone, name)
+			if i > 1 {
+				c.Across("", pt{X: x - 46, Y: y + 27}, x)
+			}
+		}
+	}
+	for _, y := range []float64{125, 209} {
+		c.Arrow("", pt{X: 218, Y: 167}, pt{X: 241, Y: 167}, pt{X: 241, Y: y}, pt{X: 264, Y: y})
+	}
+	for i, k := range walkKnobs {
+		c.Box(30+float64(i)*302, 300, 286, 76, draw.Agent, k[0], k[1])
+	}
+	return c
+}
+
+// searchWalkPhone is searchWalk for a phone.
+func searchWalkPhone(p *phone) {
+	p.Say(draw.Strong, "Links to follow: 2")
+	for i, step := range walked {
+		tone := draw.Store
+		if i == 0 {
+			tone = draw.People
+		} else {
+			p.Down("")
+		}
+		if i == 3 {
+			tone = draw.Quiet
+		}
+		p.Area(step.far, func() {
+			for _, name := range step.things {
+				p.Box(tone, name)
+			}
+		})
+	}
+	for _, k := range walkKnobs {
+		p.Box(draw.Agent, k[0], k[1])
+	}
+}
+
 // rerankers are the algorithms that can order results: the name, what comes first, and what it needs.
 var rerankers = [][3]string{
 	{"words", "what covers the question", "no model"},
@@ -3902,7 +3978,7 @@ var askChoices = [][3]string{
 	{"What it may rest on", "facts, passages, summaries, logic, facts held for review",
 		"facts, passages where they help"},
 	{"How much", "facts, passages, rounds, a budget in tokens or dollars", "a few of the best, no budget"},
-	{"How searches rank", "a recipe and a reranker", "the settings"},
+	{"How it searches", "links to follow, what counts how much, the order", "the settings"},
 	{"Which time", "a day in the world, a moment of knowledge", "what the question says"},
 }
 

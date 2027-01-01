@@ -122,11 +122,14 @@ const tables = `CREATE TABLE words (
   PRIMARY KEY (tenant, namespace, kind, word));
 CREATE TABLE terms (
   tenant text NOT NULL, namespace text NOT NULL, kind text NOT NULL, id text NOT NULL,
-  valid_from text COLLATE "C", valid_to text COLLATE "C", tx_from text COLLATE "C", tx_to text COLLATE "C",
+  valid_from text COLLATE "C" NOT NULL, valid_to text COLLATE "C" NOT NULL,
+  tx_from text COLLATE "C" NOT NULL, tx_to text COLLATE "C" NOT NULL,
   length int NOT NULL, terms tsvector NOT NULL, PRIMARY KEY (tenant, namespace, kind, id))
   WITH (toast_tuple_target = 8160);
 ALTER TABLE terms ALTER terms SET STORAGE EXTERNAL;
 CREATE INDEX terms_terms ON terms USING gin (terms) WITH (fastupdate = off);
+CREATE INDEX terms_valid ON terms (tenant, namespace, kind, valid_from);
+CREATE INDEX terms_tx ON terms (tenant, namespace, kind, tx_from);
 CREATE TABLE states (
   tenant text NOT NULL, namespace text NOT NULL, layer text NOT NULL, state jsonb NOT NULL,
   PRIMARY KEY (tenant, namespace, layer));`
@@ -134,7 +137,8 @@ CREATE TABLE states (
 // kindTable makes the table of a kind. hash tells whether a document changed at all.
 const kindTable = `CREATE TABLE {kind} (
   tenant text NOT NULL, namespace text NOT NULL, id text NOT NULL, live boolean NOT NULL, words text NOT NULL,
-  valid_from text COLLATE "C", valid_to text COLLATE "C", tx_from text COLLATE "C", tx_to text COLLATE "C",
+  valid_from text COLLATE "C" NOT NULL, valid_to text COLLATE "C" NOT NULL,
+  tx_from text COLLATE "C" NOT NULL, tx_to text COLLATE "C" NOT NULL,
   vec {vector}.vector, doc json NOT NULL, hash bytea NOT NULL,
   PRIMARY KEY (tenant, namespace, id));`
 
@@ -341,7 +345,7 @@ type row struct {
 	length           int // how many words it has
 	live             bool
 	doc              []byte
-	times            [4]*string
+	times            [4]string
 	vec              []float32
 	hash             []byte
 }
@@ -429,9 +433,7 @@ func rowOf(kind string, d search.Doc) (row, error) {
 	r.words = strings.Repeat(names, headWeight) + strings.Join(textutil.Words(textOf(d, body[kind])), " ")
 	r.terms, r.length = termsOf(r.words, filters)
 	for i, k := range []string{"valid_from", "valid_to", "tx_from", "tx_to"} {
-		if at := d.Str(k); at != "" {
-			r.times[i] = &at
-		}
+		r.times[i] = cmp.Or(d.Str(k), open[i%2])
 	}
 	var err error
 	if r.doc, err = json.Marshal(kept); err != nil {
@@ -440,6 +442,9 @@ func rowOf(kind string, d search.Doc) (row, error) {
 	r.hash = r.sum()
 	return r, nil
 }
+
+// open are the times in place of a start and an end that are not known. They come before and after every other.
+var open = [2]string{"", "~"}
 
 // filtered are the fields that a query can filter by, next to the id.
 var filtered = map[string]bool{"class_id": true, "class_path": true, "classes": true, "review": true,
@@ -854,19 +859,17 @@ func (q *statement) and(cond string, v any) {
 	q.where = append(q.where, strings.ReplaceAll(cond, "%s", q.arg(v)))
 }
 
-// axis adds the conditions of one time axis: a point must fall inside the interval, a period must overlap it. An
-// interval without a start began long ago, and one without an end still holds.
+// axis adds the conditions of one time axis: a point must fall inside the interval, a period must overlap it.
 func (q *statement) axis(name, at, from, to string) {
-	lo, hi := name+"_from", name+"_to"
 	if at != "" {
-		q.and("("+lo+" IS NULL OR "+lo+" <= %s)", at)
-		q.and("("+hi+" IS NULL OR "+hi+" > %s)", at)
+		q.and(name+"_from <= %s", at)
+		q.and(name+"_to > %s", at)
 	}
 	if to != "" {
-		q.and("("+lo+" IS NULL OR "+lo+" < %s)", to)
+		q.and(name+"_from < %s", to)
 	}
 	if from != "" {
-		q.and("("+hi+" IS NULL OR "+hi+" > %s)", from)
+		q.and(name+"_to > %s", from)
 	}
 }
 
@@ -1042,23 +1045,44 @@ func first(hits []hit, size int) []hit {
 	return hits[:min(size, len(hits))]
 }
 
+// fewOf are the candidates of a query, nil when there are more than few. A query without conditions reads only how many
+// documents there are. Any other asks the terms, which are much smaller than the documents.
+func (x *Index) fewOf(ctx context.Context, tx pgx.Tx, s search.Scope, q search.Query, c candidates) ([]string, error) {
+	if !c.narrow && q.When == (search.When{}) {
+		_, st, err := x.weigh(ctx, tx, s, q.Kind, nil)
+		if err != nil || st.docs > few {
+			return nil, err
+		}
+	}
+	st := c.statement(s, q)
+	st.and("kind = %s", q.Kind)
+	if strings.Contains(c.terms, " & ") {
+		st.and("terms @@ %s::text::tsquery", c.terms)
+	}
+	ids := []string{}
+	err := tx.QueryRow(ctx, fmt.Sprintf("SELECT ARRAY (SELECT id FROM terms WHERE %s LIMIT %d)",
+		strings.Join(st.where, " AND "), few+1), append([]any{pgx.QueryExecModeCacheDescribe}, st.args...)...).Scan(&ids)
+	if len(ids) > few {
+		return nil, err
+	}
+	return ids, err
+}
+
 // nearest ranks by the cosine of the vectors. Few candidates are all compared. Otherwise the index goes on until it has
 // enough documents that meet the conditions, but not for ever. When it gave up, all candidates are compared too.
 func (x *Index) nearest(ctx context.Context, tx pgx.Tx, s search.Scope, q search.Query, c candidates) ([]hit, error) {
-	st, dims := c.statement(s, q), len(q.Vec)
-	st.where = append(st.where, "live")
-	if strings.Contains(c.terms, " & ") {
-		st.and("id IN (SELECT id FROM terms WHERE tenant = $1 AND namespace = $2 AND terms @@ %s::text::tsquery)",
-			c.terms)
-	}
-	var ids []string
-	if err := tx.QueryRow(ctx, fmt.Sprintf("SELECT ARRAY (SELECT id FROM %s WHERE %s LIMIT %d)", q.Kind,
-		strings.Join(st.where, " AND "), few+1), append([]any{pgx.QueryExecModeCacheDescribe}, st.args...)...).
-		Scan(&ids); err != nil || len(ids) == 0 {
+	ids, err := x.fewOf(ctx, tx, s, q, c)
+	if err != nil || ids != nil && len(ids) == 0 {
 		return nil, err
 	}
-	if len(ids) <= few {
-		st = candidates{ids: ids}.statement(s, search.Query{})
+	st, dims := candidates{ids: ids}.statement(s, search.Query{}), len(q.Vec)
+	if ids == nil {
+		st = c.statement(s, q)
+		st.where = append(st.where, "live")
+		if strings.Contains(c.terms, " & ") {
+			st.and("id IN (SELECT id FROM terms WHERE tenant = $1 AND namespace = $2 AND terms @@ %s::text::tsquery)",
+				c.terms)
+		}
 	}
 	st.where = append(st.where, fmt.Sprintf("%s.vector_dims(vec) = %d", x.ext["vector"], dims))
 	way := x.ext["vector"] + ".<=>"
@@ -1072,8 +1096,7 @@ func (x *Index) nearest(ctx context.Context, tx pgx.Tx, s search.Scope, q search
 			distance, vectorOf(q), q.Kind, strings.Join(st.where, " AND "), distance, q.Size), st.args)
 	}
 	var hits []hit
-	var err error
-	if t := x.vectorType(dims); t != "" && len(ids) > few {
+	if t := x.vectorType(dims); t != "" && ids == nil {
 		if hits, err = find(fmt.Sprintf("vec::%s OPERATOR(%s) (%s)::%s", t, way, asked, t)); err != nil {
 			return nil, err
 		}
@@ -1163,8 +1186,8 @@ const (
 // lexicalSQL reads the best documents by BM25, and tells which have the typed words one after another.
 const lexicalSQL = `WITH best AS MATERIALIZED (SELECT id, {score} AS score FROM terms
   WHERE {where} ORDER BY 2 DESC, 1 LIMIT {pool})
-SELECT id, score, {several} AND strpos(' ' || words || ' ', {phrase}) > 0, doc, {vec}
-FROM best JOIN {kind} USING (id) WHERE tenant = $1 AND namespace = $2`
+SELECT best.id, score, {several} AND strpos(' ' || words || ' ', {phrase}) > 0, doc, {vec} FROM best,
+  LATERAL (SELECT * FROM {kind} k WHERE tenant = $1 AND namespace = $2 AND k.id = best.id OFFSET 0) found`
 
 // lexical ranks by the typed words. Postgres has to look at every document that it ranks, and a common word is in very
 // many that it alone would never bring to the top. So only the rarest words say which documents are ranked, all words
@@ -1235,6 +1258,7 @@ func (x *Index) best(ctx context.Context, tx pgx.Tx, s search.Scope, q search.Qu
 		bring[i] = w.text
 	}
 	out := c.statement(s, q)
+	out.and("kind = %s", q.Kind)
 	out.and("terms @@ %s::text::tsquery", c.terms+" & "+anyOf(bring))
 	sql := strings.NewReplacer("{score}", score(out, heavy[:min(scored, len(heavy))], st), "{where}",
 		strings.Join(out.where, " AND "), "{phrase}", out.arg(" "+strings.Join(typed, " ")+" "), "{several}",

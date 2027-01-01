@@ -206,6 +206,7 @@ export const gatewayCall = service("argus.llmgateway.v1.LLMGatewayService", { pr
 export const settingsCall = service("argus.settings.v1.SettingsService")
 export const setAlgorithm = (stage, name) => settingsCall("Put", { merge: true, settings: { algorithms: { [stage]: { name } } } })
 export const askCall = service("argus.ask.v1.AskService", { past: true })
+export const searchCall = service("argus.search.v1.SearchService", { past: true })
 export const spaceCall = service("argus.namespaces.v1.NamespacesService", { present: true })
 export const accessCall = service("argus.access.v1.AccessService", { present: true })
 export const extract = service("argus.extraction.v1.ExtractionService")
@@ -565,6 +566,15 @@ export function Choice({ label, bare, many, none, children }) {
   return html`<div class="choice" role="group" aria-label=${label} ref=${ref}>
     <button type="button" class="now" aria-expanded=${open} onClick=${() => setOpen(!open)}>${!bare && html`<span class="dim">${label}</span>`}${chosen.length ? chosen.map(b => html`<span class="is">${b.props.children}</span>`) : html`<span class="is">${none}</span>`}<${Caret}/></button>
     ${open && html`<div class="options" onClick=${pick}>${children}</div>`}</div>`
+}
+
+// A slider that shows its value while it moves, and changes the view when it is let go.
+export function Slider({ label, name, value, min, max, step, ends, show, onSet, children }) {
+  const [now, setNow] = useState(value)
+  useEffect(() => setNow(value), [value])
+  return html`<div class="slider"><label><span>${label} <b class="num">${show(now)}</b></span>
+      <input type="range" name=${name} min=${min} max=${max} step=${step} value=${now} aria-valuetext=${show(now)} onInput=${e => setNow(+e.target.value)} onChange=${e => onSet(+e.target.value)}/></label>
+    <div class="ends small faint"><span>${ends[0]}</span><span>${ends[1]}</span></div>${children}</div>`
 }
 
 export function StatusFilter({ value, counts = {}, onChange }) {
