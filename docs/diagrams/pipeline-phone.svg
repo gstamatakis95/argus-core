@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 252" width="336" height="252" role="img">
-<title>The four stages: read, learn the ontology, write the facts, keep it tidy</title>
+<title>The four stages from a file to tidy facts</title>
 <style>
 :root{--sheet:#fff;--area:#f1f4f8;--ink:#16212e;--ink2:#465461;--plain:#fff;--edge:#c6cfda;--band:#b4c4d9;--mark:#ffe9a8;--source-s:#c99b22;--agent-s:#1b4b86;--store-s:#2c8a5a;--people-s:#b8404f;--source-w:#f6e5b8;--agent-w:#c9d7e8;--store-w:#e0f1e7;--people-w:#f9e3e5}
 @media (prefers-color-scheme:dark){:root{--sheet:#121b26;--area:#1b2734;--ink:#e8eef5;--ink2:#b3c0ce;--plain:#121b26;--edge:#3a4c63;--band:#3d5674;--mark:#5c4a12;--source-s:#e0b25c;--agent-s:#8dbbf2;--store-s:#8bd6ad;--people-s:#f3a3ad;--source-w:#362c18;--agent-w:#21344b;--store-w:#173a2a;--people-w:#472029}}

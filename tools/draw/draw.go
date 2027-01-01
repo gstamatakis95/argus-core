@@ -894,7 +894,8 @@ func (c *Canvas) region(r Rect) {
 
 // The finished SVG: the style sheet for light and dark mode, the typefaces, and the drawing.
 
-// fonts holds the workbench's typeface in two weights, cut down to the characters diagrams use, and their letter widths.
+// fonts holds the typeface of the workbench in two weights, cut down to the characters that diagrams use, and the
+// widths of their letters.
 //
 //go:embed fonts/*.woff2 fonts/advances.json
 var fonts embed.FS
@@ -967,8 +968,8 @@ const (
 	light = `--sheet:#fff;--area:#f1f4f8;--ink:#16212e;--ink2:#465461;--plain:#fff;--edge:#c6cfda;--band:#b4c4d9;` +
 		`--mark:#ffe9a8;--source-s:#c99b22;--agent-s:#1b4b86;--store-s:#2c8a5a;--people-s:#b8404f;` +
 		`--source-w:#f6e5b8;--agent-w:#c9d7e8;--store-w:#e0f1e7;--people-w:#f9e3e5`
-	dark = `--sheet:#121b26;--area:#1b2734;--ink:#e8eef5;--ink2:#b3c0ce;--plain:#121b26;--edge:#3a4c63;--band:#3d5674;` +
-		`--mark:#5c4a12;--source-s:#e0b25c;--agent-s:#8dbbf2;--store-s:#8bd6ad;--people-s:#f3a3ad;` +
+	dark = `--sheet:#121b26;--area:#1b2734;--ink:#e8eef5;--ink2:#b3c0ce;--plain:#121b26;--edge:#3a4c63;` +
+		`--band:#3d5674;--mark:#5c4a12;--source-s:#e0b25c;--agent-s:#8dbbf2;--store-s:#8bd6ad;--people-s:#f3a3ad;` +
 		`--source-w:#362c18;--agent-w:#21344b;--store-w:#173a2a;--people-w:#472029`
 )
 

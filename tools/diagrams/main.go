@@ -7,6 +7,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/gstamatakis95/argus-knowledge-base/tools/draw"
 )
@@ -21,7 +22,7 @@ type (
 // book lists every diagram by file name.
 var book = draw.Book{
 	"overview":             {Wide: overview, Phone: overviewPhone},
-	"features-map":         {Wide: featuresMap, Phone: featuresMapPhone},
+	"features-map":         inRow("Every feature, in the order of the work", 150, featureFlow),
 	"correct-fact":         {Wide: correctFact, Phone: correctFactPhone},
 	"ontology-ways":        {Wide: ontologyWays, Phone: ontologyWaysPhone},
 	"evidence-needed":      {Wide: evidenceNeeded, Phone: evidenceNeededPhone},
@@ -33,15 +34,15 @@ var book = draw.Book{
 	"history-views":        {Wide: historyViews, Phone: historyViewsPhone},
 	"take-away":            {Wide: takeAway, Phone: takeAwayPhone},
 	"ontology-and-facts":   {Wide: ontologyAndFacts, Phone: ontologyAndFactsPhone},
-	"pipeline":             inRow("The four stages: read, learn the ontology, write the facts, keep it tidy", 150, stages),
+	"pipeline":             inRow("The four stages from a file to tidy facts", 150, stages),
 	"three-readings":       {Wide: threeReadings, Phone: threeReadingsPhone},
 	"same-thing":           {Wide: sameThing, Phone: sameThingPhone},
 	"two-times":            {Wide: twoTimes, Phone: twoTimesPhone},
 	"changelog":            {Wide: changelog, Phone: changelogPhone},
 	"change-correction":    {Wide: changeOrCorrection, Phone: changeOrCorrectionPhone},
 	"review":               {Wide: review, Phone: reviewPhone},
-	"merging":              {Wide: merging, Phone: mergingPhone},
-	"splitting":            {Wide: splitting, Phone: splittingPhone},
+	"merging":              merging.diagram(),
+	"splitting":            splitting.diagram(),
 	"whole-ontologies":     {Wide: wholeOntologies, Phone: wholeOntologiesPhone},
 	"learning":             {Wide: learning, Phone: learningPhone},
 	"agent-checks":         {Wide: agentChecks, Phone: agentChecksPhone},
@@ -51,13 +52,13 @@ var book = draw.Book{
 	"alerts":               {Wide: alerts, Phone: alertsPhone},
 	"ask":                  {Wide: ask, Phone: askPhone},
 	"ask-options":          {Wide: askOptions, Phone: askOptionsPhone},
-	"ask-overview":         {Wide: overviews, Phone: overviewsPhone},
+	"ask-overview":         overviews.diagram(),
 	"ask-order":            inRow("How a question for the most is answered", 180, askOrder),
 	"ask-judge":            inRow("How a model judges a broad question", 180, askJudge),
-	"themes-levels":        {Wide: themeLevels, Phone: themeLevelsPhone},
+	"themes-levels":        themeLevels.diagram(),
 	"algorithm-themes":     inRow("From facts to themes", 180, algorithmThemes),
 	"themes-answer":        {Wide: themeAnswer, Phone: themeAnswerPhone},
-	"themes-upkeep":        {Wide: themeUpkeep, Phone: themeUpkeepPhone},
+	"themes-upkeep":        inRow("Themes are found again when a fact changed", 180, themeUpkeep),
 	"reflect":              {Wide: reflects, Phone: reflectsPhone},
 	"answer-tests":         {Wide: answerTests, Phone: answerTestsPhone},
 	"answer-tests-sight":   {Wide: answerTestsSight, Phone: answerTestsSightPhone},
@@ -71,8 +72,8 @@ var book = draw.Book{
 	"llm-gateway":          {Wide: gatewayPath, Phone: gatewayPathPhone},
 	"model-choice":         {Wide: modelChoice, Phone: modelChoicePhone},
 	"schema-tables":        {Wide: schemaTables, Phone: schemaTablesPhone},
-	"upgrade":              {Wide: upgradeSteps, Phone: upgradeStepsPhone},
-	"upgrade-way":          {Wide: upgradeWay, Phone: upgradeWayPhone},
+	"upgrade":              inRow("What the first start of a new argus does with the database", 150, upgradeSteps),
+	"upgrade-way":          inRow("Five steps from one version to the next", 150, upgradeWay),
 	"upgrade-older":        {Wide: olderArgus, Phone: olderArgusPhone},
 	"upgrade-two-releases": {Wide: twoReleases, Phone: twoReleasesPhone},
 	"upgrade-touches":      {Wide: upgradeTouches, Phone: upgradeTouchesPhone},
@@ -111,10 +112,10 @@ var book = draw.Book{
 	"entries-answer":       {Wide: entriesAnswer, Phone: entriesAnswerPhone},
 	"new-document":         {Wide: newDocument, Phone: newDocumentPhone},
 	"bench-loop":           {Wide: benchLoop, Phone: benchLoopPhone},
-	"bench-locomo":         {Wide: benchLoCoMo, Phone: benchLoCoMoPhone},
+	"bench-locomo":         inRow("Argus reads a long conversation, then answers questions about it", 196, benchLoCoMo),
 	"bench-side-by-side":   {Wide: benchSideBySide, Phone: benchSideBySidePhone},
 	"record-paths":         {Wide: recordPaths, Phone: recordPathsPhone},
-	"record-kinds":         {Wide: recordKinds, Phone: recordKindsPhone},
+	"record-kinds":         recordKinds.diagram(),
 	"record-mapping":       {Wide: recordMapping, Phone: recordMappingPhone},
 	"record-links":         {Wide: recordLinks, Phone: recordLinksPhone},
 	"record-items":         {Wide: recordItems, Phone: recordItemsPhone},
@@ -123,10 +124,7 @@ var book = draw.Book{
 	"sorting-scores":       {Wide: sortingScores, Phone: sortingScoresPhone},
 	"cluster-from":         {Wide: clusterFrom, Phone: clusterFromPhone},
 	"cluster-labels":       {Wide: clusterLabels, Phone: clusterLabelsPhone},
-	"pipeline-screens":     {Wide: pipelineScreens, Phone: pipelineScreensPhone},
-	"explain-funnel":       {Wide: explainFunnel, Phone: explainFunnelPhone},
-	"preset-trial":         {Wide: presetTrial, Phone: presetTrialPhone},
-	"cluster-levels":       {Wide: clusterLevels, Phone: clusterLevelsPhone},
+	"cluster-levels":       clusterLevels.diagram(),
 	"cluster-measures":     {Wide: clusterMeasures, Phone: clusterMeasuresPhone},
 	"cluster-facts":        {Wide: clusterFacts, Phone: clusterFactsPhone},
 	"cluster-names":        {Wide: clusterNames, Phone: clusterNamesPhone},
@@ -142,7 +140,7 @@ var book = draw.Book{
 	"livedoc-versions":     {Wide: livedocVersions, Phone: livedocVersionsPhone},
 	"clone-moments":        {Wide: cloneMoments, Phone: cloneMomentsPhone},
 	"clone-steps":          {Wide: cloneSteps, Phone: cloneStepsPhone},
-	"sample-life":          {Wide: sampleLife, Phone: sampleLifePhone},
+	"sample-life":          inRow("What happens to the sample", 150, sampleLife),
 	"sample-parts":         {Wide: sampleParts, Phone: samplePartsPhone},
 	"sample-story":         {Wide: sampleStory, Phone: sampleStoryPhone},
 	"rules-path":           {Wide: rulesPath, Phone: rulesPathPhone},
@@ -156,7 +154,7 @@ var book = draw.Book{
 	"screens":              {Wide: screens, Phone: screensPhone},
 	"screen-parts":         {Wide: screenParts, Phone: screenPartsPhone},
 	"act-or-ask":           {Wide: actOrAsk, Phone: actOrAskPhone},
-	"ui-cover":             {Wide: uiCover, Phone: uiCoverPhone},
+	"ui-cover":             inRow("A new control without a test fails the run", 180, uiCover),
 	"review-flow":          {Wide: reviewFlow, Phone: reviewFlowPhone},
 	"three-replies":        {Wide: threeReplies, Phone: threeRepliesPhone},
 	"records":              {Wide: records, Phone: recordsPhone},
@@ -606,6 +604,330 @@ func inRow(title string, height float64, all []draw.Step) draw.Diagram {
 	}, Phone: func(p *phone) { p.Steps(all) }}
 }
 
+// featureFlow is the way of the work through the features, from a source to a checked answer.
+var featureFlow = []draw.Step{
+	draw.Do(draw.Source, "Bring it in", "files, calls, tables, Kafka"),
+	draw.Do(draw.Agent, "Argus builds", "the ontology and the facts"),
+	draw.Do(draw.Store, "Find answers", "ask, search, look back"),
+	draw.Do(draw.People, "Keep it right", "review, and it learns"),
+}
+
+// sampleLife are the steps of a new user with the sample.
+var sampleLife = []draw.Step{
+	draw.Do(draw.Agent, "It loads", "by itself, without a model"),
+	draw.Do(draw.People, "Take the tour", "highlights, or every feature"),
+	draw.Do(draw.People, "Try things", "ask, look back, correct"),
+	draw.Do(draw.Plain, "Delete it", "one click, and it stays away"),
+}
+
+// upgradeWay is what a person does, in order.
+var upgradeWay = []draw.Step{
+	draw.Do(draw.Plain, "Read", "the notes of the version"),
+	draw.Do(draw.Plain, "Check", "changes nothing"),
+	draw.Do(draw.Plain, "Back up", "the database"),
+	draw.Do(draw.Agent, "Stop and start", "the old, the new one"),
+	draw.Do(draw.Store, "Look", "/readyz says 200"),
+}
+
+// upgradeSteps follow a database through one upgrade.
+var upgradeSteps = []draw.Step{
+	draw.Do(draw.Plain, "Compare", "which files did not run here yet"),
+	draw.Do(draw.Agent, "Run them", "in order, all or nothing"),
+	draw.Do(draw.Store, "Note them", "with the version that ran them"),
+}
+
+// amount is a pile in a column of a drawing of amounts, as high as there is of it.
+type amount struct {
+	tone       draw.Tone
+	name, text string
+	n          float64
+}
+
+// stream is how much of a pile of one column becomes part of a pile of the next. Both are counted from 0.
+type stream struct {
+	from, to int
+	n        float64
+}
+
+// amounts is a drawing of piles in columns and of what moves between them, each as thick as it is large.
+type amounts struct {
+	title, above string
+	heads        []string
+	at           []float64
+	piles        [][]amount
+	streams      [][]stream
+	scale        float64
+}
+
+// pileWide is the width of a pile, and pileRoom the height that the words of the smallest one need.
+const pileWide, pileRoom = 14.0, 52.0
+
+// slot is the height that a pile takes in the column i, with its words.
+func (a amounts) slot(i int, p amount) float64 {
+	if i > 0 && i < len(a.piles)-1 {
+		return p.n*a.scale + pileRoom
+	}
+	return max(p.n*a.scale+14, pileRoom)
+}
+
+// tall is the height of the column i.
+func (a amounts) tall(i int) float64 {
+	h := 0.0
+	for _, p := range a.piles[i] {
+		h += a.slot(i, p)
+	}
+	return h
+}
+
+// words writes what a pile is: left of the first column, above those in the middle, right of the last one.
+func (a amounts) words(c *canvas, i int, p amount, top float64) {
+	x, y := a.at[i], top-26
+	if i == 0 {
+		x, y = 30, top+p.n*a.scale/2-3
+	}
+	if i == len(a.piles)-1 {
+		x, y = a.at[i]+pileWide+14, top+p.n*a.scale/2-3
+	}
+	c.Text(x, y, draw.Strong, p.name)
+	c.Text(x, y+20, draw.Body, p.text)
+}
+
+// diagram draws the piles from left to right, and one below the other on a phone.
+func (a amounts) diagram() draw.Diagram {
+	return draw.Diagram{Wide: a.wide, Phone: a.phone}
+}
+
+// wide draws all columns next to each other.
+func (a amounts) wide() *canvas {
+	high, head := 0.0, 44.0
+	for i := range a.piles {
+		high = max(high, a.tall(i))
+	}
+	if a.above != "" {
+		head += 40
+	}
+	c := draw.New(960, head+high+46, a.title)
+	if a.above != "" {
+		c.Text(30, 42, draw.Heading, a.above)
+	}
+	tops := make([][]float64, len(a.piles))
+	for i, column := range a.piles {
+		x := a.at[i]
+		if i == 0 {
+			x = 30
+		}
+		c.Text(x, head, draw.Heading, a.heads[i])
+		y := head + 24 + (high-a.tall(i))/2
+		if i > 1 {
+			y += pileRoom / 2
+		}
+		for _, p := range column {
+			room := a.slot(i, p)
+			tops[i] = append(tops[i], y+(room-p.n*a.scale)/2)
+			if i > 0 && i < len(a.piles)-1 {
+				tops[i][len(tops[i])-1] = y + room - p.n*a.scale
+			}
+			y += room
+		}
+	}
+	a.bands(c, tops)
+	for i, column := range a.piles {
+		for j, p := range column {
+			c.Stack(a.at[i], tops[i][j], pileWide, p.n*a.scale, p.tone)
+			a.words(c, i, p, tops[i][j])
+		}
+	}
+	return c
+}
+
+// bands draws what moves between the columns. Tops are the upper edges of the piles.
+func (a amounts) bands(c *canvas, tops [][]float64) {
+	for i, streams := range a.streams {
+		out, in := slices.Clone(tops[i]), slices.Clone(tops[i+1])
+		for _, s := range streams {
+			h := s.n * a.scale
+			from, to := pt{X: a.at[i] + pileWide, Y: out[s.from]}, pt{X: a.at[i+1], Y: in[s.to]}
+			c.Band(from, h, to, h, a.piles[i][s.from].tone)
+			out[s.from], in[s.to] = out[s.from]+h, in[s.to]+h
+		}
+	}
+}
+
+// phone draws each column as a list of bars.
+func (a amounts) phone(p *phone) {
+	if a.above != "" {
+		p.Say(draw.Heading, a.above)
+	}
+	for i, column := range a.piles {
+		whole := 0.0
+		for _, o := range column {
+			whole = max(whole, o.n)
+		}
+		p.Skip()
+		p.Say(draw.Heading, a.heads[i])
+		for _, o := range column {
+			p.Amount(o.name, o.text, whole, draw.Part{Tone: o.tone, N: o.n})
+		}
+	}
+}
+
+// clusterLevels goes from documents to patterns to topics.
+var clusterLevels = amounts{
+	title: "Documents with the same wording form a pattern, and those with the same meaning a topic",
+	heads: []string{"Documents", "Patterns, the same wording", "Topics, the same meaning"},
+	at:    []float64{300, 430, 716}, scale: 17,
+	piles: [][]amount{{
+		{draw.Source, "Access denied for user amara", "", 1}, {draw.Source, "Access denied for user bruno", "", 1},
+		{draw.Source, "chen was locked out for 15 minutes", "", 1},
+		{draw.Source, "emil was locked out for 30 minutes", "", 1},
+		{draw.Source, "edge-1 blocked a scan of 60 ports", "", 1},
+		{draw.Source, "edge-3 blocked a scan of 220 ports", "", 1},
+	}, {
+		{draw.Agent, "Access denied for user […]", "2 documents", 2},
+		{draw.Agent, "[…] was locked out for […] minutes", "2 documents", 2},
+		{draw.Agent, "[…] blocked a scan of […] ports", "2 documents", 2},
+	}, {{draw.Store, "Sign-in", "2 patterns, 4 documents", 4}, {draw.Store, "Network", "1 pattern, 2 documents", 2}}},
+	streams: [][]stream{{{0, 0, 1}, {1, 0, 1}, {2, 1, 1}, {3, 1, 1}, {4, 2, 1}, {5, 2, 1}},
+		{{0, 0, 2}, {1, 0, 2}, {2, 1, 2}}},
+}
+
+// themeLevels goes from linked entities to broad themes and the finer ones inside them, as in the sample.
+var themeLevels = amounts{
+	title: "Facts link entities, close ones form a theme, and large themes split into finer ones",
+	heads: []string{"Linked by facts", "Broadest themes", "Finer themes inside"},
+	at:    []float64{286, 410, 716}, scale: 9,
+	piles: [][]amount{
+		{{draw.Source, "17 entities", "“Artemis II flew on SLS”", 17},
+			{draw.Source, "9 entities", "“SpaceX builds for Artemis III”", 9}},
+		{{draw.Agent, "Artemis II, NASA and Reid Wiseman", "17 entities", 17},
+			{draw.Agent, "Artemis III, Blue Origin and SpaceX", "9 entities", 9}},
+		{{draw.Store, "Artemis II and its crew", "6 entities", 6}, {draw.Store, "NASA and its people", "8 entities", 8},
+			{draw.Store, "Artemis I, SLS and Pad 39B", "3 entities", 3},
+			{draw.Quiet, "No finer one", "9 are few enough", 9}},
+	},
+	streams: [][]stream{{{0, 0, 17}, {1, 1, 9}}, {{0, 0, 6}, {0, 1, 8}, {0, 2, 3}, {1, 3, 9}}},
+}
+
+// recordKinds shows how records with different fields are sorted.
+var recordKinds = amounts{
+	title: "Records with about the same fields are of one kind",
+	heads: []string{"Records, any fields", "Kinds"},
+	at:    []float64{330, 640}, scale: 4,
+	piles: [][]amount{{
+		{draw.Source, "12 alerts", "id, severity, host, user", 12},
+		{draw.Source, "5 alerts", "id, severity, host, geo", 5},
+		{draw.Source, "30 invoices", "invoice_no, customer, total", 30},
+		{draw.Source, "9 invoices", "invoice_no, customer, total, paid", 9},
+		{draw.Source, "1 paint", "colour, finish, litres", 1},
+	}, {
+		{draw.Store, "Alert", "17 records, a mapping of its own", 17},
+		{draw.Store, "Invoice", "39 records, a mapping of its own", 39},
+		{draw.Quiet, "No kind", "like no other, and still found", 1},
+	}},
+	streams: [][]stream{{{0, 0, 12}, {1, 0, 5}, {2, 1, 30}, {3, 1, 9}, {4, 2, 1}}},
+}
+
+// merging follows two classes that mean the same into one.
+var merging = amounts{
+	title: "Two classes that mean the same become one",
+	heads: []string{"Before", "After"},
+	at:    []float64{300, 620}, scale: 8,
+	piles: [][]amount{
+		{{draw.Store, "subscriber", "3 entities, seats", 3}, {draw.Store, "account", "14 entities, seat count", 14}},
+		{{draw.Store, "account, also called “subscriber”", "17 entities, seat count", 17}},
+	},
+	streams: [][]stream{{{0, 0, 3}, {1, 0, 14}}},
+}
+
+// splitting follows a class that covers two things into its parts.
+var splitting = amounts{
+	title: "One class that covers two things becomes two",
+	heads: []string{"Before", "After"},
+	at:    []float64{300, 620}, scale: 9,
+	piles: [][]amount{
+		{{draw.Store, "contact", "18 entities, email, job title", 18}},
+		{{draw.Store, "buyer", "6 entities, job title", 6}, {draw.Store, "user", "9 entities, email", 9},
+			{draw.People, "Review", "3 entities that could be either", 3}},
+	},
+	streams: [][]stream{{{0, 0, 6}, {0, 1, 9}, {0, 2, 3}}},
+}
+
+// overviews follows a broad question of the sample through a wide search to the groups that answer it.
+var overviews = amounts{
+	title: "An overview reads many sources and shows them in groups",
+	above: overviewQuestion,
+	heads: []string{"Read from 40 documents", "Answered in 3 groups"},
+	at:    []float64{300, 620}, scale: 4,
+	piles: [][]amount{
+		{{draw.Agent, "12 facts", "100 at most", 12}, {draw.Source, "51 passages", "100 at most", 51}},
+		{{draw.Store, "Blue Origin, SpaceX", "9 facts, 31 passages", 40},
+			{draw.Store, "Axiom Space", "3 facts, 12 passages", 15},
+			{draw.Store, "payload, lunar, science", "8 passages", 8}},
+	},
+	streams: [][]stream{{{0, 0, 9}, {0, 1, 3}, {1, 0, 31}, {1, 1, 12}, {1, 2, 8}}},
+}
+
+// themeUpkeep follows a read through the check for changes to the kept themes.
+var themeUpkeep = []draw.Step{
+	draw.Do(draw.People, "Somebody reads themes", "on the screen, in Ask, or an agent"),
+	draw.Do(draw.Agent, "Did a fact change?", "if not, the kept themes are the answer"),
+	draw.Do(draw.Agent, "Find the themes again", "in memory, from where they were"),
+	draw.Do(draw.Store, "Keep what differs", "ordinary rows in Postgres"),
+}
+
+// uiCover is how the browser suites are held to using every control.
+var uiCover = []draw.Step{
+	draw.Do(draw.Source, "Every control", "each button, field, link and key in the source"),
+	draw.Do(draw.Store, "A copy that tells", "each control reports when it is used"),
+	draw.Do(draw.People, "The suites use it", "they click, type and drag as a person does"),
+	draw.Do(draw.Agent, "What is left", "a control nobody used fails the run"),
+}
+
+// benchLoCoMo shows a conversation going in chat by chat, and the questions about it.
+var benchLoCoMo = []draw.Step{
+	draw.Do(draw.Source, "Chats", "one after the other, by date"),
+	draw.Do(draw.Agent, "Learn", "kinds first, then facts, after every chat"),
+	draw.Do(draw.Store, "Keep", "how many is written down after each chat"),
+	draw.Do(draw.Agent, "Answer", "every question once, as on the Ask screen"),
+	draw.Do(draw.Agent, "Judge", "a model holds it against the expected answer"),
+	draw.Do(draw.People, "Report", "the score, and why answers failed"),
+}
+
+// themeScores are themes of the example, their score, and what becomes of their answer.
+var themeScores = []struct {
+	name  string
+	score float64
+	then  string
+}{
+	{"Artemis III, Blue Origin and SpaceX", 100, "goes first"},
+	{"Dynetics and its landing system", 12, "goes second"},
+	{"Photos taken at KSC", 0, "left out"},
+}
+
+// themeAnswer shows how themes are scored for a question, and which ones answer it.
+func themeAnswer() *canvas {
+	c := draw.New(960, 250, "Every theme gives a partial answer with a score, and the best ones are joined")
+	c.Text(30, 42, draw.Heading, "“What do the releases say about companies and contracts?”")
+	for i, t := range themeScores {
+		y := 96 + float64(i)*50
+		c.Text(30, y, draw.Strong, t.name)
+		c.Fill(350, y-18, 400, 26, draw.Plain)
+		c.Stack(350, y-18, max(t.score*4, 2), 26, draw.Agent)
+		c.Text(770, y, draw.Strong, fmt.Sprint(t.score))
+		c.Text(810, y, draw.Body, t.then)
+	}
+	return c
+}
+
+// themeAnswerPhone is themeAnswer for a phone.
+func themeAnswerPhone(p *phone) {
+	p.Say(draw.Heading, "“What do the releases say about companies and contracts?”")
+	for _, t := range themeScores {
+		p.Amount(t.name, fmt.Sprintf("Score %g, %s", t.score, t.then), 100,
+			draw.Part{Tone: draw.Agent, N: max(t.score, 1)})
+	}
+}
+
 // algorithmFacts are the steps from a text to a fact.
 var algorithmFacts = []draw.Step{
 	draw.Do(draw.Source, "Cut", "4,800 characters at most, between turns and headings"),
@@ -763,8 +1085,8 @@ func algorithmSearch() *canvas {
 		c.Stack(x, mid+joinedFacts, wide, joinedPassages, draw.Source)
 	}
 	c.Band(pt{X: joined + wide, Y: mid}, joinedFacts, pt{X: last, Y: mid}, joinedFacts, draw.Agent)
-	c.Band(pt{X: joined + wide, Y: mid + joinedFacts}, joinedPassages, pt{X: last, Y: mid + joinedFacts}, joinedPassages,
-		draw.Source)
+	c.Band(pt{X: joined + wide, Y: mid + joinedFacts}, joinedPassages, pt{X: last, Y: mid + joinedFacts},
+		joinedPassages, draw.Source)
 	end := mid + joinedFacts - givenFacts
 	c.Band(pt{X: last + wide, Y: mid}, joinedFacts, pt{X: given, Y: end}, givenFacts, draw.Agent)
 	c.Band(pt{X: last + wide, Y: mid + joinedFacts}, joinedPassages, pt{X: given, Y: end + givenFacts}, givenPassages,
@@ -803,7 +1125,8 @@ func algorithmSearchPhone(p *phone) {
 		p.Amount(w.name, text, 154, both(w.facts, w.passages)...)
 	}
 	p.Skip()
-	p.Amount("Join", "by place in each list: 76 facts, 78 passages. The source is 75th", 154, both(joinedFacts, joinedPassages)...)
+	p.Amount("Join", "by place in each list: 76 facts, 78 passages. The source is 75th", 154,
+		both(joinedFacts, joinedPassages)...)
 	p.Amount("Rerank", "by words covered. The source is 2nd", 154, both(joinedFacts, joinedPassages)...)
 	p.Amount("Give", "the best 25. The source is 2nd", 154, both(givenFacts, givenPassages)...)
 	p.Say(draw.Small, "Blue is facts, yellow is passages.")
@@ -887,39 +1210,6 @@ func benchSideBySidePhone(p *phone) {
 	p.Down("all three")
 	p.Box(draw.People, "You", "keep the idea that scored best")
 	p.Say(draw.Small, "Each run keeps its data in its own memory, so the loops never wait for or disturb each other.")
-}
-
-// benchLoCoMo shows a conversation going in chat by chat, and the questions about it.
-func benchLoCoMo() *canvas {
-	c := draw.New(960, 330, "Argus reads a long conversation, then answers questions about it")
-	chats := c.Box(30, 40, 190, 96, draw.Plain, "Chats", "one after the other, in the order of their dates")
-	learn := c.Box(290, 40, 280, 96, draw.Agent, "Argus learns",
-		"classes and properties first, then facts, after every chat")
-	known := c.Box(640, 40, 290, 96, draw.Store, "Ontology and facts", "their number is written down after each chat")
-	c.Across("", chats.Right(0), learn.X)
-	c.Across("", learn.Right(0), known.X)
-	ask := c.Box(640, 200, 290, 96, draw.Agent, "Argus answers", "every question once, as on the Ask screen")
-	judge := c.Box(290, 200, 280, 96, draw.Agent, "Answer tests", "a model holds each answer against the expected one")
-	report := c.Box(30, 200, 190, 96, draw.People, "Report", "the score, why answers failed, how the ontology grew")
-	c.Down("", known.Bottom(0), ask.Y)
-	c.Arrow("", ask.Left(0), judge.Right(0))
-	c.Arrow("", judge.Left(0), report.Right(0))
-	return c
-}
-
-// benchLoCoMoPhone is benchLoCoMo for a phone.
-func benchLoCoMoPhone(p *phone) {
-	p.Box(draw.Plain, "Chats", "one after the other, in the order of their dates")
-	p.Down("")
-	p.Box(draw.Agent, "Argus learns", "classes and properties first, then facts, after every chat")
-	p.Down("")
-	p.Box(draw.Store, "Ontology and facts", "their number is written down after each chat")
-	p.Down("")
-	p.Box(draw.Agent, "Argus answers", "every question once, as on the Ask screen")
-	p.Down("")
-	p.Box(draw.Agent, "Answer tests", "a model holds each answer against the expected one")
-	p.Down("")
-	p.Box(draw.People, "Report", "the score, why answers failed, how the ontology grew")
 }
 
 // The diagrams of docs/pages/architecture.html: how the code is divided and how the parts work together.
@@ -1189,18 +1479,14 @@ func embedding() *canvas {
 	return c
 }
 
-// oneMachine shows what docker compose starts, and what each part keeps.
+// oneMachine shows all there is to run.
 func oneMachine() *canvas {
-	c := draw.New(960, 330, "Argus on one machine")
-	you := c.Box(30, 134, 180, 76, draw.People, "You", "a browser, or an agent")
-	c.Area(270, 30, 668, 288, "Docker on your machine")
-	argus := c.Box(294, 134, 200, 76, draw.Agent, "Argus", "one program, port 8080")
-	c.Area(614, 66, 308, 234, "Postgres")
-	pg := c.Box(630, 108, 276, 76, draw.Store, "Your data", "everything, and every earlier version of it")
-	ix := c.Box(630, 204, 276, 76, draw.Store, "Search index", "a copy, built again when it is gone")
+	c := draw.New(960, 140, "Argus on one machine")
+	you := c.Box(30, 30, 220, 76, draw.People, "You", "a browser, or an agent")
+	argus := c.Box(370, 30, 220, 76, draw.Agent, "Argus", "one program")
+	pg := c.Box(710, 30, 220, 76, draw.Store, "Postgres", "data and search")
 	c.Across("", you.Right(0), argus.X)
-	c.Arrow("", argus.Right(-15), pt{X: 562, Y: 157}, pt{X: 562, Y: 146}, pt{X: pg.X, Y: 146})
-	c.Arrow("", argus.Right(15), pt{X: 562, Y: 187}, pt{X: 562, Y: 242}, pt{X: ix.X, Y: 242})
+	c.Across("", argus.Right(0), pg.X)
 	return c
 }
 
@@ -1208,14 +1494,9 @@ func oneMachine() *canvas {
 func oneMachinePhone(p *phone) {
 	p.Box(draw.People, "You", "a browser, or an agent")
 	p.Down("")
-	p.Area("Docker on your machine", func() {
-		p.Box(draw.Agent, "Argus", "one program, port 8080")
-		p.Down("")
-		p.Area("Postgres", func() {
-			p.Box(draw.Store, "Your data", "everything, and every earlier version of it")
-			p.Box(draw.Store, "Search index", "a copy, built again when it is gone")
-		})
-	})
+	p.Box(draw.Agent, "Argus", "one program")
+	p.Down("")
+	p.Box(draw.Store, "Postgres", "data and search")
 }
 
 // searchPlaces are where the search index can be: the setting, the place, and when one wants it.
@@ -1489,142 +1770,6 @@ func cloneStepsPhone(p *phone) {
 	})
 }
 
-// The drawings of docs/pages/pipeline.html: which screen shows which part, how a search loses and keeps results, and
-// how two presets are compared.
-
-// pipelineParts are the three parts of the pipeline, the stages of each, and the screens that show them at work.
-var pipelineParts = []struct{ name, stages, asks, screens string }{
-	{"Documents come in", "Read, extract, verify, ontology, map, tidy, index", "What did it do with this document?",
-		"Explain a document, From words to ontology, Same or different"},
-	{"Groups", "Groups, subjects, themes", "What belongs together?",
-		"Groups of documents, From few to many, Inside a group, Subjects"},
-	{"Questions are answered", "Question, words, meaning, graph, rank, rerank, answer", "Why did it answer that?",
-		"Explain a question, Graph walk"},
-}
-
-// pipelineOver are the screens about all parts at once.
-var pipelineOver = [][2]string{{"Models for each step", "who does the work"}, {"Presets", "all settings under a name"},
-	{"Compare presets", "which settings find more"}}
-
-// pipelineScreens shows each part of the pipeline with the question it raises and the screens that answer it.
-func pipelineScreens() *canvas {
-	c := draw.New(960, 480, "Each part of the pipeline has screens that show it at work")
-	c.Text(30, 40, draw.Heading, "The stages")
-	c.Text(352, 40, draw.Heading, "You wonder")
-	c.Text(630, 40, draw.Heading, "You open")
-	for i, p := range pipelineParts {
-		y := 58 + float64(i)*108
-		a := c.Box(30, y, 280, 90, draw.Agent, p.name, p.stages)
-		b := c.Box(352, y+10, 236, 70, draw.People, p.asks)
-		d := c.Box(630, y, 300, 90, draw.Store, p.screens)
-		c.Across("", a.Right(0), b.X)
-		c.Across("", b.Right(0), d.X)
-	}
-	for i, o := range pipelineOver {
-		c.Box(30+float64(i)*306, 396, 288, 64, draw.Plain, o[0], o[1])
-	}
-	return c
-}
-
-// pipelineScreensPhone is pipelineScreens for a phone.
-func pipelineScreensPhone(p *phone) {
-	p.Say(draw.Small, "The stages, what you wonder, and what you open.")
-	for _, x := range pipelineParts {
-		p.Skip()
-		p.Box(draw.Agent, x.name, x.stages)
-		p.Down("")
-		p.Box(draw.People, x.asks)
-		p.Down("")
-		p.Box(draw.Store, x.screens)
-	}
-	p.Skip()
-	for _, o := range pipelineOver {
-		p.Box(draw.Plain, o[0], o[1])
-	}
-}
-
-// funnelSteps are the steps of a search, how wide the funnel is there, and the place of the right source.
-var funnelSteps = []struct {
-	name, holds, place string
-	wide               float64
-}{
-	{"Found", "124 by words, 87 by vectors, 51 in the graph", "48 by words", 560},
-	{"Joined", "One list of 154, each thing once", "74", 420},
-	{"Put in order", "The reranker reads them once more", "2", 300},
-	{"Given to the answer", "The best 25", "2", 130},
-}
-
-const funnelTold = "With fewer results from each method the source is lost at the first step. " +
-	"No later step brings it back."
-
-// explainFunnel shows a search that narrows down, and where the right source stands at each step.
-func explainFunnel() *canvas {
-	c := draw.New(960, 430, "A search narrows down, and the right source moves through it")
-	c.Text(190, 40, draw.Heading, "What it keeps")
-	c.Text(776, 40, draw.Heading, "Place of the source")
-	for i, s := range funnelSteps {
-		y := 58 + float64(i)*78
-		c.Text(30, y+34, draw.Strong, s.name)
-		c.Box(470-s.wide/2, y, s.wide, 56, draw.Agent, s.holds)
-		c.Box(776, y+6, 154, 44, draw.Store, s.place)
-	}
-	c.Note(30, 396, 900, draw.Body, funnelTold)
-	return c
-}
-
-// explainFunnelPhone is explainFunnel for a phone.
-func explainFunnelPhone(p *phone) {
-	for i, s := range funnelSteps {
-		if i > 0 {
-			p.Down("")
-		}
-		p.Card(draw.Agent, s.name, [2]string{"What it keeps", s.holds}, [2]string{"Place of the source", s.place})
-	}
-	p.Say(draw.Body, funnelTold)
-}
-
-// presetEnds are what comes out of comparing two presets.
-var presetEnds = []string{"Better", "As before", "Worse"}
-
-const (
-	presetAsk  = "Your questions"
-	presetKnow = "each with the words of its source"
-	presetPut  = "Load B"
-	presetUndo = "one more version, undo takes it back"
-)
-
-// presetTrial shows one set of questions searched with two presets, and what follows from it.
-func presetTrial() *canvas {
-	c := draw.New(960, 300, "Two presets search the same questions, and the place of each source is compared")
-	q := c.Box(30, 105, 210, 90, draw.Source, presetAsk, presetKnow)
-	a := c.Box(300, 40, 190, 76, draw.Agent, "Preset A", "as it is now")
-	b := c.Box(300, 184, 190, 76, draw.Agent, "Preset B", "what you try")
-	c.Arrow("", q.Right(0), pt{X: 270, Y: 150}, pt{X: 270, Y: 78}, a.Left(0))
-	c.Arrow("", q.Right(0), pt{X: 270, Y: 150}, pt{X: 270, Y: 222}, b.Left(0))
-	c.Area(556, 36, 158, 228, "")
-	for i, e := range presetEnds {
-		c.Box(570, 52+float64(i)*70, 130, 54, draw.Plain, e)
-	}
-	c.Across("", a.Right(0), 556)
-	c.Across("", b.Right(0), 556)
-	c.Across("", pt{X: 714, Y: 150}, 750)
-	c.Box(750, 105, 180, 90, draw.Store, presetPut, presetUndo)
-	return c
-}
-
-// presetTrialPhone is presetTrial for a phone.
-func presetTrialPhone(p *phone) {
-	p.Box(draw.Source, presetAsk, presetKnow)
-	p.Down("")
-	p.Pair(draw.Agent, []string{"Preset A", "as it is now"}, []string{"Preset B", "what you try"})
-	p.Down("")
-	for _, e := range presetEnds {
-		p.Box(draw.Plain, e)
-	}
-	p.Down("")
-	p.Box(draw.Store, presetPut, presetUndo)
-}
-
 // The drawings of docs/pages/clusters.html: the two levels, what the measures say, what pinning does, and what a
 // language model adds.
 
@@ -1633,65 +1778,6 @@ const (
 		"A document that is like no other stays on its own."
 	clusterWrites = "Moving the settings writes nothing to the graph. Only a pin does, and it can be taken back."
 )
-
-// clusterEvents are documents of the example, with the pattern of each.
-var clusterEvents = []struct {
-	docs    [2]string
-	pattern string
-}{
-	{[2]string{"Access denied for user amara", "Access denied for user bruno"}, "Access denied for user […]"},
-	{[2]string{"chen was locked out for 15 minutes", "emil was locked out for 30 minutes"},
-		"[…] was locked out for […] minutes"},
-	{[2]string{"edge-1 blocked a scan of 60 ports", "edge-3 blocked a scan of 220 ports"},
-		"[…] blocked a scan of […] ports"},
-}
-
-// clusterTopics are the topics of the example, and what each holds.
-var clusterTopics = [2][2]string{{"Sign-in", "2 patterns"}, {"Network", "1 pattern"}}
-
-// clusterLevels goes from documents to patterns to topics.
-func clusterLevels() *canvas {
-	c := draw.New(960, 460, "Documents with the same wording form a pattern, and those with the same meaning a topic")
-	c.Text(30, 44, draw.Heading, "Documents")
-	c.Text(390, 44, draw.Heading, "Patterns, the same wording")
-	c.Text(716, 44, draw.Heading, "Topics, the same meaning")
-	var to []draw.Rect
-	for i, e := range clusterEvents {
-		y := 62 + float64(i)*110
-		p := c.Box(390, y+16, 260, 60, draw.Agent, e.pattern)
-		for j, d := range e.docs {
-			b := c.Box(30, y+float64(j)*48, 310, 42, draw.Source, d)
-			c.Rule(b.Right(0), p.Left(-10+float64(j)*20))
-		}
-		to = append(to, p)
-	}
-	one := c.Box(720, 112, 210, 80, draw.Store, clusterTopics[0][0], clusterTopics[0][1])
-	two := c.Box(720, 288, 210, 80, draw.Store, clusterTopics[1][0], clusterTopics[1][1])
-	c.Rule(to[0].Right(0), one.Left(-14))
-	c.Rule(to[1].Right(0), one.Left(14))
-	c.Rule(to[2].Right(0), two.Left(0))
-	c.Box(30, 396, 900, 42, draw.Plain, clusterDiffer)
-	return c
-}
-
-// clusterLevelsPhone is clusterLevels for a phone.
-func clusterLevelsPhone(p *phone) {
-	p.Say(draw.Small, "Documents with the same wording form patterns, and patterns with the same meaning topics.")
-	event := func(i int) {
-		e := clusterEvents[i]
-		p.Box(draw.Source, e.docs[0])
-		p.Box(draw.Source, e.docs[1])
-		p.Down("")
-		p.Box(draw.Agent, e.pattern)
-	}
-	p.Area(clusterTopics[0][0]+", "+clusterTopics[0][1], func() {
-		event(0)
-		p.Skip()
-		event(1)
-	})
-	p.Area(clusterTopics[1][0]+", "+clusterTopics[1][1], func() { event(2) })
-	p.Box(draw.Plain, clusterDiffer)
-}
 
 // clusterSources are what topics can come from: the name, and what a topic is then.
 var clusterSources = [5][3]string{
@@ -2135,41 +2221,6 @@ func reviewFlowPhone(p *phone) {
 	}
 }
 
-// coverSteps are how a control without a test is found.
-var coverSteps = []struct {
-	tone       draw.Tone
-	name, more string
-}{
-	{draw.Source, "Every control", "Each button, field, link and key in the source"},
-	{draw.Store, "A copy that tells", "Each control reports when it is used"},
-	{draw.People, "The suites use it", "They click, type and drag as a person does"},
-	{draw.Agent, "What is left", "A control nobody used fails the run"},
-}
-
-// uiCover is how the browser suites are held to using every control.
-func uiCover() *canvas {
-	c := draw.New(960, 170, "A new control without a test fails the run")
-	var last draw.Rect
-	for i, s := range coverSteps {
-		b := c.Box(30+float64(i)*234, 30, 198, 110, s.tone, s.name, s.more)
-		if i > 0 {
-			c.Across("", last.Right(0), b.X)
-		}
-		last = b
-	}
-	return c
-}
-
-// uiCoverPhone is uiCover for a phone.
-func uiCoverPhone(p *phone) {
-	for i, s := range coverSteps {
-		if i > 0 {
-			p.Down("")
-		}
-		p.Box(s.tone, s.name, s.more)
-	}
-}
-
 // The diagrams of docs/pages/entries.html: how a large body of dated entries comes in, holds and is asked.
 
 // entriesLoad follows the entries from the system that has them to the facts.
@@ -2291,52 +2342,6 @@ func entriesAnswerPhone(p *phone) {
 type part struct {
 	tone       draw.Tone
 	name, text string
-}
-
-// featureFlow is the way of the work through the features, from a source to a checked answer.
-var featureFlow = []part{
-	{draw.Source, "Bring it in", "Files, calls, spreadsheets, JSON, large loads, Kafka"},
-	{draw.Agent, "Argus builds", "Ontology, facts, upkeep, clusters, taxonomies"},
-	{draw.Store, "Find answers", "Ask, graph, time travel, live documents, reasoner, SPARQL"},
-	{draw.People, "Keep it right", "Review, merging, glossary, alerts, automations, history"},
-}
-
-// featureBase is what carries all of that.
-var featureBase = []part{
-	{draw.Plain, "Agents and people", "MCP for your agents. Teams, roles and sign-in for everybody"},
-	{draw.Plain, "Run it your way", "One program. Any model or none. Parts you can replace"},
-}
-
-// featuresMap shows all features in the order of the work.
-func featuresMap() *canvas {
-	c := draw.New(960, 390, "Every feature, in the order of the work")
-	for i, s := range featureFlow {
-		x := 30 + float64(i)*232
-		c.Box(x, 40, 204, 124, s.tone, s.name, s.text)
-		if i > 0 {
-			c.Across("", pt{X: x - 28, Y: 102}, x)
-		}
-	}
-	c.Arrow("Corrections teach it", pt{X: 828, Y: 164}, pt{X: 828, Y: 220}, pt{X: 364, Y: 220}, pt{X: 364, Y: 164})
-	for i, s := range featureBase {
-		c.Box(30+float64(i)*464, 270, 436, 84, s.tone, s.name, s.text)
-	}
-	return c
-}
-
-// featuresMapPhone is featuresMap for a phone.
-func featuresMapPhone(p *phone) {
-	for i, s := range featureFlow {
-		if i > 0 {
-			p.Down("")
-		}
-		p.Box(s.tone, s.name, s.text)
-	}
-	p.Say(draw.Small, "Corrections teach it")
-	p.Skip()
-	for _, s := range featureBase {
-		p.Box(s.tone, s.name, s.text)
-	}
 }
 
 // correctParts are the wrong fact, the person, and the three things that a correction does.
@@ -2974,83 +2979,6 @@ func livedocVersionsPhone(p *phone) {
 	p.Box(draw.Plain, "What did it say on 1 July?", "The text of 9 June, word for word as it was kept.")
 	p.Box(draw.Agent, "How would it read about 1 April?",
 		"Written now from the facts that held on that day. It is shown and not kept.")
-}
-
-// The drawing of merging two classes in docs/pages/review.html: both before, what a person sees first, the one that is
-// left, and the way back.
-
-// The words of the drawing, the same in both shapes.
-const (
-	mergeSees  = "What moves, what both have, and what does not fit."
-	mergeAlso  = "also called “subscriber”"
-	mergeApart = "Nobody is asked about the two again."
-)
-
-// merging follows two classes that mean the same into one, and back.
-func merging() *canvas {
-	c := draw.New(960, 376, "Two classes that mean the same become one")
-	sub := c.Box(30, 40, 220, 84, draw.Store, "subscriber", "3 entities, seats")
-	acc := c.Box(30, 154, 220, 84, draw.Store, "account", "14 entities, seat count")
-	c.Box(340, 84, 240, 110, draw.People, "You see both side by side", mergeSees)
-	c.Arrow("", sub.Right(0), pt{X: 295, Y: 82}, pt{X: 295, Y: 124}, pt{X: 340, Y: 124})
-	c.Arrow("", acc.Right(0), pt{X: 295, Y: 196}, pt{X: 295, Y: 154}, pt{X: 340, Y: 154})
-	one := c.Box(690, 40, 240, 84, draw.Store, "account", "17 entities, seat count", mergeAlso)
-	c.Box(690, 154, 240, 84, draw.Plain, "Kept apart", mergeApart)
-	c.Across("Merge", pt{X: 580, Y: 104}, one.X)
-	c.Across("Different", pt{X: 580, Y: 176}, one.X)
-	c.Box(30, 290, 900, 58, draw.Plain, "Undo puts it all back",
-		"The class, its name and its entities. What you moved elsewhere since stays where you put it.")
-	return c
-}
-
-// mergingPhone is merging for a phone.
-func mergingPhone(p *phone) {
-	p.Box(draw.Store, "subscriber", "3 entities, seats")
-	p.Box(draw.Store, "account", "14 entities, seat count")
-	p.Down("")
-	p.Box(draw.People, "You see both side by side", mergeSees)
-	p.Down("Merge")
-	p.Box(draw.Store, "account", "17 entities, seat count", mergeAlso)
-	p.Skip()
-	p.Area("Different", func() { p.Box(draw.Plain, "Kept apart", mergeApart) })
-	p.Skip()
-	p.Box(draw.Plain, "Undo puts it all back",
-		"The class, its name and its entities. What you moved elsewhere since stays where you put it.")
-}
-
-// The drawings of splitting, the reverse of merging.
-const (
-	splitHints = "Argus suggests a part for each, from its name, its properties and the quotes."
-	splitUndo  = "The class, its properties and its entities. What you moved elsewhere since stays where you put it."
-)
-
-// splitting follows a class that covers two things into its parts.
-func splitting() *canvas {
-	c := draw.New(960, 446, "One class that covers two things becomes two")
-	whole := c.Box(30, 126, 200, 96, draw.Store, "contact", "18 entities, email, job title")
-	you := c.Box(300, 114, 240, 120, draw.People, "You name the parts", splitHints)
-	c.Across("Split", whole.Right(0), you.X)
-	buyer := c.Box(690, 30, 240, 78, draw.Store, "buyer", "6 entities, job title")
-	c.Box(690, 135, 240, 78, draw.Store, "user", "9 entities, email")
-	wait := c.Box(690, 240, 240, 78, draw.Plain, "Review", "3 entities that could be either")
-	c.Arrow("", you.Right(0), pt{X: 615, Y: 174}, pt{X: 615, Y: 69}, buyer.Left(0))
-	c.Across("", you.Right(0), 690)
-	c.Arrow("", you.Right(0), pt{X: 615, Y: 174}, pt{X: 615, Y: 279}, wait.Left(0))
-	c.Box(30, 360, 900, 58, draw.Plain, "Undo puts it all back", splitUndo)
-	return c
-}
-
-// splittingPhone is splitting for a phone.
-func splittingPhone(p *phone) {
-	p.Box(draw.Store, "contact", "18 entities, email, job title")
-	p.Down("Split")
-	p.Box(draw.People, "You name the parts", splitHints)
-	p.Down("")
-	p.Box(draw.Store, "buyer", "6 entities, job title")
-	p.Box(draw.Store, "user", "9 entities, email")
-	p.Box(draw.Plain, "Review", "3 entities that could be either")
-	p.Skip()
-	p.Box(draw.Plain, "Undo puts it all back", splitUndo)
 }
 
 // The words of the drawing of whole ontologies in docs/pages/ontology.html.
@@ -3979,57 +3907,6 @@ func recordPathsPhone(p *phone) {
 	p.Box(draw.Plain, recordStay)
 }
 
-// recordMix are records of the example with their fields, and the kind each is of.
-var recordMix = [5][3]string{
-	{"12 alerts", "id, severity, host, user", "0"},
-	{"5 alerts", "id, severity, host, geo", "0"},
-	{"30 invoices", "invoice_no, customer, total", "1"},
-	{"9 invoices", "invoice_no, customer, total, paid", "1"},
-	{"a paint", "colour, finish, litres", ""},
-}
-
-// recordFound are the kinds of the example.
-var recordFound = [2][2]string{{"Alert", "a mapping of its own"}, {"Invoice", "a mapping of its own"}}
-
-// recordKinds shows how records with different fields are sorted.
-func recordKinds() *canvas {
-	c := draw.New(960, 452, "Records with about the same fields are of one kind")
-	c.Text(30, 44, draw.Heading, "Records, any fields")
-	c.Text(620, 44, draw.Heading, "Kinds")
-	kinds := []draw.Rect{c.Box(620, 78, 310, 70, draw.Store, recordFound[0][0], recordFound[0][1]),
-		c.Box(620, 210, 310, 70, draw.Store, recordFound[1][0], recordFound[1][1])}
-	none := c.Box(620, 326, 310, 52, draw.Plain, "No kind")
-	for i, r := range recordMix {
-		b := c.Box(30, 62+float64(i)*66, 400, 56, draw.Source, r[0], r[1])
-		switch r[2] {
-		case "0":
-			c.Rule(b.Right(0), kinds[0].Left(0))
-		case "1":
-			c.Rule(b.Right(0), kinds[1].Left(0))
-		default:
-			c.Rule(b.Right(0), none.Left(0))
-		}
-	}
-	c.Box(30, 398, 900, 40, draw.Plain, recordOdd)
-	return c
-}
-
-// recordKindsPhone is recordKinds for a phone.
-func recordKindsPhone(p *phone) {
-	p.Say(draw.Small, "Records with any fields are sorted into kinds.")
-	for k, kind := range recordFound {
-		p.Area("Kind: "+kind[0], func() {
-			for _, r := range recordMix[2*k : 2*k+2] {
-				p.Box(draw.Source, r[0], r[1])
-			}
-			p.Say(draw.Small, kind[1])
-		})
-		p.Skip()
-	}
-	p.Box(draw.Source, recordMix[4][0], recordMix[4][1])
-	p.Box(draw.Plain, recordOdd)
-}
-
 // recordRules are fields of the example with what is chosen for each.
 var recordRules = [5][3]string{
 	{"host.name: web-02", "Names a thing", "Host"},
@@ -4353,203 +4230,10 @@ func reflectsPhone(p *phone) {
 	})
 }
 
-// overviewGroups are the groups of the drawn overview: the name, what it counts, and its best source.
-var overviewGroups = [][3]string{
-	{"Blue Origin, SpaceX", "9 facts, 31 passages", "“NASA Names Companies to Develop Human Landers” [1]"},
-	{"Axiom Space", "3 facts, 12 passages", "“Axiom Space will deliver the moonwalking system” [2]"},
-	{"payload, lunar, science", "8 passages", "“Five companies can now bid on deliveries” [3]"},
-}
-
 const (
 	overviewQuestion = "“What do the releases say about companies?”"
 	overviewTop      = "Read 12 facts and 51 passages from 40 documents, in 3 groups."
 )
-
-// overviews follows a broad question through a wide search and the groups made of it to the answer.
-func overviews() *canvas {
-	c := draw.New(960, 500, "An overview reads many sources and shows them in groups")
-	c.Box(30, 30, 900, 50, draw.People, overviewQuestion)
-	c.Text(30, 118, draw.Heading, "1. Read much, not only the best few")
-	c.Box(30, 134, 440, 70, draw.Store, "Up to 100 facts", "by words and by meaning")
-	c.Box(490, 134, 440, 70, draw.Store, "Up to 100 passages", "by words and by meaning")
-	c.Down("", pt{X: 480, Y: 204}, 236)
-	c.Box(30, 236, 900, 70, draw.Agent, "2. Put what is alike into groups",
-		"On the spot, for this question. Nothing is stored and no model is called.")
-	c.Down("", pt{X: 480, Y: 306}, 338)
-	c.Area(30, 338, 900, 142, "3. The answer")
-	c.Text(50, 388, draw.Body, overviewTop)
-	for i, g := range overviewGroups {
-		y := 412 + float64(i)*24
-		c.Text(50, y, draw.Strong, g[0])
-		c.Text(260, y, draw.Body, g[1])
-		c.Text(450, y, draw.Body, g[2])
-	}
-	return c
-}
-
-// overviewsPhone is overviews for a phone.
-func overviewsPhone(p *phone) {
-	p.Box(draw.People, overviewQuestion)
-	p.Down("")
-	p.Area("1. Read much, not only the best few", func() {
-		p.Box(draw.Store, "Up to 100 facts", "by words and by meaning")
-		p.Box(draw.Store, "Up to 100 passages", "by words and by meaning")
-	})
-	p.Down("")
-	p.Box(draw.Agent, "2. Put what is alike into groups",
-		"On the spot, for this question. Nothing is stored and no model is called.")
-	p.Down("")
-	p.Area("3. The answer", func() {
-		p.Say(draw.Body, overviewTop)
-		for _, g := range overviewGroups {
-			p.Card(draw.Plain, g[0], [2]string{g[1], g[2]})
-		}
-	})
-}
-
-// themeBroad are the broad themes of an example, each with the finer ones inside it.
-var themeBroad = []struct {
-	name, size string
-	fine       [][2]string
-}{
-	{"Artemis II, NASA and Reid Wiseman", "17 entities", [][2]string{{"Artemis II and its crew", "6 entities"},
-		{"NASA and its people", "8 entities"}, {"Artemis I, SLS and Pad 39B", "3 entities"}}},
-	{"Artemis III, Blue Origin and SpaceX", "9 entities", [][2]string{{"No finer one", "9 are few enough"}}},
-}
-
-// themeLinks are facts that link entities, which themes are made of.
-var themeLinks = []string{"Reid Wiseman commands Artemis II", "Artemis II flew on SLS", "SpaceX builds for Artemis III"}
-
-// themeLevels goes from the facts between entities to broad themes and the finer ones inside them.
-func themeLevels() *canvas {
-	c := draw.New(960, 470, "Facts link entities, close ones form a theme, and large themes split into finer ones")
-	c.Text(30, 44, draw.Heading, "Facts")
-	c.Text(336, 44, draw.Heading, "Broadest themes")
-	c.Text(670, 44, draw.Heading, "Finer themes inside")
-	one := c.Box(340, 142, 270, 80, draw.Agent, themeBroad[0].name, themeBroad[0].size)
-	two := c.Box(340, 346, 270, 80, draw.Agent, themeBroad[1].name, themeBroad[1].size)
-	for i, l := range themeLinks {
-		b := c.Box(30, 78+float64(i)*136+float64(i/2)*8, 240, 56, draw.Source, l)
-		to := one.Left(float64(i*24 - 12))
-		if i == 2 {
-			to = two.Left(0)
-		}
-		c.Rule(b.Right(0), to)
-	}
-	for i, f := range themeBroad[0].fine {
-		b := c.Box(680, 62+float64(i)*88, 250, 72, draw.Store, f[0], f[1])
-		c.Rule(one.Right(float64(i*20-20)), b.Left(0))
-	}
-	last := themeBroad[1].fine[0]
-	b := c.Box(680, 350, 250, 72, draw.Plain, last[0], last[1])
-	c.Rule(two.Right(0), b.Left(0))
-	return c
-}
-
-// themeLevelsPhone is themeLevels for a phone.
-func themeLevelsPhone(p *phone) {
-	p.Area("Facts", func() {
-		for _, l := range themeLinks {
-			p.Box(draw.Source, l)
-		}
-	})
-	p.Down("")
-	p.Say(draw.Heading, "Broadest themes")
-	for _, t := range themeBroad {
-		p.Box(draw.Agent, t.name, t.size)
-	}
-	p.Down("")
-	p.Say(draw.Heading, "Finer themes inside")
-	for i, t := range themeBroad {
-		for _, f := range t.fine {
-			p.Box([]draw.Tone{draw.Store, draw.Plain}[i], f[0], f[1])
-		}
-	}
-}
-
-// themeScores are the partial answers of an example: the theme, its score, and what becomes of it.
-var themeScores = [][3]string{
-	{"Artemis III, Blue Origin and SpaceX", "100", "goes first"},
-	{"Dynetics and its landing system", "12", "goes second"},
-	{"Photos taken at KSC", "0", "left out"},
-}
-
-// themeAnswer shows the two stages of an answer from themes.
-func themeAnswer() *canvas {
-	c := draw.New(960, 480, "Every theme gives a partial answer with a score, and the best ones are joined")
-	c.Box(30, 30, 900, 50, draw.People, "“What do the releases say about companies and contracts?”")
-	c.Down("", pt{X: 480, Y: 80}, 112)
-	c.Area(30, 112, 900, 220, "1. Every theme of one level answers on its own, with a score from 0 to 100")
-	for i, t := range themeScores {
-		y := 154 + float64(i)*58
-		kind := draw.Agent
-		if i == 2 {
-			kind = draw.Plain
-		}
-		c.Box(50, y, 560, 46, kind, t[0])
-		c.Text(640, y+28, draw.Strong, "Score "+t[1])
-		c.Text(760, y+28, draw.Body, t[2])
-	}
-	c.Down("", pt{X: 480, Y: 332}, 364)
-	c.Box(30, 364, 900, 86, draw.Store, "2. The best partial answers, joined",
-		"Each with its theme, its score and numbered sources")
-	return c
-}
-
-// themeAnswerPhone is themeAnswer for a phone.
-func themeAnswerPhone(p *phone) {
-	p.Box(draw.People, "“What do the releases say about companies and contracts?”")
-	p.Down("")
-	p.Area("1. Every theme of one level answers on its own, with a score from 0 to 100", func() {
-		for i, t := range themeScores {
-			kind := draw.Agent
-			if i == 2 {
-				kind = draw.Plain
-			}
-			p.Box(kind, t[0], "Score "+t[1], t[2])
-		}
-	})
-	p.Down("")
-	p.Box(draw.Store, "2. The best partial answers, joined", "Each with its theme, its score and numbered sources")
-}
-
-// themeSteps are what happens when somebody reads the themes.
-var themeSteps = []struct {
-	kind  draw.Tone
-	lines []string
-}{
-	{draw.People, []string{"Somebody reads themes", "on the screen, in Ask, or an agent"}},
-	{draw.Agent, []string{"Did a fact change?", "one look at the newest change"}},
-	{draw.Agent, []string{"Find the themes again", "in memory, from where they were"}},
-	{draw.Store, []string{"Keep what differs", "ordinary rows in Postgres"}},
-}
-
-// themeUpkeep follows a read through the check for changes to the kept themes.
-func themeUpkeep() *canvas {
-	c := draw.New(960, 210, "Themes are found again on the first read after a change, and kept as rows")
-	for i, s := range themeSteps {
-		x := 30 + float64(i)*232
-		b := c.Box(x, 40, 204, 96, s.kind, s.lines[0], s.lines[1:]...)
-		if i > 0 {
-			c.Arrow("", pt{X: x - 28, Y: 88}, b.Left(0))
-		}
-	}
-	c.Text(262, 172, draw.Body, "No change: read the kept themes, at once.")
-	return c
-}
-
-// themeUpkeepPhone is themeUpkeep for a phone.
-func themeUpkeepPhone(p *phone) {
-	for i, s := range themeSteps {
-		if i > 0 {
-			p.Down("")
-		}
-		p.Box(s.kind, s.lines[0], s.lines[1:]...)
-		if i == 1 {
-			p.Say(draw.Body, "No change: read the kept themes, at once.")
-		}
-	}
-}
 
 // askChoices are the groups of options, what is in each, and what holds without them.
 var askChoices = [][3]string{
@@ -4771,40 +4455,6 @@ func sampleStoryPhone(p *phone) {
 		}
 		p.Box(draw.Source, e[1], e[0])
 	}
-}
-
-// sampleLife follows a sample from the first start to its deletion.
-func sampleLife() *canvas {
-	c := draw.New(960, 330, "What happens to the sample")
-	you := c.Box(30, 80, 150, 96, draw.People, "Something new", "Argus, or a workspace")
-	c.Area(220, 30, 440, 176, "A namespace of its own")
-	read := c.Box(240, 80, 180, 96, draw.Agent, "Read, day by day", "releases, photos and a spreadsheet, no model")
-	kept := c.Box(460, 80, 180, 96, draw.Store, "Every feature", "has something to show")
-	tour := c.Box(720, 80, 210, 96, draw.People, "The tour", "highlights, or every feature")
-	c.Across("", you.Right(0), read.X)
-	c.Across("", read.Right(0), kept.X)
-	c.Across("", kept.Right(0), tour.X)
-	c.Box(30, 244, 390, 60, draw.Plain, "Your own namespace", "starts empty and is never touched")
-	gone := c.Box(720, 244, 210, 60, draw.Quiet, "Deleted", "and stays away")
-	c.Dashed("one click", pt{X: 550, Y: 206}, pt{X: 550, Y: 274}, gone.Left(0))
-	return c
-}
-
-// sampleLifePhone is sampleLife for a phone.
-func sampleLifePhone(p *phone) {
-	p.Box(draw.People, "Something new", "Argus, or a workspace")
-	p.Down("")
-	p.Area("A namespace of its own", func() {
-		p.Box(draw.Agent, "Read, day by day", "releases, photos and a spreadsheet, no model")
-		p.Down("")
-		p.Box(draw.Store, "Every feature", "has something to show")
-	})
-	p.Down("")
-	p.Box(draw.People, "The tour", "highlights, or every feature")
-	p.Maybe("one click")
-	p.Box(draw.Quiet, "Deleted", "and stays away")
-	p.Skip()
-	p.Box(draw.Plain, "Your own namespace", "starts empty and is never touched")
 }
 
 // sampleHolds is what is in the sample, by where it is from, and where it is seen.
@@ -5063,7 +4713,8 @@ func threeReadings() *canvas {
 
 // pairEnds are what becomes of two names that look alike.
 var pairEnds = [3][2]string{
-	{"Join them", "when much speaks for it"}, {"Ask a person", "when it is close"}, {"Leave them apart", "when little does"},
+	{"Join them", "when much speaks for it"}, {"Ask a person", "when it is close"},
+	{"Leave them apart", "when little does"},
 }
 
 // sameThing shows two names and what can become of them.
@@ -5847,89 +5498,6 @@ func changelogPhone(p *phone) {
 // The drawings about upgrades: the way from one version to the next, what happens to the tables, what an older argus
 // does on a database that a newer one changed, and how a change of the tables is spread over two releases.
 
-// upgradeStages are what a person does, in order.
-var upgradeStages = [][]string{
-	{"1. Read the notes", "what changes, and", "is there a way back"},
-	{"2. Check", "what would change,", "without changing it"},
-	{"3. Back up", "the database holds", "everything"},
-	{"4. Stop and start", "the new one brings", "the database along"},
-	{"5. Look", "/readyz says 200", "and the new version"},
-}
-
-// upgradeWay shows the steps, and the way back.
-func upgradeWay() *canvas {
-	c := draw.New(960, 300, "Five steps from one version to the next, and the way back")
-	var boxes []draw.Rect
-	for i, s := range upgradeStages {
-		tone := draw.Plain
-		if i == 3 {
-			tone = draw.Agent
-		}
-		boxes = append(boxes, c.Box(30+float64(i)*184, 40, 164, 96, tone, s[0], s[1:]...))
-		if i > 0 {
-			c.Across("", boxes[i-1].Right(0), boxes[i].X)
-		}
-	}
-	back := c.Box(214, 210, 716, 60, draw.Quiet, "The way back",
-		"Restore the backup and start the old version. After additions only, the old version just starts.")
-	c.Dashed("", boxes[4].Bottom(0), pt{X: boxes[4].Bottom(0).X, Y: back.Y})
-	return c
-}
-
-// upgradeWayPhone is upgradeWay for a phone.
-func upgradeWayPhone(p *phone) {
-	for i, s := range upgradeStages {
-		tone := draw.Plain
-		if i == 3 {
-			tone = draw.Agent
-		}
-		p.Box(tone, s[0], s[1:]...)
-		if i < len(upgradeStages)-1 {
-			p.Down("")
-		}
-	}
-	p.Maybe("")
-	p.Box(draw.Quiet, "The way back",
-		"Restore the backup and start the old version. After additions only, the old version just starts.")
-}
-
-// upgradeSteps follows a database through one upgrade.
-func upgradeSteps() *canvas {
-	c := draw.New(960, 400, "What the first start of a new argus does with the database")
-	was := c.Box(30, 86, 150, 96, draw.Store, "Before", "the tables of the", "version before")
-	c.Area(220, 30, 500, 212, "One transaction for the whole database")
-	compare := c.Box(240, 86, 140, 96, draw.Plain, "1. Compare", "which files did", "not run here yet")
-	run := c.Box(400, 86, 140, 96, draw.Plain, "2. Run them", "schema after", "schema, in order")
-	note := c.Box(560, 86, 140, 96, draw.Plain, "3. Note them", "with the version", "that ran them")
-	c.Center(470, 218, draw.Small, "Other processes that start meanwhile wait")
-	now := c.Box(770, 86, 160, 96, draw.Store, "After", "the same data in", "the new tables")
-	c.Across("", was.Right(0), compare.X)
-	c.Across("", compare.Right(0), run.X)
-	c.Across("", run.Right(0), note.X)
-	c.Across("", note.Right(0), now.X)
-	failed := c.Box(770, 290, 160, 80, draw.Quiet, "As before", "nothing was", "changed or lost")
-	c.Dashed("any step fails", pt{X: 470, Y: 242}, pt{X: 470, Y: 330}, failed.Left(0))
-	return c
-}
-
-// upgradeStepsPhone is upgradeSteps for a phone.
-func upgradeStepsPhone(p *phone) {
-	p.Box(draw.Store, "Before", "the tables of the version before")
-	p.Down("")
-	p.Area("One transaction for the whole database", func() {
-		p.Box(draw.Plain, "1. Compare", "which files did not run here yet")
-		p.Down("")
-		p.Box(draw.Plain, "2. Run them", "schema by schema, in order")
-		p.Down("")
-		p.Box(draw.Plain, "3. Note them", "with the version that ran them")
-		p.Say(draw.Small, "Other processes that start meanwhile wait")
-	})
-	p.Branch(func() {
-		p.Box(draw.Store, "After", "the same data in the new tables")
-		p.Box(draw.Quiet, "As before", "Any step fails: nothing was changed or lost")
-	})
-}
-
 // olderArgus shows what an argus does on a database with files that it does not know.
 func olderArgus() *canvas {
 	c := draw.New(960, 330, "What an older argus does on a database that a newer one changed")
@@ -6184,7 +5752,7 @@ var doors = [][3]string{
 
 // waysIn shows who reaches Argus through what. All of them see the same live data.
 func waysIn() *canvas {
-	c := draw.New(960, 506, "Six ways into the same live data")
+	c := draw.New(960, 446, "Six ways into the same live data")
 	for i, d := range doors {
 		y := 30 + float64(i)*66
 		tone := draw.Plain
@@ -6199,7 +5767,6 @@ func waysIn() *canvas {
 		c.Across("", a.Right(0), b.X)
 		c.Text(566, y+32, draw.Body, d[2])
 	}
-	c.Box(30, 432, 900, 46, draw.Store, "The same facts with the same history, whichever way you come in")
 	return c
 }
 
@@ -6208,8 +5775,6 @@ func waysInPhone(p *phone) {
 	for _, d := range doors {
 		p.Card(draw.Plain, d[0], [2]string{"comes through", d[1]}, [2]string{"to", d[2]})
 	}
-	p.Down("")
-	p.Box(draw.Store, "The same facts with the same history, whichever way you come in")
 }
 
 // replies are the three answers of the reasoner to a yes or no question.
