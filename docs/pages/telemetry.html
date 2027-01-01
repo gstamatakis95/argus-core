@@ -10,11 +10,11 @@
 otlp:
   url: http://localhost:4318      # the default: a Collector on this machine
 </code></pre>
-<p>A service that needs a key gets it in a header. The file names the variable that holds the value, so the key itself stays out of it:</p>
+<p>A service that needs a key gets it in a header. <code>argus.yaml</code> names the file that holds the value, so the key itself stays out of it:</p>
 <pre><code class="language-yaml">otlp:
   url: https://otlp.example.com   # /v1/traces, /v1/metrics and /v1/logs are added
-  headers_env:
-    authorization: OTLP_AUTHORIZATION
+  header_files:
+    authorization: /etc/argus/otlp.header
 </code></pre>
 <p>Argus sends OTLP over HTTP as JSON. A service that takes only gRPC or Protobuf needs a Collector in between.</p>
 <p>A name of <code>telemetry</code> that does not exist and an address that is no <code>http://</code> or <code>https://</code> stop the start with the reason. When nobody takes the data, Argus works on and says so in its log, at most once a minute. It tries again for up to 30 seconds when the receiver is busy or cannot be reached, for example while a Collector restarts. Spans that find no room meanwhile are dropped, and no request ever waits for them. When Argus stops, it takes at most 5 seconds to send the rest.</p>

@@ -27,7 +27,7 @@
 </ul>
 <p><strong>Before others can reach it, change the password.</strong> With <code>admin</code> as the password, whoever can reach the address of your Argus owns it: they read, change and delete everything. <code>argus serve</code> listens to your own machine only, so nobody else can. Before you change <code>addr</code>, publish the port or put a proxy in front, change the password. Argus warns you in its log and in the workbench until you do.</p>
 <p>The password <code>admin</code> works only where the address of Argus cannot belong to a stranger: at <code>localhost</code>, an IP address, a name without a dot, a name that ends in <code>.local</code>, <code>.internal</code> or <code>.localhost</code>, and the host of <code>sign_in.public_url</code>. At any other name the sign-in is refused, also for <code>curl</code>, until you set another password with <code>argus access password admin</code> and the new one. Otherwise a web site could point its own name at your machine and sign in with the password everybody knows.</p>
-<p>A new Argus that is given an <code>ARGUS_API_TOKEN</code> never opens with <code>admin</code>: the token is the first password of <code>admin</code>.</p>
+<p>A new Argus that has an <code>api_token_file</code> never opens with <code>admin</code>: the token is the first password of <code>admin</code>.</p>
 <p>To let everybody in without a question, set <code>sign_in.open: true</code> in <a href="configuration.html#the-file"><code>argus.yaml</code></a>. To use the sign-in your company has, <a href="#your-own-sign-in">plug it in</a>, and passwords are off.</p>
 <p>You manage all of it in the workbench under <strong>People</strong>, or with <a href="#everything-is-a-call">calls</a>. There you add people and agents, put them in teams, give them roles and read who changed what.</p>
 
@@ -82,7 +82,7 @@ api AddMember '{"tenant": "default", "name": "Support bot", "kind": "agent", "ro
 <tbody>
 <tr><td>A username and password, or the session of a browser</td><td>That person</td></tr>
 <tr><td>An <a href="#tokens">access token</a></td><td>The agent or person it was made for</td></tr>
-<tr><td>The <code>ARGUS_API_TOKEN</code></td><td>Whoever runs Argus. They may do everything, or act for the member they name in the <code>X-Argus-Actor</code> header</td></tr>
+<tr><td>The token in <code>api_token_file</code></td><td>Whoever runs Argus. They may do everything, or act for the member they name in the <code>X-Argus-Actor</code> header</td></tr>
 <tr><td>None of these</td><td>Nobody, and it is refused. With <code>sign_in.open</code> it is from whoever runs Argus</td></tr>
 </tbody>
 </table>

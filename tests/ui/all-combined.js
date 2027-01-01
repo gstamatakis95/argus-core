@@ -4,7 +4,7 @@
 //   ARGUS_DATABASE_URL=memory:// argus demo --team --set sign_in.open=true --addr 127.0.0.1:8767 &
 //   node tests/ui/all-combined.js http://127.0.0.1:8767 [screenshot-dir]
 //
-// UI_SEED repeats a walk, and UI_STEPS makes it longer. The seed of a walk is in its output.
+// --seed of tools/ui-suites.sh repeats a walk, and --steps makes it longer. The seed of a walk is in its output.
 const person = require("./lib/person.js")
 const { bar } = person
 
@@ -250,7 +250,7 @@ async function use(control, page, pick) {
 }
 
 async function walk({ arrives, check, open }) {
-  const seed = Number(process.env.UI_SEED) || 20261227, steps = Number(process.env.UI_STEPS) || 150, pick = chance(seed)
+  const seed = Number(process.argv[4]) || 20261227, steps = Number(process.argv[5]) || 150, pick = chance(seed)
   const him = await arrives("George"), { page } = him, trail = []
   page.on("dialog", d => d.dismiss())
   const broken = []

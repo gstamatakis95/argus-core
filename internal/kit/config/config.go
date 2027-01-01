@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -27,6 +28,9 @@ import (
 
 // File is where the settings are when nobody names another file. It need not exist.
 const File = "argus.yaml"
+
+// KeyFile is where the key for what people enter is when nobody names another file.
+const KeyFile = "argus.key"
 
 // Config is everything an operator can decide. The zero value is the standard setup without any model.
 type Config struct {
@@ -46,8 +50,9 @@ type Config struct {
 	OTLP         OTLP        `yaml:"otlp"`
 	Streams      []Stream    `yaml:"streams"`
 
-	// SecretsKey seals the secrets of connections. It comes from the environment.
-	SecretsKey string `yaml:"-"`
+	// SecretsKeyFile holds the key that seals the keys and passwords people enter. Argus writes one when there is none.
+	SecretsKeyFile string `yaml:"secrets_key_file"`
+	APITokenFile   string `yaml:"api_token_file"` // the token of programs that may do everything
 }
 
 // The search URLs that need no operator: the database of Argus itself, and the memory of the process. Any other one is
@@ -106,23 +111,23 @@ type Limit struct {
 	TokensPerMinute   int32  `yaml:"tokens_per_minute"`
 }
 
-// Provider is a registered provider of models, written as in the call PutProvider, with the variable that holds its
+// Provider is a registered provider of models, written as in the call PutProvider, with the file that holds its
 // key. There can be any number of one kind.
 type Provider struct {
 	*gatewayv1.ProviderInfo
-	KeyEnv string
-	Bearer bool // the kind anthropic sends the key as a bearer token
+	KeyFile string
+	Bearer  bool // the kind anthropic sends the key as a bearer token
 
-	// Key is the credential in the variable that KeyEnv names.
+	// Key is the credential in KeyFile.
 	Key string
 }
 
 // UnmarshalYAML reads what the API knows of a provider under the names of the API, and the rest beside it.
 func (p *Provider) UnmarshalYAML(n *yaml.Node) error {
 	var own struct {
-		KeyEnv string         `yaml:"key_env"`
-		Bearer bool           `yaml:"bearer"`
-		Rest   map[string]any `yaml:",inline"`
+		KeyFile string         `yaml:"key_file"`
+		Bearer  bool           `yaml:"bearer"`
+		Rest    map[string]any `yaml:",inline"`
 	}
 	if err := n.Decode(&own); err != nil {
 		return err
@@ -131,7 +136,7 @@ func (p *Provider) UnmarshalYAML(n *yaml.Node) error {
 	if err != nil {
 		return err
 	}
-	*p = Provider{ProviderInfo: &gatewayv1.ProviderInfo{}, KeyEnv: own.KeyEnv, Bearer: own.Bearer}
+	*p = Provider{ProviderInfo: &gatewayv1.ProviderInfo{}, KeyFile: own.KeyFile, Bearer: own.Bearer}
 	if err := protojson.Unmarshal(b, p.ProviderInfo); err != nil {
 		return fmt.Errorf("line %d: models.providers: %w", n.Line, err)
 	}
@@ -140,11 +145,11 @@ func (p *Provider) UnmarshalYAML(n *yaml.Node) error {
 
 // Rerank is the service that the reranker "service" asks.
 type Rerank struct {
-	URL    string `yaml:"url"`
-	Model  string `yaml:"model"`
-	KeyEnv string `yaml:"key_env"`
+	URL     string `yaml:"url"`
+	Model   string `yaml:"model"`
+	KeyFile string `yaml:"key_file"`
 
-	// Key is the credential in the variable that KeyEnv names.
+	// Key is the credential in KeyFile.
 	Key string `yaml:"-"`
 }
 
@@ -157,30 +162,30 @@ type Automations struct {
 
 // OTLP says where telemetry goes when it is "otlp".
 type OTLP struct {
-	URL        string            `yaml:"url"`
-	HeadersEnv map[string]string `yaml:"headers_env"`
-	SkipLog    bool              `yaml:"skip_log"`
+	URL         string            `yaml:"url"`
+	HeaderFiles map[string]string `yaml:"header_files"`
+	SkipLog     bool              `yaml:"skip_log"`
 
-	// Headers are the values in the variables that HeadersEnv names.
+	// Headers are the values in the files that HeaderFiles names.
 	Headers map[string]string `yaml:"-"`
 }
 
 // Stream is a queue whose messages come in as entries.
 type Stream struct {
-	Name        string   `yaml:"name"` // part of the reference of every document, the topic when empty
-	Kind        string   `yaml:"kind"`
-	Brokers     []string `yaml:"brokers"`
-	Topic       string   `yaml:"topic"`
-	Group       string   `yaml:"group"`
-	TLS         bool     `yaml:"tls"`
-	SASL        string   `yaml:"sasl"`
-	User        string   `yaml:"user"`
-	PasswordEnv string   `yaml:"password_env"`
-	Map         string   `yaml:"map"` // a jq expression that makes an entry of a message
-	Tenant      string   `yaml:"tenant"`
-	Namespace   string   `yaml:"namespace"`
+	Name         string   `yaml:"name"` // part of the reference of every document, the topic when empty
+	Kind         string   `yaml:"kind"`
+	Brokers      []string `yaml:"brokers"`
+	Topic        string   `yaml:"topic"`
+	Group        string   `yaml:"group"`
+	TLS          bool     `yaml:"tls"`
+	SASL         string   `yaml:"sasl"`
+	User         string   `yaml:"user"`
+	PasswordFile string   `yaml:"password_file"`
+	Map          string   `yaml:"map"` // a jq expression that makes an entry of a message
+	Tenant       string   `yaml:"tenant"`
+	Namespace    string   `yaml:"namespace"`
 
-	// Password is the credential in the variable that PasswordEnv names.
+	// Password is the credential in PasswordFile.
 	Password string `yaml:"-"`
 }
 
@@ -328,28 +333,24 @@ func (c *Config) checkStreams() error {
 	return nil
 }
 
-// The environment: the one place of Argus that reads variables. Only what must not be in a file is there, which is
-// credentials and the address of the database, since it holds a password.
+// The credentials: each is in a file of its own that argus.yaml names, so that it is in no list of variables and no
+// commit. The environment holds the address of the database and nothing else, because hosts hand it over that way.
 
-// The variables of Argus. docs/pages/configuration.html lists them, which a test checks.
-const (
-	databaseURL  = "ARGUS_DATABASE_URL"
-	apiToken     = "ARGUS_API_TOKEN"
-	secretsKey   = "ARGUS_SECRETS_KEY"
-	anthropicKey = "ANTHROPIC_API_KEY"
-	openaiKey    = "OPENAI_API_KEY"
-)
+// databaseURL is the one variable of Argus. docs/pages/configuration.html shows it, which a test checks.
+const databaseURL = "ARGUS_DATABASE_URL"
 
-// keys are the variables that hold the credential of a kind when its provider names no other.
-var keys = map[string]string{Anthropic: anthropicKey, OpenAI: openaiKey}
+// moved are variables of earlier versions with the setting that took their place. Ignoring one would lock programs out
+// or lose the keys that people entered, so a start refuses them.
+var moved = map[string]string{"ARGUS_SECRETS_KEY": "secrets_key_file", "ARGUS_API_TOKEN": "api_token_file"}
 
-// Secrets are what only the program that serves needs from the environment.
+// Secrets are what only the program that serves needs.
 type Secrets struct {
 	DatabaseURL string
 	APIToken    string
 }
 
-// Load reads the file and the environment. Without a name it reads File when there is one.
+// Load reads the file, the credentials it names and the address of the database. Without a name it reads File when
+// there is one.
 func Load(name string, set []string) (Config, Secrets, error) {
 	var c Config
 	if err := Decode(name, set, &c); err != nil {
@@ -359,75 +360,83 @@ func Load(name string, set []string) (Config, Secrets, error) {
 	return c, s, err
 }
 
-// Complete checks a decoded value and adds what the environment holds: the credentials, and Anthropic with all of its
-// models when the variable of its key is set and the file registers no provider of that kind. Search is in the database
-// unless the file says otherwise.
+// Complete checks a decoded value and reads the files of its credentials. Search is in the database unless the file
+// says otherwise.
 func (c *Config) Complete() (Secrets, error) {
+	for name, setting := range moved {
+		if err := Moved(name, setting); err != nil {
+			return Secrets{}, err
+		}
+	}
 	if err := c.check(); err != nil {
 		return Secrets{}, err
 	}
 	c.SearchURL = cmp.Or(c.SearchURL, DatabaseSearch)
-	m := &c.Models
-	listed := slices.ContainsFunc(m.Providers, func(p Provider) bool {
-		return p.Kind == Anthropic || p.Name == Anthropic
-	})
-	if !listed && env(anthropicKey) != "" {
-		m.Providers = append(m.Providers, Provider{ProviderInfo: &gatewayv1.ProviderInfo{Name: Anthropic,
-			Kind: Anthropic}})
-	}
-	for i := range m.Providers {
-		p := &m.Providers[i]
-		key, err := credential(p.KeyEnv, "models.providers: "+p.Name)
-		if err != nil {
+	var err error
+	for i := range c.Models.Providers {
+		p := &c.Models.Providers[i]
+		if p.Key, err = Credential(p.KeyFile, "models.providers: "+p.Name); err != nil {
 			return Secrets{}, err
 		}
-		if p.KeyEnv == "" && p.Url == "" {
-			key = env(keys[p.Kind])
-		}
-		p.Key = key
 	}
-	var err error
-	if c.Rerank.Key, err = credential(c.Rerank.KeyEnv, "rerank"); err != nil {
+	if c.Rerank.Key, err = Credential(c.Rerank.KeyFile, "rerank"); err != nil {
 		return Secrets{}, err
 	}
 	c.OTLP.Headers = map[string]string{}
-	for name, variable := range c.OTLP.HeadersEnv {
-		if c.OTLP.Headers[name], err = credential(variable, "otlp: "+name); err != nil {
+	for name, file := range c.OTLP.HeaderFiles {
+		if c.OTLP.Headers[name], err = Credential(file, "otlp: "+name); err != nil {
 			return Secrets{}, err
 		}
 	}
-	if err := c.passwords(); err != nil {
-		return Secrets{}, err
-	}
-	c.SecretsKey = env(secretsKey)
-	return Secrets{DatabaseURL: env(databaseURL), APIToken: env(apiToken)}, nil
-}
-
-// passwords reads those of the streams.
-func (c *Config) passwords() error {
 	for i := range c.Streams {
 		s := &c.Streams[i]
-		var err error
-		if s.Password, err = credential(s.PasswordEnv, "streams: "+s.Name); err != nil {
-			return err
+		if s.Password, err = Credential(s.PasswordFile, "streams: "+s.Name); err != nil {
+			return Secrets{}, err
 		}
 	}
-	return nil
+	if c.SecretsKeyFile, err = Path(c.SecretsKeyFile); err != nil {
+		return Secrets{}, err
+	}
+	token, err := Credential(c.APITokenFile, "api_token_file")
+	return Secrets{DatabaseURL: strings.TrimSpace(os.Getenv(databaseURL)), APIToken: token}, err
 }
 
-// credential reads the variable that the file names for a credential. One that is not set is an error, since every call
-// would fail.
-func credential(name, of string) (string, error) {
-	if name == "" {
+// Moved refuses a variable of an earlier version that is still set, and says which setting takes its place.
+func Moved(variable, setting string) error {
+	if strings.TrimSpace(os.Getenv(variable)) == "" {
+		return nil
+	}
+	return fmt.Errorf("%s is not read any more: write its value into a file, name that file with %s in argus.yaml "+
+		"and unset the variable", variable, setting)
+}
+
+// Credential reads the file that holds a credential, without the space around it. One that is missing or empty is an
+// error, since every call would fail. No name is no credential.
+func Credential(file, of string) (string, error) {
+	if file == "" {
 		return "", nil
 	}
-	if v := env(name); v != "" {
-		return v, nil
+	name, err := Path(file)
+	if err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("%s: the variable %s, which holds its key, is not set", of, name)
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", of, err)
+	}
+	v := strings.TrimSpace(string(b))
+	if v == "" {
+		return "", fmt.Errorf("%s: the file %s is empty", of, file)
+	}
+	return v, nil
 }
 
-// env reads a variable without the space around it.
-func env(name string) string {
-	return strings.TrimSpace(os.Getenv(name))
+// Path puts the home folder of the user in the place of a ~ at the start.
+func Path(name string) (string, error) {
+	rest, ok := strings.CutPrefix(name, "~/")
+	if !ok {
+		return name, nil
+	}
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, rest), err
 }

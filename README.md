@@ -108,7 +108,7 @@ For a guided tour of every feature, press **Explore a sample** under the namespa
 
 Then drag your own files onto the window: calls, PDF, Word, slides, spreadsheets, JSON, Markdown, HTML.
 
-To extract with Claude, set `ANTHROPIC_API_KEY` and add `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
+To extract with a model, add a provider with its key on the screen Models and start with `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
 
 ## How good is it
 
@@ -172,7 +172,7 @@ These need no code. They stand in [`argus.yaml`](https://argus-docs.argus-wiki.w
 ```go
 var cfg server.Config
 err := server.ReadFile("argus.yaml", nil, &cfg) // models, limits, algorithms, prompts
-_, err = cfg.Complete()                         // keys from the environment
+_, err = cfg.Complete()                         // reads the files with the keys
 
 srv, err := server.Open(ctx, server.Options{
 	DatabaseURL: url,

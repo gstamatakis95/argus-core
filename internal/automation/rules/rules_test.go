@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +69,7 @@ func connected(t *testing.T) (*bench, *rules.Rules) {
 	b := &bench{t: t, ctx: context.Background(), g: rulestest.New(), q: dbtest.Jobs(t)}
 	r, err := rules.Open(b.ctx, dbtest.Schema(t, rules.Migrations()...), scope.Default, rules.Options{
 		Graphs: func(context.Context, scope.Scope) (rules.Graph, error) { return b.g, nil }, Jobs: b.q,
-		PrivateHosts: true, SecretsKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		PrivateHosts: true,
 		Actions: func(cs rules.Connections) rules.Source {
 			c := outbound.Client("test", 5e9, true)
 			return rules.JoinActions(rules.MCP(cs, c), rules.Webhook(cs, c), rules.Slack(cs, c, "http://127.0.0.1:1"))
@@ -591,5 +593,45 @@ func (b *bench) goesOn(id string) {
 	b.work()
 	if b.run(rules.RunFinished); b.calls != 1 {
 		b.t.Errorf("%d calls, want 1", b.calls)
+	}
+}
+
+// TestVault writes its key once, shares it, and never seals with another one than the rest of the database.
+func TestVault(t *testing.T) {
+	ctx, a, b := t.Context(), scope.Default, scope.Scope{Tenant: "other", Namespace: "default"}
+	st, err := store.Open(ctx, dbtest.Schema(t, rules.Migrations()...), a, rules.Tables()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "argus.key")
+	first, second := rules.NewVault(st, file), rules.NewVault(st, file)
+	if err := errors.Join(first.Usable(), first.Put(ctx, a, "x", "1"), second.Put(ctx, b, "x", "2")); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(file)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("the key file: %v %v", info, err)
+	}
+	for s, want := range map[scope.Scope]string{a: "1", b: "2"} {
+		if got, err := rules.NewVault(st, file).Get(ctx, s, "x"); err != nil || got != want {
+			t.Errorf("%v reads %q %v", s, got, err)
+		}
+	}
+	damaged := filepath.Join(t.TempDir(), "argus.key")
+	if err := os.WriteFile(damaged, []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "argus.key")
+	if err := os.WriteFile(other, []byte(base64.StdEncoding.EncodeToString(make([]byte, 32))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, says := range map[string]string{filepath.Join(t.TempDir(), "argus.key"): "is missing",
+		other: "another key", damaged: "32 bytes"} {
+		if err := rules.NewVault(st, name).Put(ctx, b, "y", "3"); err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%v, want %q", err, says)
+		}
+	}
+	if rules.NewVault(st, damaged).Usable() == nil {
+		t.Error("a damaged key is usable")
 	}
 }

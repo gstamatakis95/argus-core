@@ -17,7 +17,8 @@ The proxy has to remove these headers from what people send, and set them itself
 Built into Argus:
 
 ```sh
-PROXY_SECRET=s3 go run ./examples/identity-provider -owner ann@example.org
+echo s3 > /tmp/proxy.secret
+go run ./examples/identity-provider -secret-file /tmp/proxy.secret -owner ann@example.org
 ```
 
 Be the proxy, and see that Ann owns the workspace:
@@ -30,7 +31,7 @@ curl -s localhost:8080/argus.access.v1.AccessService/Me -H 'content-type: applic
 Or as a plug-in, next to an Argus that you do not build yourself:
 
 ```sh
-PROXY_SECRET=s3 go run ./examples/identity-provider -plugin -addr 127.0.0.1:9100
+go run ./examples/identity-provider -secret-file /tmp/proxy.secret -plugin -addr 127.0.0.1:9100
 argus serve --set 'sign_in.plugins=[http://127.0.0.1:9100]' --set 'sign_in.owners=[ann@example.org]'
 ```
 
