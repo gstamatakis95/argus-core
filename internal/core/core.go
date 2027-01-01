@@ -3721,7 +3721,7 @@ func (g graph) Around(ctx context.Context, sc scope.Scope, at *commonv1.TimePoin
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, edges, err := k.Neighbours(ctx, id, depth, limit)
+	rows, edges, err := k.Neighbours(ctx, id, knowledge.Follow{}, depth, limit)
 	things, links := make([]reasoner.Thing, len(rows)), make([]reasoner.Link, len(edges))
 	for i, r := range rows {
 		things[i] = thing(r)

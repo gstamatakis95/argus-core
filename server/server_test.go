@@ -433,7 +433,9 @@ func TestNamesStandForIDs(t *testing.T) {
 		"facts_as_of":     {"subject_id": "acme", "property_id": "Seats"},
 		"get_entity":      {"entity_id": "Acme"},
 		"entity_timeline": {"entity_id": "Acme"},
-		"neighbours":      {"entity_id": "Acme"},
+		"neighbours":      {"entity_id": "Acme", "property_ids": []any{"owns"}, "direction": "out"},
+		"find_paths":      {"from_id": "Acme", "to_id": "Globex"},
+		"count":           {"by": "value", "property_ids": []any{"owns"}},
 	} {
 		text := u.said(tool, in)
 		if strings.Contains(text, `"error"`) || !strings.Contains(text, "seats") && !strings.Contains(text, "Globex") {
@@ -557,6 +559,34 @@ func TestAnAgentLeavesAPersonsWordAlone(t *testing.T) {
 	list, _ := u.does(reads, "list_agent_changes", "default", nil).(map[string]any)
 	if s := text(list); !strings.Contains(s, `"decided_by":"Hermes"`) || !strings.Contains(s, `"who":"Hermes"`) {
 		t.Errorf("the list does not say who decided: %s", s)
+	}
+}
+
+// TestAddDocuments adds several documents in one call: what is wrong with one is said beside it, and the rest is stored.
+func TestAddDocuments(t *testing.T) {
+	u := newUndoing(t)
+	text := func(ref, content string) map[string]any { return map[string]any{"ref": ref, "content": content} }
+	add := func(docs ...any) []any {
+		out, _ := u.does(changes, "add_documents", "default", map[string]any{"documents": docs}).(map[string]any)
+		items, _ := out["documents"].([]any)
+		return items
+	}
+	items := add(text("n-1", "Globex has 40 seats."), text("n-2", ""), text("n-1", "Again."), text("n-3", "Acme."))
+	if len(items) != 4 {
+		t.Fatalf("%d answers for 4 documents: %v", len(items), items)
+	}
+	for i, why := range []string{"", "ref and content", "the same ref", ""} {
+		said := field(items[i], "error")
+		if (why == "") != (said == "") || !strings.Contains(said, why) || (field(items[i], "id") == "") != (why != "") {
+			t.Errorf("document %d: %v", i, items[i])
+		}
+	}
+	if again := add(text("n-1", "Globex has 40 seats.")); field(again[0], "id") != field(items[0], "id") {
+		t.Errorf("the same document again is another one: %v", again)
+	}
+	if out, bad := u.call(changes, map[string]any{"operation": "add_documents",
+		"arguments": map[string]any{"documents": []any{}}}); !bad {
+		t.Errorf("no documents at all: %v", out)
 	}
 }
 
@@ -2507,7 +2537,7 @@ func checkTools(t *testing.T, tools []*mcp.Tool) {
 		}
 	}
 	slices.Sort(out)
-	if len(tools) != 29 ||
+	if len(tools) != 31 ||
 		!slices.Equal(out, []string{"add_facts", "change_operation", "report_wrong_answer", "suggest_fact"}) {
 		t.Errorf("%d tools, and these write: %v", len(tools), out)
 	}

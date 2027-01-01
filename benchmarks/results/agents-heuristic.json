@@ -20,21 +20,21 @@
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 5",
-   "value": 1.4286
+   "value": 1.375
   },
   {
    "gate": "tokens read per job",
    "hard": false,
    "passed": true,
    "threshold": "\u003c= 4000",
-   "value": 341.7857
+   "value": 312.4375
   },
   {
    "gate": "tokens to list the tools",
    "hard": false,
    "passed": true,
-   "threshold": "<= 8000",
-   "value": 6205
+   "threshold": "\u003c= 8000",
+   "value": 6640
   }
  ]
 }

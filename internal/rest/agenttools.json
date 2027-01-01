@@ -1,5 +1,45 @@
 [
  {
+  "name": "find_paths",
+  "action": "ask.query",
+  "description": "How two entities are connected: the shortest chains of facts between them, each with a quote. property_ids: only these links.",
+  "input_schema": {
+   "type": "object",
+   "required": [
+    "from_id",
+    "to_id"
+   ],
+   "properties": {
+    "from_id": {
+     "type": "string"
+    },
+    "to_id": {
+     "type": "string"
+    },
+    "property_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "max_hops": {
+     "type": "integer",
+     "default": 4
+    },
+    "limit": {
+     "type": "integer",
+     "default": 3
+    },
+    "valid_at": {
+     "type": "string"
+    },
+    "tx_at": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
   "description": "Everything known about one entity: a summary whose sentences cite source quotes, then its facts, their status\nand the source quotes that support them. Each fact carries valid_from / valid_to. With valid_at only the facts\nthat held on that day are returned. With tx_at, what we believed at that instant.",
   "input_schema": {
    "properties": {

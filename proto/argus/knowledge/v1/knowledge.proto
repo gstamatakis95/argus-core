@@ -292,12 +292,14 @@ message GetGraphRequest {
   repeated string unfold = 12;
 }
 message ListFactsBetweenRequest { argus.common.v1.Scope scope = 1; repeated string ids = 2; }
+// FindPathsRequest asks how two entities are connected. Without a day in the world only links that hold today count.
 message FindPathsRequest {
   argus.common.v1.Scope scope = 1;
   string a = 2;
   string b = 3;
   int32 max_hops = 4;
   int32 limit = 5;
+  repeated string property_id = 6;  // only links of these properties
 }
 // ListThemesRequest asks for the themes of a level, or for those inside a theme, or for those of an entity on all levels.
 message ListThemesRequest {

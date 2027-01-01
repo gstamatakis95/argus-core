@@ -4804,7 +4804,8 @@ const maxCompared = 5000
 
 // idArgs are the arguments that hold an id, and the kind of thing each names.
 var idArgs = []struct{ arg, kind string }{{"class_id", "class"}, {"property_id", "property"},
-	{"subject_id", "entity"}, {"object_id", "entity"}, {"entity_id", "entity"}}
+	{"subject_id", "entity"}, {"object_id", "entity"}, {"entity_id", "entity"}, {"from_id", "entity"},
+	{"to_id", "entity"}, {"property_ids", "property"}}
 
 // Mean puts ids in the place of names in the arguments of a tool. The second result says what is wrong when a name is
 // nobody's or that of several things.
@@ -4816,8 +4817,8 @@ func (a *Asker) Mean(ctx context.Context, raw []byte) ([]byte, string, error) {
 	var lab *labels
 	changed := false
 	for _, x := range idArgs {
-		said, _ := in[x.arg].(string)
-		if said == "" {
+		names, list := namesIn(in[x.arg])
+		if len(names) == 0 {
 			continue
 		}
 		if lab == nil {
@@ -4826,12 +4827,15 @@ func (a *Asker) Mean(ctx context.Context, raw []byte) ([]byte, string, error) {
 				return nil, "", err
 			}
 		}
-		id, why, err := a.meant(ctx, lab, x.kind, said)
-		if why != "" || err != nil {
-			return nil, why, err
+		for i, said := range names {
+			id, why, err := a.meant(ctx, lab, x.kind, said)
+			if why != "" || err != nil {
+				return nil, why, err
+			}
+			changed, names[i] = changed || id != said, id
 		}
-		if id != said {
-			in[x.arg], changed = id, true
+		if in[x.arg] = names; !list {
+			in[x.arg] = names[0]
 		}
 	}
 	if !changed {
@@ -4839,6 +4843,14 @@ func (a *Asker) Mean(ctx context.Context, raw []byte) ([]byte, string, error) {
 	}
 	out, err := json.Marshal(in)
 	return out, "", err
+}
+
+// namesIn are the texts of an argument, which is one or a list, and whether it is a list.
+func namesIn(v any) ([]string, bool) {
+	if one, ok := v.(string); ok && one != "" {
+		return []string{one}, false
+	}
+	return args{"v": v}.strs("v"), true
 }
 
 // meant is labels.meant, for entities also of the past: an id that only old versions have is one.
@@ -7710,7 +7722,7 @@ type toolFn func(ctx context.Context, in args, models *commonv1.Models) (any, er
 func (a *Asker) tools() map[string]toolFn {
 	return map[string]toolFn{askTool: a.askGraph, "search": a.searchTool, "search_facts": a.searchFacts,
 		"neighbours": a.neighbours, "facts_as_of": a.factsAsOf, "search_entities": a.searchEntities,
-		"fact_history": a.factHistory, "entity_timeline": a.entityTimeline, "what_changed": a.whatChanged,
+		"count": a.count, "fact_history": a.factHistory, "entity_timeline": a.entityTimeline, "what_changed": a.whatChanged,
 		"facts_in_range": a.factsInRange, "diff_points": a.diffPoints}
 }
 
@@ -8090,37 +8102,158 @@ func (a *Asker) diffPoints(ctx context.Context, in args, _ *commonv1.Models) (an
 		"changed": changed}, nil
 }
 
-// neighbours are the entities linked to one and the facts that link them, folded into one edge per (subject,
-// property, object and how the sources put it).
-func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
-	ctx, lab, err := a.labelsNow(ctx)
+// spanned is the context and the time of a read over facts: at the day valid_at, at some time from valid_from until
+// before valid_to, which takes in what was replaced since, else today.
+func spanned(ctx context.Context, in args) (context.Context, knowledge.During, error) {
+	none := knowledge.During{}
+	from, err1 := bitemporal.NormTime(in.str("valid_from"))
+	to, err2 := bitemporal.NormTime(in.str("valid_to"))
+	if err := cmp.Or(err1, err2); err != nil {
+		return nil, none, fault.Invalid("%s", err.Error())
+	}
+	period := from != "" || to != ""
+	switch {
+	case period && in.str("valid_at") != "":
+		return nil, none, fault.Invalid("give valid_at for one day, or valid_from and valid_to for a period, not both")
+	case from != "" && to != "" && to <= from:
+		return nil, none, fault.Invalid("valid_to is the first day after the period, so it comes after valid_from")
+	}
+	vctx, err := at(ctx, in)
+	if !period && in.str("valid_at") == "" {
+		from = isoDate(bitemporal.Today())
+	}
+	return vctx, knowledge.During{ValidFrom: from, ValidTo: to, Past: period}, err
+}
+
+// countRows is how many numbers a count gives when the agent does not say.
+const countRows = 50
+
+// numbered is one number of a count: of an entity, a value or a class, in a stretch of time when it is by time.
+type numbered struct {
+	When string `json:"when,omitempty"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+	N    int    `json:"n"`
+}
+
+// count counts over every fact on record, by a class, a value or time. Without any of these and without properties it
+// counts the entities of each class.
+func (a *Asker) count(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	vctx, during, err := spanned(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	nodes, edges, err := a.B.K.Neighbours(ctx, in.str("entity_id"), in.num("depth", 1),
+	_, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q := knowledge.TallyQuery{During: during, Properties: in.strs("property_ids"), Every: in.str("every"),
+		Values: in.str("by") == byValue, Least: in.flag("least")}
+	if q.Every != "" && in.str("valid_from") == "" && in.str("valid_to") == "" && in.str("valid_at") == "" {
+		q.During = knowledge.During{Past: true}
+	}
+	if q.Values && len(q.Properties) == 0 {
+		return nil, fault.Invalid("by value needs property_ids: the properties whose values are counted")
+	}
+	if q.Of, err = lab.familyOf(in.str("of")); err != nil {
+		return nil, err
+	}
+	if !q.Values {
+		if q.By, err = lab.familyOf(in.str("by")); err != nil {
+			return nil, err
+		}
+	}
+	if q.By == nil && !q.Values && q.Every == "" && len(q.Properties) == 0 {
+		return a.countKinds(vctx, lab, q, clamp(in.num("limit", countRows), 1, maxListed))
+	}
+	got, err := a.B.K.Tally(vctx, q)
+	if err != nil {
+		return nil, err
+	}
+	rows := []numbered{}
+	for _, g := range got.Groups[:min(len(got.Groups), clamp(in.num("limit", countRows), 1, maxListed))] {
+		rows = append(rows, numbered{When: g.When, ID: g.ID, Name: cmp.Or(lab.ent(g.ID), g.Said, g.Value), N: g.N})
+	}
+	out := map[string]any{"rows": rows, "total_rows": len(got.Groups), "counted": got.Counted}
+	if q.By != nil {
+		out["with_none"] = got.None
+	}
+	if got.Undated > 0 {
+		out["note"] = fmt.Sprintf("%d facts are left out: nobody knows when they began.", got.Undated)
+	}
+	return out, nil
+}
+
+// byValue counts by the values or the objects of facts instead of by a class.
+const byValue = "value"
+
+// familyOf are the ids of the class that a text names and those below it, nil when there is no text.
+func (l *labels) familyOf(said string) (map[string]bool, error) {
+	if said == "" {
+		return nil, nil
+	}
+	id, why := l.meant("class", said)
+	if why != "" {
+		return nil, fault.Invalid("%s", why)
+	}
+	return l.o.Family(id), nil
+}
+
+// countKinds counts the entities of each class, the largest first.
+func (a *Asker) countKinds(ctx context.Context, lab *labels, q knowledge.TallyQuery, limit int) (any, error) {
+	kinds, err := a.B.K.CountEntities(ctx, q.Of)
+	if err != nil {
+		return nil, err
+	}
+	rows, all := []numbered{}, 0
+	for id, n := range kinds {
+		rows, all = append(rows, numbered{ID: id, Name: lab.o.Label(id), N: n}), all+n
+	}
+	slices.SortFunc(rows, func(x, y numbered) int {
+		d := y.N - x.N
+		if q.Least {
+			d = -d
+		}
+		return cmp.Or(d, cmp.Compare(x.Name, y.Name))
+	})
+	return map[string]any{"rows": rows[:min(limit, len(rows))], "total_rows": len(rows), "counted": all}, nil
+}
+
+// neighbours are the entities linked to one and the facts that link them, folded into one edge per (subject,
+// property, object and how the sources put it) with the fact that began last.
+func (a *Asker) neighbours(ctx context.Context, in args, _ *commonv1.Models) (any, error) {
+	vctx, during, err := spanned(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	_, lab, err := a.labelsNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	nodes, edges, err := a.B.K.Neighbours(vctx, in.str("entity_id"), knowledge.Follow{During: during,
+		Properties: in.strs("property_ids"), Direction: in.str("direction")}, in.num("depth", 1),
 		clamp(in.num("limit", 40), 2, 200))
 	if err != nil {
 		return nil, err
 	}
-	shown := map[string]bool{}
-	for _, n := range nodes {
-		shown[store.Str(n, "id")] = true
-	}
-	count := map[[4]string]int{}
+	count, last := map[[4]string]int{}, map[[4]string]knowledge.Edge{}
 	var keys [][4]string
 	for _, e := range edges {
 		k := [4]string{e.From, e.PropertyID, e.To, e.Status}
 		if count[k] == 0 {
 			keys = append(keys, k)
 		}
-		count[k]++
+		if count[k]++; count[k] == 1 || e.ValidFrom > last[k].ValidFrom {
+			last[k] = e
+		}
 	}
 	sort.Slice(keys, func(i, j int) bool { return strings.Join(keys[i][:], "|") < strings.Join(keys[j][:], "|") })
 	outE := []any{}
 	for _, k := range keys {
 		outE = append(outE, map[string]any{"subject": basic.NilIfBlank(lab.ent(k[0])), "property": lab.prop(k[1]),
-			"object":           basic.NilIfBlank(lab.ent(k[2])),
-			"assertion_status": k[3], "facts": count[k]})
+			"object": basic.NilIfBlank(lab.ent(k[2])), "assertion_status": k[3], "facts": count[k],
+			"fact_id": last[k].FactID, "valid_from": basic.NilIfBlank(last[k].ValidFrom),
+			"valid_to": basic.NilIfBlank(last[k].ValidTo)})
 	}
 	outN := []any{}
 	for _, n := range nodes {
@@ -10106,7 +10239,7 @@ func (r *run) order(g *standing) (*standings, error) {
 		}
 	}
 	q := knowledge.TallyQuery{By: r.family(g.by), Of: r.family(g.of), Values: g.values, Least: g.least,
-		ValidFrom: r.vFrom, ValidTo: r.vTo, Past: r.period}
+		During: knowledge.During{ValidFrom: r.vFrom, ValidTo: r.vTo, Past: r.period}}
 	if !r.period && r.vAt == "" {
 		q.ValidFrom = r.tday
 	}
