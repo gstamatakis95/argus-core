@@ -5699,7 +5699,7 @@ var fileSteps = []struct {
 	name, text string
 	tone       draw.Tone
 }{
-	{"Drop", "PDF, Word, Excel, slides, HTML, calls", draw.People},
+	{"Drop or paste", "PDF, Word, Excel, slides, calls, or plain text", draw.People},
 	{"Store", "The bytes are safe and a job is waiting", draw.Store},
 	{"Read", "Headings, tables and speakers are kept", draw.Source},
 	{"Learn", "New kinds of things join the ontology", draw.Agent},
@@ -5708,7 +5708,7 @@ var fileSteps = []struct {
 
 // files shows what happens to a file dropped on the workbench.
 func files() *canvas {
-	c := draw.New(960, 300, "What happens to a file dropped on the workbench")
+	c := draw.New(960, 300, "What happens to a file or text added on the workbench")
 	for i, s := range fileSteps {
 		x := 30 + float64(i)*184
 		c.Box(x, 40, 164, 110, s.tone, s.name, s.text)

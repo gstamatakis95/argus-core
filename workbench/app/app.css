@@ -254,7 +254,7 @@ table.list td.r, table.list th.r { text-align: right; }
 .fact-meta { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .25rem; }
 .editor { margin-top: .5rem; padding: .875rem; background: var(--sunk); border-radius: var(--r); display: grid; gap: .5rem; }
 .editor label { display: grid; gap: 3px; font-size: var(--t-sm); color: var(--ink-2); }
-.editor .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.625rem, 1fr)); gap: .5rem; }
+.editor .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.625rem, 1fr)); gap: .5rem; } .add-text .cols { align-items: start; }
 .picker { position: relative; }
 .picker .results { box-shadow: var(--lift); }
 

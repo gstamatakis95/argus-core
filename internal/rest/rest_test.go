@@ -40,6 +40,7 @@ import (
 	sorting "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/taxonomies/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/automation/alerts"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/core"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/documents/ingest"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/config"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
@@ -47,6 +48,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/mem"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/pg"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -606,6 +608,34 @@ func TestUploadsStayAsTheyWereSent(t *testing.T) {
 	}
 	code, out = l.upload("Ann", "name=a.txt", "text/plain", strings.NewReader("some words"))
 	l.want(code == 202, "without a day: %d %v", code, out)
+}
+
+// TestATextIsASource adds texts that came without a file: each is a source of its own, called by its title, its
+// heading or its first line, and the same words are known again.
+func TestATextIsASource(t *testing.T) {
+	d, srv := serve(t)
+	l := client{t: t, d: d, srv: srv}
+	l.team()
+	add := func(query, words string) map[string]any {
+		code, out := l.upload("Ann", query, "text/plain; charset=utf-8", strings.NewReader(words))
+		l.want(code == 202 && out["text"] == true, "%q: %d %v", words, code, out)
+		w := &jobs.Worker{Store: d.Jobs, Kinds: []string{ingest.JobKind}, Handler: d.Run}
+		_, err := w.RunOnce(t.Context())
+		l.want(err == nil, "the job: %v", err)
+		v, err := d.Ingest.Upload(scope.With(t.Context(), scope.Default), basic.String(out["id"]))
+		l.want(err == nil && v.Status == "done", "%q: %v %v", words, v, err)
+		return map[string]any{"id": *v.DocID, "title": *v.Title, "again": v.Duplicate}
+	}
+	one := add("title=Call+12/03&modified=2026-12-03", "# Heading\n\nAcme is on the Gold plan.")
+	two := add("title=Call+12/03", "Acme left the Gold plan.")
+	l.want(one["title"] == "Call 12/03" && two["title"] == "Call 12/03" && one["id"] != two["id"],
+		"two texts with one title: %v %v", one, two)
+	again := add("", "Acme left the Gold plan.")
+	l.want(again["id"] == two["id"] && again["again"] == true, "the same words: %v", again)
+	l.want(add("", "# Plans\n\nGlobex is on Gold.")["title"] == "Plans", "a heading")
+	l.want(add("", "\n  Globex moved.\nIt is in Oslo.")["title"] == "Globex moved.", "a first line")
+	code, out := l.upload("Ann", "title=Empty", "text/plain", strings.NewReader(""))
+	l.want(code == 400 && strings.Contains(basic.String(out["detail"]), "This text is empty"), "%d %v", code, out)
 }
 
 // TestAFormBringsItsFile uploads forms, as curl -F sends them: the file in it is what counts, and not the form.

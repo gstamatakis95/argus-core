@@ -174,7 +174,7 @@ func (g *Ingest) put(ctx context.Context, raw RawDoc) (_ string, err error) {
 // refOf is the reference of a source that came without one, the same for the same text.
 func refOf(body string) string {
 	sum := sha256.Sum256([]byte(body))
-	return "text:" + hex.EncodeToString(sum[:8])
+	return textRef + hex.EncodeToString(sum[:8])
 }
 
 // sourceLock names the lock that keeps two changes of one source apart: two new revisions, or one and a deletion.
@@ -2353,12 +2353,47 @@ func CleanName(name string) string {
 	return string(n)
 }
 
-// Drop is one dropped file.
+// Drop is one dropped file, or a text that somebody wrote or pasted.
 type Drop struct {
 	Name     string
 	Data     []byte
 	By       string
 	Modified string
+	Text     bool   // the data is a text without a file, so it has no name
+	Title    string // what a text is called, "" when its own words say it
+}
+
+// textFile is the name that a text is read under, which decides how it is read.
+const textFile = "text.txt"
+
+// textRef starts the reference of a source that came as a text.
+const textRef = "text:"
+
+// longestTitle is how many characters the title of a text has at most, and longestLine how many of its first line
+// stand in when it has none.
+const longestTitle, longestLine = 200, 80
+
+// cleanTitle is a title in one line, without control characters and not too long.
+func cleanTitle(title string, longest int) string {
+	t := []rune(strip(controls.ReplaceAllString(cleanText(title), " ")))
+	return strip(string(t[:min(len(t), longest)]))
+}
+
+// origin is the reference of the source that a drop becomes. A file is known by its name, so a changed one is a new
+// revision. A text is known by its words, so two texts with one title stay two sources.
+func (d Drop) origin() string {
+	if d.Text {
+		return refOf(string(d.Data))
+	}
+	return "upload:" + d.Name
+}
+
+// label says in the log what was added.
+func label(name, ref string) string {
+	if strings.HasPrefix(ref, textRef) {
+		return "added a text"
+	}
+	return "dropped " + name
 }
 
 // payload is what the reading job carries.
@@ -2390,6 +2425,9 @@ type next func(ctx context.Context, key string, p payload) error
 
 // take accepts one file, counts it and passes it on.
 func (g *Ingest) take(ctx context.Context, d Drop, then next) (UploadView, error) {
+	if d.Text {
+		d.Name = textFile
+	}
 	d.Name, d.By, d.Modified = CleanName(d.Name), cleanText(d.By), cleanText(d.Modified)
 	format := KindOf(d.Name)
 	if format == "" {
@@ -2413,11 +2451,15 @@ func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, err
 		return UploadView{}, fault.Of(ErrUnreadKind, "%s: this kind of file is not read. Drop %s.", d.Name,
 			strings.Join(Supported(), ", "))
 	}
+	what := d.Name
+	if d.Text {
+		what = "This text"
+	}
 	if len(d.Data) == 0 {
-		return UploadView{}, fault.Invalid("%s is empty.", d.Name)
+		return UploadView{}, fault.Invalid("%s is empty.", what)
 	}
 	if limit := g.maxMB(ctx); len(d.Data) > limit*1024*1024 {
-		return UploadView{}, fault.TooLarge("%s is larger than %d MB.", d.Name, limit)
+		return UploadView{}, fault.TooLarge("%s is larger than %d MB.", what, limit)
 	}
 	if g.o.Blobs == nil || g.o.Jobs == nil {
 		return UploadView{}, errors.New("uploads need a blob store and a job queue")
@@ -2428,10 +2470,14 @@ func (g *Ingest) accept(ctx context.Context, d Drop, then next) (UploadView, err
 	}
 	sum := sha256.Sum256(d.Data)
 	params := map[string]any{"name": d.Name, "size": len(d.Data), "sha256": hex.EncodeToString(sum[:]), "by": by,
-		"ref": "upload:" + d.Name, "modified": basic.NilIfBlank(d.Modified)}
-	actx := g.Acting(ctx, "human", by, "dropped "+d.Name, false)
+		"ref": d.origin(), "modified": basic.NilIfBlank(d.Modified)}
+	stats := map[string]any{"stage": "queued"}
+	if title := cleanTitle(d.Title, longestTitle); d.Text && title != "" {
+		stats["title"] = title
+	}
+	actx := g.Acting(ctx, "human", by, label(d.Name, d.origin()), false)
 	rid, err := g.st.Insert(actx, runTable, store.Row{"kind": "upload", "status": "queued", "params": params,
-		"stats": map[string]any{"stage": "queued"}, "started_at": store.Now()})
+		"stats": stats, "started_at": store.Now()})
 	if err != nil {
 		return UploadView{}, err
 	}
@@ -2665,15 +2711,27 @@ func dated(raw RawDoc, run store.Row) map[string]any {
 	return meta
 }
 
+// named gives a text its title: the one it came with, else its first heading, else the start of its first line.
+func named(raw RawDoc, run store.Row) string {
+	if !strings.HasPrefix(raw.SourceRef, textRef) {
+		return raw.Title
+	}
+	given := store.Str(store.Map(run, "stats"), "title")
+	if given == "" && raw.Title == titleOf(stem(textFile)) {
+		given = cleanTitle(firstLine(strip(raw.Body)), longestLine)
+	}
+	return cmp.Or(given, raw.Title)
+}
+
 // store1 stores a parsed upload as a source revision and records what it became.
 func (g *Ingest) store1(ctx context.Context, run store.Row, raw RawDoc) (string, error) {
 	rid, p := store.Str(run, "id"), store.Map(run, "params")
-	raw.Meta = dated(raw, run)
+	raw.Meta, raw.Title = dated(raw, run), named(raw, run)
 	prev, err := g.latest(ctx, raw.SourceRef)
 	if err != nil {
 		return "", err
 	}
-	actx := g.Acting(ctx, "human", store.Str(p, "by"), "dropped "+store.Str(p, "name"), false)
+	actx := g.Acting(ctx, "human", store.Str(p, "by"), label(store.Str(p, "name"), raw.SourceRef), false)
 	docID, err := g.Ingest(actx, raw)
 	if err != nil {
 		return "", err
@@ -2744,6 +2802,7 @@ type UploadView struct {
 	Chars      *int64  `json:"chars"`
 	Records    *int64  `json:"records"` // how many documents a file with several records became
 	Duplicate  bool    `json:"duplicate"`
+	Text       bool    `json:"text"` // it came as a text, not as a file
 	Error      *string `json:"error"`
 }
 
@@ -2784,7 +2843,8 @@ func viewOf(r store.Row) UploadView {
 		By: optStr(p, "by"), At: optStr(r, "started_at"), FinishedAt: optStr(r, "finished_at"),
 		Status: store.Str(r, "status"), Stage: stage, DocID: optStr(s, "doc_id"), Title: optStr(s, "title"),
 		SourceType: optStr(s, "source_type"), Revision: optInt(s, "revision"), Pages: optInt(s, "pages"),
-		Chars: optInt(s, "chars"), Records: optInt(s, "records"), Duplicate: store.Bool(s, "duplicate")}
+		Chars: optInt(s, "chars"), Records: optInt(s, "records"), Duplicate: store.Bool(s, "duplicate"),
+		Text: strings.HasPrefix(store.Str(p, "ref"), textRef)}
 	if k := KindOf(store.Str(p, "name")); k != "" {
 		v.Kind = &k
 	}
