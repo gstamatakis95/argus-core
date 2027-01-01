@@ -1,7 +1,5 @@
 <h1>The pipeline</h1>
 <p>A document goes through seven steps before you can ask about it, and a question goes through seven more before it is answered. The pipeline shows all of them on one page, with who does each step and how careful it is. Beside each step is a screen that shows it at work on your own data, so you can see what a setting does before you save it.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/pipeline-screens-phone.svg">
-<img src="../diagrams/pipeline-screens.svg" alt="The stages are in three parts. For each part there is a question you may have and the screens that answer it. Three more screens are about all parts at once."></picture>
 
 <h2 id="all-stages">All stages</h2>
 <p>Open <strong>Pipeline</strong> in the menu, under Setup. Press a stage and the pane beside it shows what it does and every setting that it has.</p>
@@ -16,8 +14,8 @@
 
 <h2 id="explain-a-question">Explain a question</h2>
 <p>When an answer is wrong, the right passage got lost somewhere on the way. Write the question, and below it some words of the passage that should have been found. The screen shows how many results each step kept, how long it took, and the place of your passage at each one.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/explain-funnel-phone.svg">
-<img src="../diagrams/explain-funnel.svg" alt="Four steps that get narrower: found, joined, put in order, given to the answer. The right source is in place 48, then 74, then 2, and stays at 2."></picture>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/algorithm-search-phone.svg">
+<img src="../diagrams/algorithm-search.svg" alt="Words, meaning and the graph each bring facts and passages. They become one list of 154, which is put in order, and the best 25 are given to the answer. The source of the answer is in place 48, then 75, then 2."></picture>
 <p>This example is from the sample that comes with Argus. The source was the 48th result by words and was not found by vectors at all. The reranker put it in second place.</p>
 <img src="../img/pipeline/02-explain.png" alt="A question with the steps of its search, the time of each, and the place of the source, with the settings of each step beside it">
 <p><strong>Graph walk</strong> shows one of the three ways to find things. It starts at the names in the question and follows the links. Press a number of links to see how many things are within reach, and what would be too far. <a href="ask-and-search.html#tune-the-search">Tune the search</a> explains each setting.</p>
@@ -58,8 +56,6 @@
 
 <h2 id="compare-two-presets">Compare two presets</h2>
 <p>Which settings are better? Let both search the same questions. For each question Argus looks for the source of the right answer and compares its place.</p>
-<picture><source media="(max-width: 1199px)" srcset="../diagrams/preset-trial-phone.svg">
-<img src="../diagrams/preset-trial.svg" alt="Your questions are searched with preset A and with preset B. Each question is then better, as before or worse. When B is better you load it."></picture>
 <img src="../img/pipeline/09-compare.png" alt="Two presets side by side with how many sources each found, and a line for each question from its place with A to its place with B">
 <p>The questions are those of <a href="answer-tests.html">Answer tests</a>. Each one that names words of its source takes part, or else its first fact. No model is asked and nothing is written, so you can try as often as you like. With a handful of questions one lucky result decides, so write down twenty or more before you trust the difference.</p>
 
