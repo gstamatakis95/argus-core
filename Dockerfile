@@ -37,6 +37,7 @@ COPY --from=build --chown=65532:65532 /out/data /data
 COPY <<YAML argus.yaml
 addr: ":8080"
 files: /data/files
+secrets_key_file: /data/argus.key
 YAML
 VOLUME /data
 EXPOSE 8080

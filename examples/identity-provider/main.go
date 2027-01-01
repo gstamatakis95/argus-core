@@ -59,11 +59,12 @@ func groups(h http.Header) []string {
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "address to serve on")
 	plugin := flag.Bool("plugin", false, "serve only the provider, for the sign_in.plugins of another argus")
+	secret := flag.String("secret-file", "", "file with what the proxy sends as X-Proxy-Secret")
 	owner := flag.String("owner", "", "e-mail address of the first owner")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *addr, *owner, *plugin); err != nil {
+	if err := run(ctx, *addr, *owner, *secret, *plugin); err != nil {
 		slog.Error("stopped", "err", err)
 		stop()
 		os.Exit(1)
@@ -71,11 +72,15 @@ func main() {
 }
 
 // run serves Argus with the provider, or only the provider.
-func run(ctx context.Context, addr, owner string, plugin bool) error {
-	p := proxy{secret: os.Getenv("PROXY_SECRET")}
-	if p.secret == "" {
-		return errors.New("set PROXY_SECRET to what the proxy sends as X-Proxy-Secret")
+func run(ctx context.Context, addr, owner, file string, plugin bool) error {
+	secret, err := server.Credential(file, "-secret-file")
+	if err != nil {
+		return err
 	}
+	if secret == "" {
+		return errors.New("name a file with -secret-file, which holds what the proxy sends as X-Proxy-Secret")
+	}
+	p := proxy{secret: secret}
 	if plugin {
 		return servePlugin(ctx, addr, p)
 	}

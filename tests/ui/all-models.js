@@ -141,6 +141,10 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await press("Save for this namespace")
   await check("a step gets its model in the pipeline", async () => (await rpc("SettingsService/Get", {})).settings.llm?.models?.steps?.answer?.model === "large")
   await snap("07-steps")
+  await choose("Standard", "", page.locator(".pane").first())
+  await press("Save for this namespace")
+  await check("and the standard one again", async () => !(await rpc("SettingsService/Get", {})).settings.llm?.models?.steps?.answer)
+  await rpc("SettingsService/Put", { merge: true, settings: { ask: { writer: "auto" } } })
 
   // ---- answer tests ----
   const author = { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" }, plans = await rpc("AnswerTestsService/PutDataset", { name: "Plans", author })
@@ -210,7 +214,7 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
     await press("Add a provider")
     await field("Name", dialog).first().fill(name)
     await field("Kind", dialog).selectOption("openai")
-    await field("Address", dialog).fill(process.env.UI_MODEL_URL)
+    await field("Address", dialog).fill(process.argv[4])
     await field("Key", dialog).fill(key)
     await field("Requests a minute", dialog).first().fill(room)
     await field("Tokens a minute", dialog).first().fill("500000")
@@ -246,7 +250,7 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await check("the form shows what was saved", async () => await field(/Options/, model(0)).inputValue() === "strict=false" && await field("Effort", model(0)).inputValue() === "high")
   await field("Address", dialog).fill("http://127.0.0.1:1")
   await check("a key does not go to another address", () => dialog.getByText("Type it again").isVisible())
-  await field("Address", dialog).fill(process.env.UI_MODEL_URL)
+  await field("Address", dialog).fill(process.argv[4])
   await field("Requests a minute", dialog).first().fill("700")
   await press("Save", dialog)
   await says("Saved team-key")

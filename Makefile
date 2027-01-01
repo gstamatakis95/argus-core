@@ -130,7 +130,7 @@ full: check ## Everything, before a merge: check, then Postgres, every benchmark
 	$(MAKE) site site-test
 
 ui: $(NEEDS) ## The browser suites (S="smoke graph" for some, needs Node and Playwright)
-	UI_PG_URL="$(DB)" tools/ui-suites.sh $(S)
+	tools/ui-suites.sh --db "$(DB)" $(S)
 
 site: ## The public site in site/dist: the guides, the landing page, the live demo (needs Node 22.23.4 or newer, and pnpm)
 	cd site && pnpm install --frozen-lockfile

@@ -19,6 +19,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -62,8 +64,8 @@ type Options struct {
 	Actions func(cs Connections) Source
 	// Secrets keeps the secrets of connections. The vault in the database when nil.
 	Secrets secrets.Store
-	// SecretsKey seals what the vault in the database keeps, 32 bytes in base64.
-	SecretsKey string
+	// KeyFile holds the key that seals what the vault in the database keeps. Without one the key ends with the process.
+	KeyFile string
 	// PrivateHosts lets connections lead into the private network.
 	PrivateHosts bool
 	// PerHour is how many runs one rule may start within an hour, 500 when zero.
@@ -95,9 +97,7 @@ func Open(ctx context.Context, d db.DB, s scope.Scope, o Options) (*Rules, error
 		return nil, err
 	}
 	if o.Secrets == nil {
-		if o.Secrets, err = NewVault(st, o.SecretsKey); err != nil {
-			return nil, err
-		}
+		o.Secrets = NewVault(st, o.KeyFile)
 	}
 	if o.Client == nil {
 		o.Client = Client(o.PrivateHosts)
@@ -2067,40 +2067,153 @@ func (r *Rules) Why(ctx context.Context, entity string) ([]Reasons, error) {
 // The vault keeps the secrets of connections in the database, sealed with a key that is not there (AES-256-GCM). The
 // scope and the name are sealed in, so a secret moved to another row does not open.
 
-// errNoKey is returned when a secret is to be kept and there is no key to seal it with.
-var errNoKey = errors.New("secrets cannot be kept here until ARGUS_SECRETS_KEY is set")
+// The key is a file of 32 bytes in base64. The vault writes it when the first secret is kept, and marks the database
+// with it. So a process that lost the file, or one on another machine, says so and does not seal with a key of its own.
 
 // Vault is a secrets.Store in the database of the rules service.
 type Vault struct {
 	st   *store.Store
+	file string
+
+	mu   sync.Mutex
 	aead cipher.AEAD
 }
 
 var _ secrets.Store = (*Vault)(nil)
 
-// NewVault makes a vault with a key of 32 bytes in base64. Without a key it holds nothing.
-func NewVault(st *store.Store, key string) (*Vault, error) {
-	if key == "" {
-		return &Vault{st: st}, nil
+// markName is the row that says which key the database is sealed with, in the first workspace. No secret has this
+// name, because those of people have no space in it.
+const markName = "the key"
+
+// NewVault makes a vault with the key in a file. Without a file the key ends with the process, as for a database in
+// memory.
+func NewVault(st *store.Store, file string) *Vault { return &Vault{st: st, file: file} }
+
+// Usable says what is wrong with the key. One that is not there yet is fine, since the vault makes it.
+func (v *Vault) Usable() error {
+	if _, err := v.key(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	raw, err := base64.StdEncoding.DecodeString(key)
+	return nil
+}
+
+// key opens the key in the file, once.
+func (v *Vault) key() (cipher.AEAD, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.aead != nil {
+		return v.aead, nil
+	}
+	if v.file == "" {
+		return nil, fs.ErrNotExist
+	}
+	b, err := os.ReadFile(v.file)
+	if err != nil {
+		return nil, fmt.Errorf("the key that seals secrets cannot be read: %w", err)
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
 	if err != nil || len(raw) != 32 {
-		return nil, errors.New("ARGUS_SECRETS_KEY must be 32 bytes in base64, make one with: openssl rand -base64 32")
+		return nil, fmt.Errorf("%s has to hold 32 bytes in base64, as Argus writes it", v.file)
 	}
+	v.aead, err = sealer(raw)
+	return v.aead, err
+}
+
+// sealer seals with a key.
+func sealer(raw []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(raw)
 	if err != nil {
 		return nil, err
 	}
-	aead, err := cipher.NewGCM(block)
-	return &Vault{st: st, aead: aead}, err
+	return cipher.NewGCM(block)
 }
 
-// Usable says that the vault needs its key.
-func (v *Vault) Usable() error {
-	if v.aead == nil {
-		return errNoKey
+// create writes a new key, for the user of the process alone, unless another process was faster. The file appears with
+// all of its text.
+func (v *Vault) create() error {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return err
+	}
+	if v.file == "" {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		if v.aead != nil {
+			return nil
+		}
+		var err error
+		v.aead, err = sealer(raw)
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(v.file), ".argus-key-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.WriteString(base64.StdEncoding.EncodeToString(raw) + "\n")
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	if err := os.Link(f.Name(), v.file); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
 	}
 	return nil
+}
+
+// ready gives the key to seal with, after it made sure that the rest of the database is sealed with the same one.
+func (v *Vault) ready(ctx context.Context, s scope.Scope) (cipher.AEAD, error) {
+	first, err := v.st.For(ctx, scope.Default)
+	if err != nil {
+		return nil, err
+	}
+	mark, err := first.Get(ctx, secretsTable, markName)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := v.key()
+	if errors.Is(err, fs.ErrNotExist) {
+		if aead, err = v.start(ctx, s, mark != nil); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if mark == nil {
+		sealed, err := seal(aead, scope.Default, markName, markName)
+		if err != nil {
+			return nil, err
+		}
+		_, taken := first.Insert(ctx, secretsTable, store.Row{"id": markName, "sealed": sealed})
+		if mark, err = first.Get(ctx, secretsTable, markName); err != nil || mark == nil {
+			return nil, cmp.Or(err, taken)
+		}
+	}
+	if _, err := unseal(aead, mark, scope.Default, markName); err != nil {
+		return nil, fmt.Errorf("the secrets in this database were sealed with another key than the one in %s. "+
+			"Put the right file there", v.file)
+	}
+	return aead, nil
+}
+
+// start makes the first key, but not where secrets are that only a lost one opens.
+func (v *Vault) start(ctx context.Context, s scope.Scope, marked bool) (cipher.AEAD, error) {
+	st, err := v.st.For(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	n, err := st.Count(ctx, secretsTable, nil)
+	if err != nil {
+		return nil, err
+	}
+	if marked || n > 0 {
+		return nil, fmt.Errorf("the key for the secrets in this database is missing. Put its file back at %s", v.file)
+	}
+	if err := v.create(); err != nil {
+		return nil, fmt.Errorf("the key that seals secrets cannot be written, so name a file that can be with "+
+			"secrets_key_file in argus.yaml: %w", err)
+	}
+	return v.key()
 }
 
 // bound is what a secret is sealed together with.
@@ -2110,19 +2223,28 @@ func bound(s scope.Scope, name string) []byte {
 
 // Put seals and keeps a secret.
 func (v *Vault) Put(ctx context.Context, s scope.Scope, name, value string) error {
-	if err := v.Usable(); err != nil {
+	aead, err := v.ready(ctx, s)
+	if err != nil {
 		return fault.Invalid("%s", err.Error())
 	}
 	st, err := v.st.For(ctx, s)
 	if err != nil {
 		return err
 	}
-	nonce := make([]byte, v.aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
+	sealed, err := seal(aead, s, name, value)
+	if err != nil {
 		return err
 	}
-	sealed := base64.StdEncoding.EncodeToString(v.aead.Seal(nonce, nonce, []byte(value), bound(s, name)))
 	return put(ctx, st, secretsTable, name, store.Row{"sealed": sealed})
+}
+
+// seal is the text that is stored for a value.
+func seal(aead cipher.AEAD, s scope.Scope, name, value string) (string, error) {
+	nonce := make([]byte, aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(value), bound(s, name))), nil
 }
 
 // Get opens a secret.
@@ -2138,15 +2260,21 @@ func (v *Vault) Get(ctx context.Context, s scope.Scope, name string) (string, er
 	if r == nil {
 		return "", secrets.ErrNone
 	}
-	if v.aead == nil {
-		return "", errNoKey
+	aead, err := v.key()
+	if err != nil {
+		return "", err
 	}
+	return unseal(aead, r, s, name)
+}
+
+// unseal reads what is sealed in a row.
+func unseal(aead cipher.AEAD, r store.Row, s scope.Scope, name string) (string, error) {
 	raw, err := base64.StdEncoding.DecodeString(store.Str(r, "sealed"))
-	if err != nil || len(raw) < v.aead.NonceSize() {
+	if err != nil || len(raw) < aead.NonceSize() {
 		return "", errors.New("the secret cannot be read")
 	}
-	n := v.aead.NonceSize()
-	plain, err := v.aead.Open(nil, raw[:n], raw[n:], bound(s, name))
+	n := aead.NonceSize()
+	plain, err := aead.Open(nil, raw[:n], raw[n:], bound(s, name))
 	if err != nil {
 		return "", errors.New("the secret was sealed with another key, enter it again")
 	}

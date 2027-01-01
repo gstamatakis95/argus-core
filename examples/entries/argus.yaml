@@ -1,10 +1,10 @@
 # Settings for reading and answering from a large body of entries with models behind OpenRouter. Copy it to argus.yaml or
-# pass it with --config. The key is read from the variable that key_env names, and is never written here.
+# pass it with --config. The key is read from the file that key_file names, and is never written here.
 models:
   budget_usd: 5               # the most that one run may cost
   providers:
     - kind: openrouter
-      key_env: OPENROUTER_API_KEY
+      key_file: ~/.argus/openrouter.key
       models:                 # the ones that may be asked. Add requests_per_minute when your account allows few
         - {id: mistralai/mistral-5-flash}
         - {id: anthropic/claude-haiku-5.5, stands_for: [fast]}

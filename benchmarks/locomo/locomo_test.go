@@ -374,7 +374,12 @@ func TestSetup(t *testing.T) {
 
 // TestSettings checks that the file with the models of the suite can be read.
 func TestSettings(t *testing.T) {
-	t.Setenv("OPENROUTER_API_KEY", "none")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := errors.Join(os.Mkdir(filepath.Join(home, ".argus"), 0o700),
+		os.WriteFile(filepath.Join(home, ".argus", "openrouter.key"), []byte("none"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	c, _, err := config.Load("argus.yaml", nil)
 	if err != nil {
 		t.Fatal(err)
