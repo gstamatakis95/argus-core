@@ -20,6 +20,11 @@ service SettingsService {
   rpc GetGuidance(GetGuidanceRequest) returns (GetGuidanceResponse);
   rpc PreviewGuidance(PreviewGuidanceRequest) returns (PreviewGuidanceResponse);
   rpc SetGuidance(SetGuidanceRequest) returns (GetGuidanceResponse);
+  rpc ListAlgorithms(ListAlgorithmsRequest) returns (ListAlgorithmsResponse);
+  rpc ListPresets(ListPresetsRequest) returns (ListPresetsResponse);
+  rpc PutPreset(PutPresetRequest) returns (Preset);
+  rpc DeletePreset(DeletePresetRequest) returns (DeletePresetResponse);
+  rpc LoadPreset(LoadPresetRequest) returns (GetResponse);
 }
 
 // LLM: off turns every model step off (text, vector and graph search and the rule-based passes remain),
@@ -168,6 +173,7 @@ message EffectiveResponse {
   Settings settings = 1;
   map<string, string> sources = 2;  // field path (llm.off, search.recipe ...) -> layer
   repeated string llm_steps_off = 3;  // every model step that is off, after all layers
+  map<string, Settings> layers = 4;   // what each layer says by itself: default, deployment, tenant and namespace
 }
 
 message HistoryRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
@@ -216,4 +222,57 @@ message SetGuidanceRequest {
   string part = 2;
   Guide guide = 3;
   argus.common.v1.Author author = 4;
+}
+
+// AlgorithmInfo is an algorithm that a stage of the work can run.
+message AlgorithmInfo {
+  string stage = 1;  // the key in Settings.algorithms
+  string name = 2;
+  string title = 3;
+  string does = 4;
+  bool standard = 5;      // the one that runs when nothing is chosen
+  bool experimental = 6;  // still on trial
+  google.protobuf.Struct params = 7;  // its parameters with their standard values
+}
+
+message ListAlgorithmsRequest { argus.common.v1.Scope scope = 1; }
+message ListAlgorithmsResponse { repeated AlgorithmInfo algorithms = 1; }
+
+// Preset keeps the settings of some parts of the work under a name, to load them again in any namespace of the
+// workspace. Models, providers, limits, the size of files and the guidance are never in one.
+message Preset {
+  string name = 1;
+  string good_for = 2;  // when to use it, in a few words
+  repeated string parts = 3;  // asking, reading, grouping
+  Settings settings = 4;
+  bool whole = 5;     // loading it clears what the namespace says about its parts. Otherwise the rest stays as it is
+  bool built_in = 6;  // comes with Argus, cannot be changed
+  string updated_at = 7;
+  argus.common.v1.Author updated_by = 8;
+  Settings result = 9;  // the settings that would count in this namespace with it loaded, in a list of presets
+  repeated string changes = 10;  // the fields that would change, such as search.max_hops
+}
+
+message ListPresetsRequest { argus.common.v1.Scope scope = 1; }
+message ListPresetsResponse { repeated Preset presets = 1; }
+
+// PutPreset saves the settings that the namespace has now for the parts, all parts when none is named. With settings,
+// such as those of a file, it saves these. A preset of the same name is replaced.
+message PutPresetRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+  string good_for = 3;
+  repeated string parts = 4;
+  Settings settings = 5;
+  argus.common.v1.Author author = 6;
+}
+
+message DeletePresetRequest { argus.common.v1.Scope scope = 1; string name = 2; }
+message DeletePresetResponse {}
+
+// LoadPreset gives the namespace the settings of a preset. What it had before stays in the history.
+message LoadPresetRequest {
+  argus.common.v1.Scope scope = 1;
+  string name = 2;
+  argus.common.v1.Author author = 3;
 }

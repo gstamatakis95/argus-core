@@ -2773,7 +2773,7 @@ func TestFactsAreCheckedWhileOthersAreRead(t *testing.T) {
 	be := stuck{slow: slow{NewHeuristic(), &peaks{now: map[string]int{}, most: map[string]int{}}, 4},
 		first: chunks[0].Text, checked: make(chan struct{}), once: &sync.Once{}}
 	start := time.Now()
-	prefetch(ctx, docs, be, fx.Train, &SchemaView{}, true)
+	prefetch(ctx, docs, be, fx.Train, &SchemaView{}, true, nil)
 	if took := time.Since(start); took > 9*time.Second {
 		t.Errorf("facts wait until everything is read: %v", took)
 	}
@@ -2798,7 +2798,7 @@ func TestWorkersIsTheMostRequestsAtOnce(t *testing.T) {
 	cfg.Workers = 4
 	for name, work := range map[string]func(be Backend) error{
 		"reading": func(be Backend) error {
-			prefetch(context.Background(), docs, be, fx.Train, &SchemaView{}, true)
+			prefetch(context.Background(), docs, be, fx.Train, &SchemaView{}, true, nil)
 			return nil
 		},
 		"discovery": func(be Backend) error {

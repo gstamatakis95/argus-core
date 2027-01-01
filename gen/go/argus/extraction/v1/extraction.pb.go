@@ -980,6 +980,245 @@ func (x *PreviewResponse) GetSpendUsd() float64 {
 	return 0
 }
 
+type GetReadingRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	DocumentId    string                 `protobuf:"bytes,2,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetReadingRequest) Reset() {
+	*x = GetReadingRequest{}
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetReadingRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetReadingRequest) ProtoMessage() {}
+
+func (x *GetReadingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetReadingRequest.ProtoReflect.Descriptor instead.
+func (*GetReadingRequest) Descriptor() ([]byte, []int) {
+	return file_argus_extraction_v1_extraction_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetReadingRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *GetReadingRequest) GetDocumentId() string {
+	if x != nil {
+		return x.DocumentId
+	}
+	return ""
+}
+
+// Reading is the way of the facts of one document into the graph, in numbers. Each step takes the facts that the one
+// before it let through.
+type Reading struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	At            string                 `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	Reader        string                 `protobuf:"bytes,2,opt,name=reader,proto3" json:"reader,omitempty"`                           // what read it, by name
+	Pieces        int32                  `protobuf:"varint,3,opt,name=pieces,proto3" json:"pieces,omitempty"`                          // pieces of text
+	Read          int32                  `protobuf:"varint,4,opt,name=read,proto3" json:"read,omitempty"`                              // facts that the reader named
+	NotInText     int32                  `protobuf:"varint,5,opt,name=not_in_text,json=notInText,proto3" json:"not_in_text,omitempty"` // of those, without their quote in the text
+	NoPlace       int32                  `protobuf:"varint,6,opt,name=no_place,json=noPlace,proto3" json:"no_place,omitempty"`         // no class or property takes them, or an end of theirs is not known
+	Known         int32                  `protobuf:"varint,7,opt,name=known,proto3" json:"known,omitempty"`                            // already there, so that they only add a source
+	Usable        int32                  `protobuf:"varint,8,opt,name=usable,proto3" json:"usable,omitempty"`                          // new, and a question can use them at once
+	Waiting       int32                  `protobuf:"varint,9,opt,name=waiting,proto3" json:"waiting,omitempty"`                        // new, and wait for a person
+	Flagged       int32                  `protobuf:"varint,10,opt,name=flagged,proto3" json:"flagged,omitempty"`                       // of the usable ones, those with something to look at
+	Refused       int32                  `protobuf:"varint,11,opt,name=refused,proto3" json:"refused,omitempty"`                       // a rule of a person keeps them out
+	Steps         []*StepTime            `protobuf:"bytes,12,rep,name=steps,proto3" json:"steps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Reading) Reset() {
+	*x = Reading{}
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Reading) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Reading) ProtoMessage() {}
+
+func (x *Reading) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Reading.ProtoReflect.Descriptor instead.
+func (*Reading) Descriptor() ([]byte, []int) {
+	return file_argus_extraction_v1_extraction_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *Reading) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *Reading) GetReader() string {
+	if x != nil {
+		return x.Reader
+	}
+	return ""
+}
+
+func (x *Reading) GetPieces() int32 {
+	if x != nil {
+		return x.Pieces
+	}
+	return 0
+}
+
+func (x *Reading) GetRead() int32 {
+	if x != nil {
+		return x.Read
+	}
+	return 0
+}
+
+func (x *Reading) GetNotInText() int32 {
+	if x != nil {
+		return x.NotInText
+	}
+	return 0
+}
+
+func (x *Reading) GetNoPlace() int32 {
+	if x != nil {
+		return x.NoPlace
+	}
+	return 0
+}
+
+func (x *Reading) GetKnown() int32 {
+	if x != nil {
+		return x.Known
+	}
+	return 0
+}
+
+func (x *Reading) GetUsable() int32 {
+	if x != nil {
+		return x.Usable
+	}
+	return 0
+}
+
+func (x *Reading) GetWaiting() int32 {
+	if x != nil {
+		return x.Waiting
+	}
+	return 0
+}
+
+func (x *Reading) GetFlagged() int32 {
+	if x != nil {
+		return x.Flagged
+	}
+	return 0
+}
+
+func (x *Reading) GetRefused() int32 {
+	if x != nil {
+		return x.Refused
+	}
+	return 0
+}
+
+func (x *Reading) GetSteps() []*StepTime {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+// StepTime is how long a step took. For a model that works on several pieces at once, the times are added up.
+type StepTime struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          string                 `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"` // read, verify, map or write
+	TookMs        float64                `protobuf:"fixed64,2,opt,name=took_ms,json=tookMs,proto3" json:"took_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StepTime) Reset() {
+	*x = StepTime{}
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StepTime) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StepTime) ProtoMessage() {}
+
+func (x *StepTime) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StepTime.ProtoReflect.Descriptor instead.
+func (*StepTime) Descriptor() ([]byte, []int) {
+	return file_argus_extraction_v1_extraction_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *StepTime) GetStep() string {
+	if x != nil {
+		return x.Step
+	}
+	return ""
+}
+
+func (x *StepTime) GetTookMs() float64 {
+	if x != nil {
+		return x.TookMs
+	}
+	return 0
+}
+
 var File_argus_extraction_v1_extraction_proto protoreflect.FileDescriptor
 
 const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
@@ -1065,11 +1304,32 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\x0fPreviewResponse\x128\n" +
 	"\bmentions\x18\x01 \x03(\v2\x1c.argus.extraction.v1.MentionR\bmentions\x125\n" +
 	"\atriples\x18\x02 \x03(\v2\x1b.argus.extraction.v1.TripleR\atriples\x12\x1b\n" +
-	"\tspend_usd\x18\x03 \x01(\x01R\bspendUsd*M\n" +
+	"\tspend_usd\x18\x03 \x01(\x01R\bspendUsd\"b\n" +
+	"\x11GetReadingRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x1f\n" +
+	"\vdocument_id\x18\x02 \x01(\tR\n" +
+	"documentId\"\xc9\x02\n" +
+	"\aReading\x12\x0e\n" +
+	"\x02at\x18\x01 \x01(\tR\x02at\x12\x16\n" +
+	"\x06reader\x18\x02 \x01(\tR\x06reader\x12\x16\n" +
+	"\x06pieces\x18\x03 \x01(\x05R\x06pieces\x12\x12\n" +
+	"\x04read\x18\x04 \x01(\x05R\x04read\x12\x1e\n" +
+	"\vnot_in_text\x18\x05 \x01(\x05R\tnotInText\x12\x19\n" +
+	"\bno_place\x18\x06 \x01(\x05R\anoPlace\x12\x14\n" +
+	"\x05known\x18\a \x01(\x05R\x05known\x12\x16\n" +
+	"\x06usable\x18\b \x01(\x05R\x06usable\x12\x18\n" +
+	"\awaiting\x18\t \x01(\x05R\awaiting\x12\x18\n" +
+	"\aflagged\x18\n" +
+	" \x01(\x05R\aflagged\x12\x18\n" +
+	"\arefused\x18\v \x01(\x05R\arefused\x123\n" +
+	"\x05steps\x18\f \x03(\v2\x1d.argus.extraction.v1.StepTimeR\x05steps\"7\n" +
+	"\bStepTime\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\tR\x04step\x12\x17\n" +
+	"\atook_ms\x18\x02 \x01(\x01R\x06tookMs*M\n" +
 	"\aBackend\x12\x17\n" +
 	"\x13BACKEND_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11BACKEND_HEURISTIC\x10\x01\x12\x12\n" +
-	"\x0eBACKEND_CLAUDE\x10\x022\xd8\x04\n" +
+	"\x0eBACKEND_CLAUDE\x10\x022\xac\x05\n" +
 	"\x11ExtractionService\x12V\n" +
 	"\x0eStartDiscovery\x12*.argus.extraction.v1.StartDiscoveryRequest\x1a\x18.argus.extraction.v1.Run\x12X\n" +
 	"\x0fStartPopulation\x12+.argus.extraction.v1.StartPopulationRequest\x1a\x18.argus.extraction.v1.Run\x12F\n" +
@@ -1077,7 +1337,9 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\bListRuns\x12$.argus.extraction.v1.ListRunsRequest\x1a%.argus.extraction.v1.ListRunsResponse\x12I\n" +
 	"\tCancelRun\x12\".argus.extraction.v1.GetRunRequest\x1a\x18.argus.extraction.v1.Run\x12O\n" +
 	"\bWatchRun\x12\".argus.extraction.v1.GetRunRequest\x1a\x1d.argus.extraction.v1.RunEvent0\x01\x12T\n" +
-	"\aPreview\x12#.argus.extraction.v1.PreviewRequest\x1a$.argus.extraction.v1.PreviewResponseBWZUgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1;extractionv1b\x06proto3"
+	"\aPreview\x12#.argus.extraction.v1.PreviewRequest\x1a$.argus.extraction.v1.PreviewResponse\x12R\n" +
+	"\n" +
+	"GetReading\x12&.argus.extraction.v1.GetReadingRequest\x1a\x1c.argus.extraction.v1.ReadingBWZUgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1;extractionv1b\x06proto3"
 
 var (
 	file_argus_extraction_v1_extraction_proto_rawDescOnce sync.Once
@@ -1092,7 +1354,7 @@ func file_argus_extraction_v1_extraction_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_extraction_v1_extraction_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_argus_extraction_v1_extraction_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_argus_extraction_v1_extraction_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_argus_extraction_v1_extraction_proto_goTypes = []any{
 	(Backend)(0),                   // 0: argus.extraction.v1.Backend
 	(*RunOptions)(nil),             // 1: argus.extraction.v1.RunOptions
@@ -1107,58 +1369,65 @@ var file_argus_extraction_v1_extraction_proto_goTypes = []any{
 	(*Mention)(nil),                // 10: argus.extraction.v1.Mention
 	(*Triple)(nil),                 // 11: argus.extraction.v1.Triple
 	(*PreviewResponse)(nil),        // 12: argus.extraction.v1.PreviewResponse
-	(*v1.Models)(nil),              // 13: argus.common.v1.Models
-	(*v1.Scope)(nil),               // 14: argus.common.v1.Scope
-	(*v1.Author)(nil),              // 15: argus.common.v1.Author
-	(*timestamppb.Timestamp)(nil),  // 16: google.protobuf.Timestamp
-	(*v1.PageRequest)(nil),         // 17: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),        // 18: argus.common.v1.PageResponse
-	(*v1.Span)(nil),                // 19: argus.common.v1.Span
-	(*v1.Validity)(nil),            // 20: argus.common.v1.Validity
+	(*GetReadingRequest)(nil),      // 13: argus.extraction.v1.GetReadingRequest
+	(*Reading)(nil),                // 14: argus.extraction.v1.Reading
+	(*StepTime)(nil),               // 15: argus.extraction.v1.StepTime
+	(*v1.Models)(nil),              // 16: argus.common.v1.Models
+	(*v1.Scope)(nil),               // 17: argus.common.v1.Scope
+	(*v1.Author)(nil),              // 18: argus.common.v1.Author
+	(*timestamppb.Timestamp)(nil),  // 19: google.protobuf.Timestamp
+	(*v1.PageRequest)(nil),         // 20: argus.common.v1.PageRequest
+	(*v1.PageResponse)(nil),        // 21: argus.common.v1.PageResponse
+	(*v1.Span)(nil),                // 22: argus.common.v1.Span
+	(*v1.Validity)(nil),            // 23: argus.common.v1.Validity
 }
 var file_argus_extraction_v1_extraction_proto_depIdxs = []int32{
 	0,  // 0: argus.extraction.v1.RunOptions.backend:type_name -> argus.extraction.v1.Backend
-	13, // 1: argus.extraction.v1.RunOptions.models:type_name -> argus.common.v1.Models
-	14, // 2: argus.extraction.v1.StartDiscoveryRequest.scope:type_name -> argus.common.v1.Scope
+	16, // 1: argus.extraction.v1.RunOptions.models:type_name -> argus.common.v1.Models
+	17, // 2: argus.extraction.v1.StartDiscoveryRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 3: argus.extraction.v1.StartDiscoveryRequest.options:type_name -> argus.extraction.v1.RunOptions
-	15, // 4: argus.extraction.v1.StartDiscoveryRequest.author:type_name -> argus.common.v1.Author
-	14, // 5: argus.extraction.v1.StartPopulationRequest.scope:type_name -> argus.common.v1.Scope
+	18, // 4: argus.extraction.v1.StartDiscoveryRequest.author:type_name -> argus.common.v1.Author
+	17, // 5: argus.extraction.v1.StartPopulationRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 6: argus.extraction.v1.StartPopulationRequest.options:type_name -> argus.extraction.v1.RunOptions
-	15, // 7: argus.extraction.v1.StartPopulationRequest.author:type_name -> argus.common.v1.Author
-	16, // 8: argus.extraction.v1.Run.started_at:type_name -> google.protobuf.Timestamp
-	16, // 9: argus.extraction.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
-	14, // 10: argus.extraction.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
-	14, // 11: argus.extraction.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
-	17, // 12: argus.extraction.v1.ListRunsRequest.page:type_name -> argus.common.v1.PageRequest
+	18, // 7: argus.extraction.v1.StartPopulationRequest.author:type_name -> argus.common.v1.Author
+	19, // 8: argus.extraction.v1.Run.started_at:type_name -> google.protobuf.Timestamp
+	19, // 9: argus.extraction.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
+	17, // 10: argus.extraction.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
+	17, // 11: argus.extraction.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
+	20, // 12: argus.extraction.v1.ListRunsRequest.page:type_name -> argus.common.v1.PageRequest
 	4,  // 13: argus.extraction.v1.ListRunsResponse.runs:type_name -> argus.extraction.v1.Run
-	18, // 14: argus.extraction.v1.ListRunsResponse.page:type_name -> argus.common.v1.PageResponse
+	21, // 14: argus.extraction.v1.ListRunsResponse.page:type_name -> argus.common.v1.PageResponse
 	4,  // 15: argus.extraction.v1.RunEvent.run:type_name -> argus.extraction.v1.Run
-	14, // 16: argus.extraction.v1.PreviewRequest.scope:type_name -> argus.common.v1.Scope
+	17, // 16: argus.extraction.v1.PreviewRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 17: argus.extraction.v1.PreviewRequest.options:type_name -> argus.extraction.v1.RunOptions
-	19, // 18: argus.extraction.v1.Mention.span:type_name -> argus.common.v1.Span
-	19, // 19: argus.extraction.v1.Triple.span:type_name -> argus.common.v1.Span
-	20, // 20: argus.extraction.v1.Triple.validity:type_name -> argus.common.v1.Validity
+	22, // 18: argus.extraction.v1.Mention.span:type_name -> argus.common.v1.Span
+	22, // 19: argus.extraction.v1.Triple.span:type_name -> argus.common.v1.Span
+	23, // 20: argus.extraction.v1.Triple.validity:type_name -> argus.common.v1.Validity
 	10, // 21: argus.extraction.v1.PreviewResponse.mentions:type_name -> argus.extraction.v1.Mention
 	11, // 22: argus.extraction.v1.PreviewResponse.triples:type_name -> argus.extraction.v1.Triple
-	2,  // 23: argus.extraction.v1.ExtractionService.StartDiscovery:input_type -> argus.extraction.v1.StartDiscoveryRequest
-	3,  // 24: argus.extraction.v1.ExtractionService.StartPopulation:input_type -> argus.extraction.v1.StartPopulationRequest
-	5,  // 25: argus.extraction.v1.ExtractionService.GetRun:input_type -> argus.extraction.v1.GetRunRequest
-	6,  // 26: argus.extraction.v1.ExtractionService.ListRuns:input_type -> argus.extraction.v1.ListRunsRequest
-	5,  // 27: argus.extraction.v1.ExtractionService.CancelRun:input_type -> argus.extraction.v1.GetRunRequest
-	5,  // 28: argus.extraction.v1.ExtractionService.WatchRun:input_type -> argus.extraction.v1.GetRunRequest
-	9,  // 29: argus.extraction.v1.ExtractionService.Preview:input_type -> argus.extraction.v1.PreviewRequest
-	4,  // 30: argus.extraction.v1.ExtractionService.StartDiscovery:output_type -> argus.extraction.v1.Run
-	4,  // 31: argus.extraction.v1.ExtractionService.StartPopulation:output_type -> argus.extraction.v1.Run
-	4,  // 32: argus.extraction.v1.ExtractionService.GetRun:output_type -> argus.extraction.v1.Run
-	7,  // 33: argus.extraction.v1.ExtractionService.ListRuns:output_type -> argus.extraction.v1.ListRunsResponse
-	4,  // 34: argus.extraction.v1.ExtractionService.CancelRun:output_type -> argus.extraction.v1.Run
-	8,  // 35: argus.extraction.v1.ExtractionService.WatchRun:output_type -> argus.extraction.v1.RunEvent
-	12, // 36: argus.extraction.v1.ExtractionService.Preview:output_type -> argus.extraction.v1.PreviewResponse
-	30, // [30:37] is the sub-list for method output_type
-	23, // [23:30] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	17, // 23: argus.extraction.v1.GetReadingRequest.scope:type_name -> argus.common.v1.Scope
+	15, // 24: argus.extraction.v1.Reading.steps:type_name -> argus.extraction.v1.StepTime
+	2,  // 25: argus.extraction.v1.ExtractionService.StartDiscovery:input_type -> argus.extraction.v1.StartDiscoveryRequest
+	3,  // 26: argus.extraction.v1.ExtractionService.StartPopulation:input_type -> argus.extraction.v1.StartPopulationRequest
+	5,  // 27: argus.extraction.v1.ExtractionService.GetRun:input_type -> argus.extraction.v1.GetRunRequest
+	6,  // 28: argus.extraction.v1.ExtractionService.ListRuns:input_type -> argus.extraction.v1.ListRunsRequest
+	5,  // 29: argus.extraction.v1.ExtractionService.CancelRun:input_type -> argus.extraction.v1.GetRunRequest
+	5,  // 30: argus.extraction.v1.ExtractionService.WatchRun:input_type -> argus.extraction.v1.GetRunRequest
+	9,  // 31: argus.extraction.v1.ExtractionService.Preview:input_type -> argus.extraction.v1.PreviewRequest
+	13, // 32: argus.extraction.v1.ExtractionService.GetReading:input_type -> argus.extraction.v1.GetReadingRequest
+	4,  // 33: argus.extraction.v1.ExtractionService.StartDiscovery:output_type -> argus.extraction.v1.Run
+	4,  // 34: argus.extraction.v1.ExtractionService.StartPopulation:output_type -> argus.extraction.v1.Run
+	4,  // 35: argus.extraction.v1.ExtractionService.GetRun:output_type -> argus.extraction.v1.Run
+	7,  // 36: argus.extraction.v1.ExtractionService.ListRuns:output_type -> argus.extraction.v1.ListRunsResponse
+	4,  // 37: argus.extraction.v1.ExtractionService.CancelRun:output_type -> argus.extraction.v1.Run
+	8,  // 38: argus.extraction.v1.ExtractionService.WatchRun:output_type -> argus.extraction.v1.RunEvent
+	12, // 39: argus.extraction.v1.ExtractionService.Preview:output_type -> argus.extraction.v1.PreviewResponse
+	14, // 40: argus.extraction.v1.ExtractionService.GetReading:output_type -> argus.extraction.v1.Reading
+	33, // [33:41] is the sub-list for method output_type
+	25, // [25:33] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_argus_extraction_v1_extraction_proto_init() }
@@ -1172,7 +1441,7 @@ func file_argus_extraction_v1_extraction_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_extraction_v1_extraction_proto_rawDesc), len(file_argus_extraction_v1_extraction_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

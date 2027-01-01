@@ -2501,10 +2501,13 @@ func (x *SetFactValidityRequest) GetValidTo() string {
 	return ""
 }
 
+// ListCandidates scores pairs of entities that may be one. With from it also lists the pairs that are left apart, down to
+// that score, with the decision apart.
 type ListCandidatesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	Limit         int32                  `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	From          float64                `protobuf:"fixed64,3,opt,name=from,proto3" json:"from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2549,6 +2552,13 @@ func (x *ListCandidatesRequest) GetScope() *v1.Scope {
 func (x *ListCandidatesRequest) GetLimit() int32 {
 	if x != nil {
 		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListCandidatesRequest) GetFrom() float64 {
+	if x != nil {
+		return x.From
 	}
 	return 0
 }
@@ -4323,10 +4333,11 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\breviewer\x18\x04 \x01(\tR\breviewer\x12\x1d\n" +
 	"\n" +
 	"valid_from\x18\x05 \x01(\tR\tvalidFrom\x12\x19\n" +
-	"\bvalid_to\x18\x06 \x01(\tR\avalidTo\"[\n" +
+	"\bvalid_to\x18\x06 \x01(\tR\avalidTo\"o\n" +
 	"\x15ListCandidatesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"v\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12\x12\n" +
+	"\x04from\x18\x03 \x01(\x01R\x04from\"v\n" +
 	"\x11ListMergesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12\x1b\n" +

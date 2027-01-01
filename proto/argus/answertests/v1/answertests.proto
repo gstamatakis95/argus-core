@@ -40,6 +40,9 @@ service AnswerTestsService {
   rpc CompareRuns(CompareRunsRequest) returns (CompareRunsResponse);
   // CorrectVerdict puts a person's verdict in place of the graded one. An unspecified verdict takes it back.
   rpc CorrectVerdict(CorrectVerdictRequest) returns (Result);
+  // TryPresets searches for every question of a dataset with the settings of each preset, and says at which place the
+  // source of the right answer comes. It calls no model that writes and saves nothing.
+  rpc TryPresets(TryPresetsRequest) returns (TryPresetsResponse);
 }
 
 enum Verdict {
@@ -89,6 +92,7 @@ message Checks {
   repeated Fact facts = 3;         // the answer must cite each of them
   bool unknown = 4;                // argus must say it has no answer
   Sparql sparql = 5;
+  string source = 6;  // words of the passage that holds the answer, as they stand there. The answer must quote it
 }
 
 message Question {
@@ -166,7 +170,7 @@ message Answer {
 }
 
 message CheckResult {
-  string check = 1;     // answer, statement, fact, unknown or sparql
+  string check = 1;     // answer, statement, fact, source, unknown or sparql
   string expected = 2;  // in words
   Verdict verdict = 3;
   string reason = 4;
@@ -309,4 +313,40 @@ message CorrectVerdictRequest {
   Verdict verdict = 3;
   string note = 4;
   argus.common.v1.Author author = 5;
+}
+
+// TryPresets compares presets. An empty name stands for the settings as they are now. Without a dataset only the
+// rankings are told.
+message TryPresetsRequest {
+  argus.common.v1.Scope scope = 1;
+  repeated string presets = 2;
+  string dataset_id = 3;
+}
+
+// PresetTried is how a preset did with all questions.
+message PresetTried {
+  string preset = 1;
+  argus.settings.v1.Ranking ranking = 2;  // what a question is searched with, each value filled in
+  int32 passages = 3;  // how many passages a model that writes is given
+  int32 facts = 4;     // how many facts it is given
+  int32 given = 5;     // questions whose source is among these
+  int32 found = 6;     // questions whose source is anywhere in the results
+  double mean_place = 7;  // of the sources that were found
+  double took_ms = 8;
+}
+
+// QuestionTried is where the source of one question came.
+message QuestionTried {
+  string id = 1;
+  string text = 2;
+  string source = 3;  // what was looked for
+  string kind = 4;    // passage or fact
+  repeated int32 places = 5;  // with each preset, from 1, and 0 when it was not found
+}
+
+message TryPresetsResponse {
+  repeated PresetTried presets = 1;
+  repeated QuestionTried questions = 2;
+  int32 without_source = 3;  // questions that name neither a source nor a fact
+  int32 left_out = 4;        // questions beyond the most that are tried at once
 }

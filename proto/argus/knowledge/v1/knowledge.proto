@@ -258,7 +258,9 @@ message SetFactValidityRequest {
   string valid_from = 5;
   string valid_to = 6;
 }
-message ListCandidatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; }
+// ListCandidates scores pairs of entities that may be one. With from it also lists the pairs that are left apart, down to
+// that score, with the decision apart.
+message ListCandidatesRequest { argus.common.v1.Scope scope = 1; int32 limit = 2; double from = 3; }
 message ListMergesRequest { argus.common.v1.Scope scope = 1; string status = 2; string entity_id = 3; }
 message UndoMergeRequest { argus.common.v1.Scope scope = 1; string id = 2; string reviewer = 3; }
 message ListContradictionsRequest {

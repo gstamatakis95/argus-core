@@ -308,7 +308,32 @@ type plan struct {
 	reach   *Reach
 	near    map[string]bool
 	weights map[string]float64
+	took    map[string]time.Duration // how long each step of the search took, by its name
 }
+
+// The steps of a search whose time its trace tells, in order.
+const (
+	stepQuestion = "question" // what the text names, and its vector
+	stepGraph    = "graph"    // the walk from there
+	stepFind     = "find"     // words and vectors
+	stepJoin     = "join"     // several lists become one
+	stepRerank   = "rerank"   // the last order
+)
+
+// timed adds the time since a moment to a step.
+func (p *plan) timed(step string, since time.Time) { p.took[step] += time.Since(since) }
+
+// steps are the times as the trace shows them.
+func (p *plan) steps() []map[string]any {
+	out := make([]map[string]any, 0, len(p.took))
+	for _, step := range []string{stepQuestion, stepGraph, stepFind, stepJoin, stepRerank} {
+		out = append(out, map[string]any{"step": step, "took_ms": millis(p.took[step])})
+	}
+	return out
+}
+
+// millis is a time in milliseconds with two decimals.
+func millis(d time.Duration) float64 { return math.Round(float64(d.Microseconds())/10) / 100 }
 
 // Search runs one search: one ranked list per kind, merged into one list.
 func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error) {
@@ -363,7 +388,8 @@ func (b *Bound) search(ctx context.Context, req Request, t0 time.Time) (map[stri
 
 // prepare picks the index for the time asked, embeds the query, anchors and expands.
 func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, error) {
-	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index}
+	p := &plan{r: r, req: req, sc: b.K.Store().Scope(), ix: b.s.o.Index, took: map[string]time.Duration{}}
+	start := time.Now()
 	var err error
 	if p.order, err = b.s.reranker(ctx, r, req.Ranking.GetReranker()); err != nil {
 		return nil, fault.Invalid("%s", err.Error())
@@ -392,6 +418,7 @@ func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, erro
 	if err := b.anchor(ctx, p); err != nil {
 		return nil, err
 	}
+	p.took[stepQuestion] = time.Since(start) - p.took[stepGraph]
 	return p, nil
 }
 
@@ -422,9 +449,11 @@ func (b *Bound) anchor(ctx context.Context, p *plan) error {
 		return nil
 	}
 	pt := bitemporal.Point{ValidAt: p.req.When.ValidAt, TxAt: p.req.When.TxAt}
+	start := time.Now()
 	if p.reach, err = b.graph().Expand(ctx, ids, pt, max(0, p.r.MaxHops), max(1, p.r.FanOut)); err != nil {
 		return err
 	}
+	p.timed(stepGraph, start)
 	if len(p.anchors) > 0 {
 		p.near = map[string]bool{}
 		for n := range p.reach.Nodes {
@@ -475,7 +504,9 @@ func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Tim
 		}
 		cands, retrievers = append(cands, got...), append(retrievers, rs...)
 	}
+	start := time.Now()
 	cands, used := reorder(ctx, p, cands)
+	p.timed(stepRerank, start)
 	merged := p.rows(cands)
 	out := map[string]any{"query": p.req.Q, "results": merged, "anchors": anchorList(p.anchors), "recipe": p.r.Name}
 	if p.req.BudgetTokens > 0 {
@@ -486,10 +517,91 @@ func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Tim
 		tr["retrievers"] = retrievers
 		tr["took_ms"] = float64(time.Since(t0).Microseconds()/100) / 10
 		tr["fusion"] = map[string]any{"method": "reciprocal rank", "k": rrfk}
-		tr["reranker"] = used
+		tr["reranker"], tr["steps"], tr["candidates"] = used, p.steps(), perKind(cands)
+		if err := b.traceWalk(ctx, p, tr); err != nil {
+			return nil, err
+		}
 		out["trace"] = tr
 	}
 	return out, nil
+}
+
+// perKind counts the candidates of each kind, before the best are picked.
+func perKind(cands []candidate) map[string]any {
+	n := map[string]int{}
+	for _, c := range cands {
+		n[c.kind]++
+	}
+	out := map[string]any{}
+	for kind, k := range n {
+		out[kind] = k
+	}
+	return out
+}
+
+// mostWalked is how many entities of a walk the trace names, the nearest first.
+const mostWalked = 150
+
+// traceWalk tells where the walk through the graph came: how many entities are how far away, and for the nearest ones
+// over which fact and from which entity it got there.
+func (b *Bound) traceWalk(ctx context.Context, p *plan, tr map[string]any) error {
+	if p.reach == nil {
+		return nil
+	}
+	ids := slices.SortedFunc(maps.Keys(p.reach.Nodes), func(a, c string) int {
+		return cmp.Or(cmp.Compare(p.reach.Nodes[a], p.reach.Nodes[c]), strings.Compare(a, c))
+	})
+	far := make([]int, max(0, p.r.MaxHops)+1)
+	for _, id := range ids {
+		far[min(p.reach.Nodes[id], len(far)-1)]++
+	}
+	var over []string
+	for _, id := range ids[:min(len(ids), mostWalked)] {
+		if path := p.reach.Path[id]; len(path) > 0 {
+			over = append(over, path[len(path)-1])
+		}
+	}
+	facts, err := b.P.X.FactsNamed(store.WithView(ctx, bitemporal.Point{TxAt: p.req.When.TxAt}), over)
+	if err != nil {
+		return err
+	}
+	by := map[string]knowledge.Cited{}
+	for _, f := range facts {
+		by[f.ID] = f
+	}
+	nodes := []map[string]any{}
+	for _, id := range ids[:min(len(ids), mostWalked)] {
+		nodes = append(nodes, walked(p, id, by))
+	}
+	tr["walk"] = map[string]any{"entities": far, "facts": len(p.reach.Facts), "nodes": nodes}
+	return nil
+}
+
+// walked is one entity of a walk: its name, how far it is, and the fact and the entity it was reached from.
+func walked(p *plan, id string, by map[string]knowledge.Cited) map[string]any {
+	out := map[string]any{"id": id, "hops": p.reach.Nodes[id]}
+	for _, a := range p.anchors {
+		if a.ID == id {
+			out["name"], out["via"] = a.Name, a.Via
+		}
+	}
+	path := p.reach.Path[id]
+	if len(path) == 0 {
+		return out
+	}
+	f := by[path[len(path)-1]]
+	here, from := f.Object, f.Subject
+	if f.Subject != nil && f.Subject.ID == id {
+		here, from = f.Subject, f.Object
+	}
+	out["fact"], out["property"] = f.ID, f.Property.Label
+	if here != nil {
+		out["name"] = here.Name
+	}
+	if from != nil {
+		out["from"] = from.ID
+	}
+	return out
 }
 
 // rows presents the best candidates of all kinds.
@@ -499,7 +611,7 @@ func (p *plan) rows(cands []candidate) []map[string]any {
 		row := present(c.kind, c.doc)
 		row["score"], row["explain"] = c.Score, c.Explain
 		if p.req.Trace {
-			row["ranks"] = c.Ranks
+			row["ranks"], row["joined"] = c.Ranks, c.joined
 		}
 		out = append(out, row)
 	}
@@ -539,10 +651,13 @@ func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []
 	if p.near != nil && p.r.confines(kind) && len(q.Filters) == 0 {
 		q.Near = p.near
 	}
+	start := time.Now()
 	got, err := b.rank(ctx, p, q)
 	if err != nil {
 		return nil, nil, err
 	}
+	p.timed(stepFind, start)
+	start = time.Now()
 	order := make([]string, 0, 3)
 	lists := map[string][]string{}
 	var rs []map[string]any
@@ -563,6 +678,7 @@ func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []
 	for i, f := range fused {
 		out[i] = candidate{Fused: f, kind: kind, doc: got.Docs[f.ID]}
 	}
+	p.timed(stepJoin, start)
 	return out, rs, nil
 }
 
@@ -3065,21 +3181,30 @@ func forCall(ctx context.Context, k *settingsv1.Ranking, forAsk bool) (recipe, e
 	return r, nil
 }
 
+// RankingOf is what a search with a ranking runs in the context's scope, each value filled in.
+func (b *Bound) RankingOf(ctx context.Context, k *settingsv1.Ranking, forAsk bool) (*settingsv1.Ranking, error) {
+	r, err := forCall(ctx, k, forAsk)
+	if err != nil {
+		return nil, err
+	}
+	order, err := b.s.reranker(ctx, r, k.GetReranker())
+	if err != nil {
+		return nil, err
+	}
+	r.Reranker = order.Info().Name
+	return r.ranking(), nil
+}
+
 // rankings says what a ranking can choose from, and what stands when it chooses nothing.
 func (b *Bound) rankings(ctx context.Context, _ *searchv1.RankingsRequest) (*searchv1.RankingsResponse, error) {
 	eff := kset.Effective(ctx)
 	out := &searchv1.RankingsResponse{Search: eff.GetSearch().GetRecipe(), Ask: eff.GetAsk().GetRecipe()}
 	for _, name := range slices.Sorted(maps.Keys(recipes)) {
-		r, err := forCall(ctx, &settingsv1.Ranking{Recipe: &name}, false)
+		r, err := b.RankingOf(ctx, &settingsv1.Ranking{Recipe: &name}, false)
 		if err != nil {
 			return nil, err
 		}
-		order, err := b.s.reranker(ctx, r, "")
-		if err != nil {
-			return nil, err
-		}
-		r.Reranker = order.Info().Name
-		out.Recipes = append(out.Recipes, r.ranking())
+		out.Recipes = append(out.Recipes, r)
 	}
 	for _, x := range Rerankers.Algorithms() {
 		out.Rerankers = append(out.Rerankers, x.Name)
@@ -3107,8 +3232,9 @@ func CheckRanking(k *settingsv1.Ranking) error {
 // candidate is something the methods found, with its projected document.
 type candidate struct {
 	Fused
-	kind string
-	doc  Doc
+	kind   string
+	doc    Doc
+	joined int // its place before the reranker, from 1
 }
 
 // reranker builds the reranker of a search: the one the call asks for, else the one the algorithm settings name, else
@@ -3161,7 +3287,7 @@ func reorder(ctx context.Context, p *plan, in []candidate) ([]candidate, string)
 	out := make([]candidate, len(in))
 	for to, from := range rerank.Order(cs, scores) {
 		out[to] = in[from]
-		out[to].Score = in[to].Score
+		out[to].Score, out[to].joined = in[to].Score, from+1
 		out[to].Explain.Reranker = name
 		if v, ok := relevance[cs[from].ID]; ok {
 			out[to].Explain.Relevance = &v

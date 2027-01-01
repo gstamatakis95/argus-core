@@ -486,6 +486,12 @@ tests:
     - {text: "Who is the administrator of NASA?", checks: {facts: [{subject: NASA, property: administrator, value: Jared Isaacman}]}, tags: [people]}
     - {text: "Who was the administrator of NASA in 2022?", checks: {facts: [{subject: NASA, property: administrator, value: Bill Nelson}]}, tags: [people, time]}
     - {text: "Who is the president of France?", checks: {unknown: true}, tags: [nothing to find]}
+    - {text: "Why was the launch of Artemis II delayed?", checks: {source: "the flow of helium to the rocket"}, tags: [source]}
+    - {text: "Where is the core stage built?", checks: {source: "Michoud Assembly Facility"}, tags: [source]}
+    - {text: "What is the barge that carries the core stage?", checks: {source: "Pegasus barge"}, tags: [source]}
+    - {text: "How far did Orion travel beyond the Moon?", checks: {source: "40,000 miles beyond the Moon"}, tags: [source]}
+    - {text: "What does AstroRad protect against?", checks: {source: "AstroRad"}, tags: [source]}
+    - {text: "Which ship took part in the recovery test in March 2025?", checks: {source: "USS Somerset"}, tags: [source]}
 
 
 # The stops go by the headings of the guide to every feature, and "shows" names its features. Each feature of the guide

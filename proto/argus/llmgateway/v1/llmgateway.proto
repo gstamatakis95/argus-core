@@ -30,6 +30,7 @@ service LLMGatewayService {
   // Models lists the models that a person may choose from for some steps, the standard one first.
   rpc Models(ModelsRequest) returns (ModelsResponse);
   rpc Spend(SpendRequest) returns (SpendResponse);
+  rpc Tokens(TokensRequest) returns (TokensResponse);
   // Limits lists the rate limits that hold for the caller's namespace, and the models that pause.
   rpc Limits(LimitsRequest) returns (LimitsResponse);
   // SetLimits replaces the limits of a workspace, or those of a namespace.
@@ -268,6 +269,17 @@ message SpendResponse {
   double cap_usd = 4;
   map<string, double> by_provider = 5;
 }
+
+// Tokens says how much each step asked of models since a moment (RFC 3339), since the start of this month in UTC when
+// none is given.
+message TokensRequest { argus.common.v1.Scope scope = 1; string since = 2; }
+message StepTokens {
+  string step = 1;
+  int64 calls = 2;
+  int64 input_tokens = 3;  // of prompts, those from a cache included
+  int64 output_tokens = 4;
+}
+message TokensResponse { repeated StepTokens steps = 1; string since = 2; }
 
 // Limit is how much may be asked of models in a minute. Without a provider it counts the calls to all of them together,
 // and without a model those to all models of the provider. A number that is 0 or left out is no limit.

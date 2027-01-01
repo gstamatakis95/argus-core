@@ -540,7 +540,7 @@ func (d *Discovery) Gather(ctx context.Context, be Backend, docIDs []string, o *
 		if err != nil {
 			return nil, err
 		}
-		prefetch(ctx, d.docs, be, docIDs, view, false)
+		prefetch(ctx, d.docs, be, docIDs, view, false, nil)
 		dxs = dxs[:0:0]
 		for _, id := range docIDs {
 			dx, err := ExtractDocument(ctx, d.docs, be, id, view)

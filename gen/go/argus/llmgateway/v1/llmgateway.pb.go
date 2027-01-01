@@ -2294,6 +2294,180 @@ func (x *SpendResponse) GetByProvider() map[string]float64 {
 	return nil
 }
 
+// Tokens says how much each step asked of models since a moment (RFC 3339), since the start of this month in UTC when
+// none is given.
+type TokensRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Since         string                 `protobuf:"bytes,2,opt,name=since,proto3" json:"since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokensRequest) Reset() {
+	*x = TokensRequest{}
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokensRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokensRequest) ProtoMessage() {}
+
+func (x *TokensRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokensRequest.ProtoReflect.Descriptor instead.
+func (*TokensRequest) Descriptor() ([]byte, []int) {
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *TokensRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *TokensRequest) GetSince() string {
+	if x != nil {
+		return x.Since
+	}
+	return ""
+}
+
+type StepTokens struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          string                 `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"`
+	Calls         int64                  `protobuf:"varint,2,opt,name=calls,proto3" json:"calls,omitempty"`
+	InputTokens   int64                  `protobuf:"varint,3,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"` // of prompts, those from a cache included
+	OutputTokens  int64                  `protobuf:"varint,4,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StepTokens) Reset() {
+	*x = StepTokens{}
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StepTokens) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StepTokens) ProtoMessage() {}
+
+func (x *StepTokens) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StepTokens.ProtoReflect.Descriptor instead.
+func (*StepTokens) Descriptor() ([]byte, []int) {
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *StepTokens) GetStep() string {
+	if x != nil {
+		return x.Step
+	}
+	return ""
+}
+
+func (x *StepTokens) GetCalls() int64 {
+	if x != nil {
+		return x.Calls
+	}
+	return 0
+}
+
+func (x *StepTokens) GetInputTokens() int64 {
+	if x != nil {
+		return x.InputTokens
+	}
+	return 0
+}
+
+func (x *StepTokens) GetOutputTokens() int64 {
+	if x != nil {
+		return x.OutputTokens
+	}
+	return 0
+}
+
+type TokensResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Steps         []*StepTokens          `protobuf:"bytes,1,rep,name=steps,proto3" json:"steps,omitempty"`
+	Since         string                 `protobuf:"bytes,2,opt,name=since,proto3" json:"since,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TokensResponse) Reset() {
+	*x = TokensResponse{}
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TokensResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TokensResponse) ProtoMessage() {}
+
+func (x *TokensResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TokensResponse.ProtoReflect.Descriptor instead.
+func (*TokensResponse) Descriptor() ([]byte, []int) {
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *TokensResponse) GetSteps() []*StepTokens {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+func (x *TokensResponse) GetSince() string {
+	if x != nil {
+		return x.Since
+	}
+	return ""
+}
+
 // Limit is how much may be asked of models in a minute. Without a provider it counts the calls to all of them together,
 // and without a model those to all models of the provider. A number that is 0 or left out is no limit.
 type Limit struct {
@@ -2308,7 +2482,7 @@ type Limit struct {
 
 func (x *Limit) Reset() {
 	*x = Limit{}
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[28]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2320,7 +2494,7 @@ func (x *Limit) String() string {
 func (*Limit) ProtoMessage() {}
 
 func (x *Limit) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[28]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2333,7 +2507,7 @@ func (x *Limit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Limit.ProtoReflect.Descriptor instead.
 func (*Limit) Descriptor() ([]byte, []int) {
-	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{28}
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Limit) GetProvider() string {
@@ -2377,7 +2551,7 @@ type LimitState struct {
 
 func (x *LimitState) Reset() {
 	*x = LimitState{}
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[29]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2389,7 +2563,7 @@ func (x *LimitState) String() string {
 func (*LimitState) ProtoMessage() {}
 
 func (x *LimitState) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[29]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2402,7 +2576,7 @@ func (x *LimitState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimitState.ProtoReflect.Descriptor instead.
 func (*LimitState) Descriptor() ([]byte, []int) {
-	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{29}
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *LimitState) GetLimit() *Limit {
@@ -2445,7 +2619,7 @@ type Pause struct {
 
 func (x *Pause) Reset() {
 	*x = Pause{}
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[30]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2457,7 +2631,7 @@ func (x *Pause) String() string {
 func (*Pause) ProtoMessage() {}
 
 func (x *Pause) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[30]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2470,7 +2644,7 @@ func (x *Pause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pause.ProtoReflect.Descriptor instead.
 func (*Pause) Descriptor() ([]byte, []int) {
-	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{30}
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *Pause) GetProvider() string {
@@ -2503,7 +2677,7 @@ type LimitsRequest struct {
 
 func (x *LimitsRequest) Reset() {
 	*x = LimitsRequest{}
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[31]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2515,7 +2689,7 @@ func (x *LimitsRequest) String() string {
 func (*LimitsRequest) ProtoMessage() {}
 
 func (x *LimitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[31]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2528,7 +2702,7 @@ func (x *LimitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimitsRequest.ProtoReflect.Descriptor instead.
 func (*LimitsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{31}
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *LimitsRequest) GetScope() *v1.Scope {
@@ -2548,7 +2722,7 @@ type LimitsResponse struct {
 
 func (x *LimitsResponse) Reset() {
 	*x = LimitsResponse{}
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[32]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2560,7 +2734,7 @@ func (x *LimitsResponse) String() string {
 func (*LimitsResponse) ProtoMessage() {}
 
 func (x *LimitsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[32]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2573,7 +2747,7 @@ func (x *LimitsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimitsResponse.ProtoReflect.Descriptor instead.
 func (*LimitsResponse) Descriptor() ([]byte, []int) {
-	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{32}
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *LimitsResponse) GetLimits() []*LimitState {
@@ -2601,7 +2775,7 @@ type SetLimitsRequest struct {
 
 func (x *SetLimitsRequest) Reset() {
 	*x = SetLimitsRequest{}
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[33]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2613,7 +2787,7 @@ func (x *SetLimitsRequest) String() string {
 func (*SetLimitsRequest) ProtoMessage() {}
 
 func (x *SetLimitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[33]
+	mi := &file_argus_llmgateway_v1_llmgateway_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2626,7 +2800,7 @@ func (x *SetLimitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLimitsRequest.ProtoReflect.Descriptor instead.
 func (*SetLimitsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{33}
+	return file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SetLimitsRequest) GetScope() *v1.Scope {
@@ -2853,7 +3027,19 @@ const file_argus_llmgateway_v1_llmgateway_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\x1a=\n" +
 	"\x0fByProviderEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\"\x95\x01\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value:\x028\x01\"S\n" +
+	"\rTokensRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
+	"\x05since\x18\x02 \x01(\tR\x05since\"~\n" +
+	"\n" +
+	"StepTokens\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\tR\x04step\x12\x14\n" +
+	"\x05calls\x18\x02 \x01(\x03R\x05calls\x12!\n" +
+	"\finput_tokens\x18\x03 \x01(\x03R\vinputTokens\x12#\n" +
+	"\routput_tokens\x18\x04 \x01(\x03R\foutputTokens\"]\n" +
+	"\x0eTokensResponse\x125\n" +
+	"\x05steps\x18\x01 \x03(\v2\x1f.argus.llmgateway.v1.StepTokensR\x05steps\x12\x14\n" +
+	"\x05since\x18\x02 \x01(\tR\x05since\"\x95\x01\n" +
 	"\x05Limit\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12.\n" +
@@ -2894,7 +3080,7 @@ const file_argus_llmgateway_v1_llmgateway_proto_rawDesc = "" +
 	"\x11REACH_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fREACH_EVERYBODY\x10\x01\x12\x13\n" +
 	"\x0fREACH_WORKSPACE\x10\x02\x12\x13\n" +
-	"\x0fREACH_NAMESPACE\x10\x032\xd4\a\n" +
+	"\x0fREACH_NAMESPACE\x10\x032\xa7\b\n" +
 	"\x11LLMGatewayService\x12W\n" +
 	"\bGenerate\x12$.argus.llmgateway.v1.GenerateRequest\x1a%.argus.llmgateway.v1.GenerateResponse\x12R\n" +
 	"\x06Stream\x12$.argus.llmgateway.v1.GenerateRequest\x1a .argus.llmgateway.v1.StreamEvent0\x01\x12N\n" +
@@ -2905,6 +3091,7 @@ const file_argus_llmgateway_v1_llmgateway_proto_rawDesc = "" +
 	"\x0eDeleteProvider\x12*.argus.llmgateway.v1.DeleteProviderRequest\x1a&.argus.llmgateway.v1.ProvidersResponse\x12Q\n" +
 	"\x06Models\x12\".argus.llmgateway.v1.ModelsRequest\x1a#.argus.llmgateway.v1.ModelsResponse\x12N\n" +
 	"\x05Spend\x12!.argus.llmgateway.v1.SpendRequest\x1a\".argus.llmgateway.v1.SpendResponse\x12Q\n" +
+	"\x06Tokens\x12\".argus.llmgateway.v1.TokensRequest\x1a#.argus.llmgateway.v1.TokensResponse\x12Q\n" +
 	"\x06Limits\x12\".argus.llmgateway.v1.LimitsRequest\x1a#.argus.llmgateway.v1.LimitsResponse\x12W\n" +
 	"\tSetLimits\x12%.argus.llmgateway.v1.SetLimitsRequest\x1a#.argus.llmgateway.v1.LimitsResponse2\xb6\x03\n" +
 	"\x0fProviderService\x12S\n" +
@@ -2927,7 +3114,7 @@ func file_argus_llmgateway_v1_llmgateway_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_llmgateway_v1_llmgateway_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_argus_llmgateway_v1_llmgateway_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_argus_llmgateway_v1_llmgateway_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_argus_llmgateway_v1_llmgateway_proto_goTypes = []any{
 	(Capability)(0),               // 0: argus.llmgateway.v1.Capability
 	(Feature)(0),                  // 1: argus.llmgateway.v1.Feature
@@ -2960,115 +3147,122 @@ var file_argus_llmgateway_v1_llmgateway_proto_goTypes = []any{
 	(*ModelsResponse)(nil),        // 28: argus.llmgateway.v1.ModelsResponse
 	(*SpendRequest)(nil),          // 29: argus.llmgateway.v1.SpendRequest
 	(*SpendResponse)(nil),         // 30: argus.llmgateway.v1.SpendResponse
-	(*Limit)(nil),                 // 31: argus.llmgateway.v1.Limit
-	(*LimitState)(nil),            // 32: argus.llmgateway.v1.LimitState
-	(*Pause)(nil),                 // 33: argus.llmgateway.v1.Pause
-	(*LimitsRequest)(nil),         // 34: argus.llmgateway.v1.LimitsRequest
-	(*LimitsResponse)(nil),        // 35: argus.llmgateway.v1.LimitsResponse
-	(*SetLimitsRequest)(nil),      // 36: argus.llmgateway.v1.SetLimitsRequest
-	nil,                           // 37: argus.llmgateway.v1.GenerateRequest.OptionsEntry
-	nil,                           // 38: argus.llmgateway.v1.DecideRequest.OptionsHelpEntry
-	nil,                           // 39: argus.llmgateway.v1.DecideResponse.ScoresEntry
-	nil,                           // 40: argus.llmgateway.v1.Model.OptionsEntry
-	nil,                           // 41: argus.llmgateway.v1.ProvidersResponse.RoutesEntry
-	nil,                           // 42: argus.llmgateway.v1.SpendResponse.ByStepEntry
-	nil,                           // 43: argus.llmgateway.v1.SpendResponse.ByModelEntry
-	nil,                           // 44: argus.llmgateway.v1.SpendResponse.ByProviderEntry
-	(*v1.Scope)(nil),              // 45: argus.common.v1.Scope
-	(*structpb.Struct)(nil),       // 46: google.protobuf.Struct
-	(*v1.ModelSpec)(nil),          // 47: argus.common.v1.ModelSpec
+	(*TokensRequest)(nil),         // 31: argus.llmgateway.v1.TokensRequest
+	(*StepTokens)(nil),            // 32: argus.llmgateway.v1.StepTokens
+	(*TokensResponse)(nil),        // 33: argus.llmgateway.v1.TokensResponse
+	(*Limit)(nil),                 // 34: argus.llmgateway.v1.Limit
+	(*LimitState)(nil),            // 35: argus.llmgateway.v1.LimitState
+	(*Pause)(nil),                 // 36: argus.llmgateway.v1.Pause
+	(*LimitsRequest)(nil),         // 37: argus.llmgateway.v1.LimitsRequest
+	(*LimitsResponse)(nil),        // 38: argus.llmgateway.v1.LimitsResponse
+	(*SetLimitsRequest)(nil),      // 39: argus.llmgateway.v1.SetLimitsRequest
+	nil,                           // 40: argus.llmgateway.v1.GenerateRequest.OptionsEntry
+	nil,                           // 41: argus.llmgateway.v1.DecideRequest.OptionsHelpEntry
+	nil,                           // 42: argus.llmgateway.v1.DecideResponse.ScoresEntry
+	nil,                           // 43: argus.llmgateway.v1.Model.OptionsEntry
+	nil,                           // 44: argus.llmgateway.v1.ProvidersResponse.RoutesEntry
+	nil,                           // 45: argus.llmgateway.v1.SpendResponse.ByStepEntry
+	nil,                           // 46: argus.llmgateway.v1.SpendResponse.ByModelEntry
+	nil,                           // 47: argus.llmgateway.v1.SpendResponse.ByProviderEntry
+	(*v1.Scope)(nil),              // 48: argus.common.v1.Scope
+	(*structpb.Struct)(nil),       // 49: google.protobuf.Struct
+	(*v1.ModelSpec)(nil),          // 50: argus.common.v1.ModelSpec
 }
 var file_argus_llmgateway_v1_llmgateway_proto_depIdxs = []int32{
-	45, // 0: argus.llmgateway.v1.CallContext.scope:type_name -> argus.common.v1.Scope
+	48, // 0: argus.llmgateway.v1.CallContext.scope:type_name -> argus.common.v1.Scope
 	7,  // 1: argus.llmgateway.v1.ContentPart.tool_use:type_name -> argus.llmgateway.v1.ToolUse
 	8,  // 2: argus.llmgateway.v1.ContentPart.tool_result:type_name -> argus.llmgateway.v1.ToolResult
 	4,  // 3: argus.llmgateway.v1.Message.content:type_name -> argus.llmgateway.v1.ContentPart
-	46, // 4: argus.llmgateway.v1.Tool.input_schema:type_name -> google.protobuf.Struct
-	46, // 5: argus.llmgateway.v1.ToolUse.input:type_name -> google.protobuf.Struct
+	49, // 4: argus.llmgateway.v1.Tool.input_schema:type_name -> google.protobuf.Struct
+	49, // 5: argus.llmgateway.v1.ToolUse.input:type_name -> google.protobuf.Struct
 	3,  // 6: argus.llmgateway.v1.GenerateRequest.context:type_name -> argus.llmgateway.v1.CallContext
-	47, // 7: argus.llmgateway.v1.GenerateRequest.model:type_name -> argus.common.v1.ModelSpec
+	50, // 7: argus.llmgateway.v1.GenerateRequest.model:type_name -> argus.common.v1.ModelSpec
 	5,  // 8: argus.llmgateway.v1.GenerateRequest.messages:type_name -> argus.llmgateway.v1.Message
 	6,  // 9: argus.llmgateway.v1.GenerateRequest.tools:type_name -> argus.llmgateway.v1.Tool
-	46, // 10: argus.llmgateway.v1.GenerateRequest.output_schema:type_name -> google.protobuf.Struct
-	37, // 11: argus.llmgateway.v1.GenerateRequest.options:type_name -> argus.llmgateway.v1.GenerateRequest.OptionsEntry
+	49, // 10: argus.llmgateway.v1.GenerateRequest.output_schema:type_name -> google.protobuf.Struct
+	40, // 11: argus.llmgateway.v1.GenerateRequest.options:type_name -> argus.llmgateway.v1.GenerateRequest.OptionsEntry
 	4,  // 12: argus.llmgateway.v1.GenerateResponse.content:type_name -> argus.llmgateway.v1.ContentPart
-	46, // 13: argus.llmgateway.v1.GenerateResponse.structured:type_name -> google.protobuf.Struct
+	49, // 13: argus.llmgateway.v1.GenerateResponse.structured:type_name -> google.protobuf.Struct
 	10, // 14: argus.llmgateway.v1.GenerateResponse.usage:type_name -> argus.llmgateway.v1.Usage
 	7,  // 15: argus.llmgateway.v1.StreamEvent.tool_use:type_name -> argus.llmgateway.v1.ToolUse
 	11, // 16: argus.llmgateway.v1.StreamEvent.done:type_name -> argus.llmgateway.v1.GenerateResponse
 	3,  // 17: argus.llmgateway.v1.EmbedRequest.context:type_name -> argus.llmgateway.v1.CallContext
-	47, // 18: argus.llmgateway.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
+	50, // 18: argus.llmgateway.v1.EmbedRequest.model:type_name -> argus.common.v1.ModelSpec
 	14, // 19: argus.llmgateway.v1.EmbedResponse.vectors:type_name -> argus.llmgateway.v1.Vector
 	10, // 20: argus.llmgateway.v1.EmbedResponse.usage:type_name -> argus.llmgateway.v1.Usage
 	3,  // 21: argus.llmgateway.v1.DecideRequest.context:type_name -> argus.llmgateway.v1.CallContext
-	47, // 22: argus.llmgateway.v1.DecideRequest.model:type_name -> argus.common.v1.ModelSpec
-	38, // 23: argus.llmgateway.v1.DecideRequest.options_help:type_name -> argus.llmgateway.v1.DecideRequest.OptionsHelpEntry
-	39, // 24: argus.llmgateway.v1.DecideResponse.scores:type_name -> argus.llmgateway.v1.DecideResponse.ScoresEntry
+	50, // 22: argus.llmgateway.v1.DecideRequest.model:type_name -> argus.common.v1.ModelSpec
+	41, // 23: argus.llmgateway.v1.DecideRequest.options_help:type_name -> argus.llmgateway.v1.DecideRequest.OptionsHelpEntry
+	42, // 24: argus.llmgateway.v1.DecideResponse.scores:type_name -> argus.llmgateway.v1.DecideResponse.ScoresEntry
 	10, // 25: argus.llmgateway.v1.DecideResponse.usage:type_name -> argus.llmgateway.v1.Usage
 	0,  // 26: argus.llmgateway.v1.ProviderInfo.capabilities:type_name -> argus.llmgateway.v1.Capability
 	19, // 27: argus.llmgateway.v1.ProviderInfo.models:type_name -> argus.llmgateway.v1.Model
 	1,  // 28: argus.llmgateway.v1.Model.features:type_name -> argus.llmgateway.v1.Feature
-	40, // 29: argus.llmgateway.v1.Model.options:type_name -> argus.llmgateway.v1.Model.OptionsEntry
-	45, // 30: argus.llmgateway.v1.ProvidersRequest.scope:type_name -> argus.common.v1.Scope
+	43, // 29: argus.llmgateway.v1.Model.options:type_name -> argus.llmgateway.v1.Model.OptionsEntry
+	48, // 30: argus.llmgateway.v1.ProvidersRequest.scope:type_name -> argus.common.v1.Scope
 	18, // 31: argus.llmgateway.v1.ProvidersResponse.providers:type_name -> argus.llmgateway.v1.ProviderInfo
-	41, // 32: argus.llmgateway.v1.ProvidersResponse.routes:type_name -> argus.llmgateway.v1.ProvidersResponse.RoutesEntry
-	45, // 33: argus.llmgateway.v1.PutProviderRequest.scope:type_name -> argus.common.v1.Scope
+	44, // 32: argus.llmgateway.v1.ProvidersResponse.routes:type_name -> argus.llmgateway.v1.ProvidersResponse.RoutesEntry
+	48, // 33: argus.llmgateway.v1.PutProviderRequest.scope:type_name -> argus.common.v1.Scope
 	18, // 34: argus.llmgateway.v1.PutProviderRequest.provider:type_name -> argus.llmgateway.v1.ProviderInfo
-	45, // 35: argus.llmgateway.v1.DeleteProviderRequest.scope:type_name -> argus.common.v1.Scope
+	48, // 35: argus.llmgateway.v1.DeleteProviderRequest.scope:type_name -> argus.common.v1.Scope
 	19, // 36: argus.llmgateway.v1.ModelChoice.about:type_name -> argus.llmgateway.v1.Model
 	25, // 37: argus.llmgateway.v1.StepModels.standard:type_name -> argus.llmgateway.v1.ModelChoice
 	25, // 38: argus.llmgateway.v1.StepModels.choices:type_name -> argus.llmgateway.v1.ModelChoice
-	45, // 39: argus.llmgateway.v1.ModelsRequest.scope:type_name -> argus.common.v1.Scope
+	48, // 39: argus.llmgateway.v1.ModelsRequest.scope:type_name -> argus.common.v1.Scope
 	26, // 40: argus.llmgateway.v1.ModelsResponse.steps:type_name -> argus.llmgateway.v1.StepModels
-	45, // 41: argus.llmgateway.v1.SpendRequest.scope:type_name -> argus.common.v1.Scope
-	42, // 42: argus.llmgateway.v1.SpendResponse.by_step:type_name -> argus.llmgateway.v1.SpendResponse.ByStepEntry
-	43, // 43: argus.llmgateway.v1.SpendResponse.by_model:type_name -> argus.llmgateway.v1.SpendResponse.ByModelEntry
-	44, // 44: argus.llmgateway.v1.SpendResponse.by_provider:type_name -> argus.llmgateway.v1.SpendResponse.ByProviderEntry
-	31, // 45: argus.llmgateway.v1.LimitState.limit:type_name -> argus.llmgateway.v1.Limit
-	2,  // 46: argus.llmgateway.v1.LimitState.reach:type_name -> argus.llmgateway.v1.Reach
-	45, // 47: argus.llmgateway.v1.LimitsRequest.scope:type_name -> argus.common.v1.Scope
-	32, // 48: argus.llmgateway.v1.LimitsResponse.limits:type_name -> argus.llmgateway.v1.LimitState
-	33, // 49: argus.llmgateway.v1.LimitsResponse.pauses:type_name -> argus.llmgateway.v1.Pause
-	45, // 50: argus.llmgateway.v1.SetLimitsRequest.scope:type_name -> argus.common.v1.Scope
-	2,  // 51: argus.llmgateway.v1.SetLimitsRequest.reach:type_name -> argus.llmgateway.v1.Reach
-	31, // 52: argus.llmgateway.v1.SetLimitsRequest.limits:type_name -> argus.llmgateway.v1.Limit
-	9,  // 53: argus.llmgateway.v1.LLMGatewayService.Generate:input_type -> argus.llmgateway.v1.GenerateRequest
-	9,  // 54: argus.llmgateway.v1.LLMGatewayService.Stream:input_type -> argus.llmgateway.v1.GenerateRequest
-	13, // 55: argus.llmgateway.v1.LLMGatewayService.Embed:input_type -> argus.llmgateway.v1.EmbedRequest
-	16, // 56: argus.llmgateway.v1.LLMGatewayService.Decide:input_type -> argus.llmgateway.v1.DecideRequest
-	21, // 57: argus.llmgateway.v1.LLMGatewayService.Providers:input_type -> argus.llmgateway.v1.ProvidersRequest
-	23, // 58: argus.llmgateway.v1.LLMGatewayService.PutProvider:input_type -> argus.llmgateway.v1.PutProviderRequest
-	24, // 59: argus.llmgateway.v1.LLMGatewayService.DeleteProvider:input_type -> argus.llmgateway.v1.DeleteProviderRequest
-	27, // 60: argus.llmgateway.v1.LLMGatewayService.Models:input_type -> argus.llmgateway.v1.ModelsRequest
-	29, // 61: argus.llmgateway.v1.LLMGatewayService.Spend:input_type -> argus.llmgateway.v1.SpendRequest
-	34, // 62: argus.llmgateway.v1.LLMGatewayService.Limits:input_type -> argus.llmgateway.v1.LimitsRequest
-	36, // 63: argus.llmgateway.v1.LLMGatewayService.SetLimits:input_type -> argus.llmgateway.v1.SetLimitsRequest
-	20, // 64: argus.llmgateway.v1.ProviderService.Describe:input_type -> argus.llmgateway.v1.DescribeRequest
-	9,  // 65: argus.llmgateway.v1.ProviderService.Generate:input_type -> argus.llmgateway.v1.GenerateRequest
-	9,  // 66: argus.llmgateway.v1.ProviderService.Stream:input_type -> argus.llmgateway.v1.GenerateRequest
-	13, // 67: argus.llmgateway.v1.ProviderService.Embed:input_type -> argus.llmgateway.v1.EmbedRequest
-	16, // 68: argus.llmgateway.v1.ProviderService.Decide:input_type -> argus.llmgateway.v1.DecideRequest
-	11, // 69: argus.llmgateway.v1.LLMGatewayService.Generate:output_type -> argus.llmgateway.v1.GenerateResponse
-	12, // 70: argus.llmgateway.v1.LLMGatewayService.Stream:output_type -> argus.llmgateway.v1.StreamEvent
-	15, // 71: argus.llmgateway.v1.LLMGatewayService.Embed:output_type -> argus.llmgateway.v1.EmbedResponse
-	17, // 72: argus.llmgateway.v1.LLMGatewayService.Decide:output_type -> argus.llmgateway.v1.DecideResponse
-	22, // 73: argus.llmgateway.v1.LLMGatewayService.Providers:output_type -> argus.llmgateway.v1.ProvidersResponse
-	22, // 74: argus.llmgateway.v1.LLMGatewayService.PutProvider:output_type -> argus.llmgateway.v1.ProvidersResponse
-	22, // 75: argus.llmgateway.v1.LLMGatewayService.DeleteProvider:output_type -> argus.llmgateway.v1.ProvidersResponse
-	28, // 76: argus.llmgateway.v1.LLMGatewayService.Models:output_type -> argus.llmgateway.v1.ModelsResponse
-	30, // 77: argus.llmgateway.v1.LLMGatewayService.Spend:output_type -> argus.llmgateway.v1.SpendResponse
-	35, // 78: argus.llmgateway.v1.LLMGatewayService.Limits:output_type -> argus.llmgateway.v1.LimitsResponse
-	35, // 79: argus.llmgateway.v1.LLMGatewayService.SetLimits:output_type -> argus.llmgateway.v1.LimitsResponse
-	18, // 80: argus.llmgateway.v1.ProviderService.Describe:output_type -> argus.llmgateway.v1.ProviderInfo
-	11, // 81: argus.llmgateway.v1.ProviderService.Generate:output_type -> argus.llmgateway.v1.GenerateResponse
-	12, // 82: argus.llmgateway.v1.ProviderService.Stream:output_type -> argus.llmgateway.v1.StreamEvent
-	15, // 83: argus.llmgateway.v1.ProviderService.Embed:output_type -> argus.llmgateway.v1.EmbedResponse
-	17, // 84: argus.llmgateway.v1.ProviderService.Decide:output_type -> argus.llmgateway.v1.DecideResponse
-	69, // [69:85] is the sub-list for method output_type
-	53, // [53:69] is the sub-list for method input_type
-	53, // [53:53] is the sub-list for extension type_name
-	53, // [53:53] is the sub-list for extension extendee
-	0,  // [0:53] is the sub-list for field type_name
+	48, // 41: argus.llmgateway.v1.SpendRequest.scope:type_name -> argus.common.v1.Scope
+	45, // 42: argus.llmgateway.v1.SpendResponse.by_step:type_name -> argus.llmgateway.v1.SpendResponse.ByStepEntry
+	46, // 43: argus.llmgateway.v1.SpendResponse.by_model:type_name -> argus.llmgateway.v1.SpendResponse.ByModelEntry
+	47, // 44: argus.llmgateway.v1.SpendResponse.by_provider:type_name -> argus.llmgateway.v1.SpendResponse.ByProviderEntry
+	48, // 45: argus.llmgateway.v1.TokensRequest.scope:type_name -> argus.common.v1.Scope
+	32, // 46: argus.llmgateway.v1.TokensResponse.steps:type_name -> argus.llmgateway.v1.StepTokens
+	34, // 47: argus.llmgateway.v1.LimitState.limit:type_name -> argus.llmgateway.v1.Limit
+	2,  // 48: argus.llmgateway.v1.LimitState.reach:type_name -> argus.llmgateway.v1.Reach
+	48, // 49: argus.llmgateway.v1.LimitsRequest.scope:type_name -> argus.common.v1.Scope
+	35, // 50: argus.llmgateway.v1.LimitsResponse.limits:type_name -> argus.llmgateway.v1.LimitState
+	36, // 51: argus.llmgateway.v1.LimitsResponse.pauses:type_name -> argus.llmgateway.v1.Pause
+	48, // 52: argus.llmgateway.v1.SetLimitsRequest.scope:type_name -> argus.common.v1.Scope
+	2,  // 53: argus.llmgateway.v1.SetLimitsRequest.reach:type_name -> argus.llmgateway.v1.Reach
+	34, // 54: argus.llmgateway.v1.SetLimitsRequest.limits:type_name -> argus.llmgateway.v1.Limit
+	9,  // 55: argus.llmgateway.v1.LLMGatewayService.Generate:input_type -> argus.llmgateway.v1.GenerateRequest
+	9,  // 56: argus.llmgateway.v1.LLMGatewayService.Stream:input_type -> argus.llmgateway.v1.GenerateRequest
+	13, // 57: argus.llmgateway.v1.LLMGatewayService.Embed:input_type -> argus.llmgateway.v1.EmbedRequest
+	16, // 58: argus.llmgateway.v1.LLMGatewayService.Decide:input_type -> argus.llmgateway.v1.DecideRequest
+	21, // 59: argus.llmgateway.v1.LLMGatewayService.Providers:input_type -> argus.llmgateway.v1.ProvidersRequest
+	23, // 60: argus.llmgateway.v1.LLMGatewayService.PutProvider:input_type -> argus.llmgateway.v1.PutProviderRequest
+	24, // 61: argus.llmgateway.v1.LLMGatewayService.DeleteProvider:input_type -> argus.llmgateway.v1.DeleteProviderRequest
+	27, // 62: argus.llmgateway.v1.LLMGatewayService.Models:input_type -> argus.llmgateway.v1.ModelsRequest
+	29, // 63: argus.llmgateway.v1.LLMGatewayService.Spend:input_type -> argus.llmgateway.v1.SpendRequest
+	31, // 64: argus.llmgateway.v1.LLMGatewayService.Tokens:input_type -> argus.llmgateway.v1.TokensRequest
+	37, // 65: argus.llmgateway.v1.LLMGatewayService.Limits:input_type -> argus.llmgateway.v1.LimitsRequest
+	39, // 66: argus.llmgateway.v1.LLMGatewayService.SetLimits:input_type -> argus.llmgateway.v1.SetLimitsRequest
+	20, // 67: argus.llmgateway.v1.ProviderService.Describe:input_type -> argus.llmgateway.v1.DescribeRequest
+	9,  // 68: argus.llmgateway.v1.ProviderService.Generate:input_type -> argus.llmgateway.v1.GenerateRequest
+	9,  // 69: argus.llmgateway.v1.ProviderService.Stream:input_type -> argus.llmgateway.v1.GenerateRequest
+	13, // 70: argus.llmgateway.v1.ProviderService.Embed:input_type -> argus.llmgateway.v1.EmbedRequest
+	16, // 71: argus.llmgateway.v1.ProviderService.Decide:input_type -> argus.llmgateway.v1.DecideRequest
+	11, // 72: argus.llmgateway.v1.LLMGatewayService.Generate:output_type -> argus.llmgateway.v1.GenerateResponse
+	12, // 73: argus.llmgateway.v1.LLMGatewayService.Stream:output_type -> argus.llmgateway.v1.StreamEvent
+	15, // 74: argus.llmgateway.v1.LLMGatewayService.Embed:output_type -> argus.llmgateway.v1.EmbedResponse
+	17, // 75: argus.llmgateway.v1.LLMGatewayService.Decide:output_type -> argus.llmgateway.v1.DecideResponse
+	22, // 76: argus.llmgateway.v1.LLMGatewayService.Providers:output_type -> argus.llmgateway.v1.ProvidersResponse
+	22, // 77: argus.llmgateway.v1.LLMGatewayService.PutProvider:output_type -> argus.llmgateway.v1.ProvidersResponse
+	22, // 78: argus.llmgateway.v1.LLMGatewayService.DeleteProvider:output_type -> argus.llmgateway.v1.ProvidersResponse
+	28, // 79: argus.llmgateway.v1.LLMGatewayService.Models:output_type -> argus.llmgateway.v1.ModelsResponse
+	30, // 80: argus.llmgateway.v1.LLMGatewayService.Spend:output_type -> argus.llmgateway.v1.SpendResponse
+	33, // 81: argus.llmgateway.v1.LLMGatewayService.Tokens:output_type -> argus.llmgateway.v1.TokensResponse
+	38, // 82: argus.llmgateway.v1.LLMGatewayService.Limits:output_type -> argus.llmgateway.v1.LimitsResponse
+	38, // 83: argus.llmgateway.v1.LLMGatewayService.SetLimits:output_type -> argus.llmgateway.v1.LimitsResponse
+	18, // 84: argus.llmgateway.v1.ProviderService.Describe:output_type -> argus.llmgateway.v1.ProviderInfo
+	11, // 85: argus.llmgateway.v1.ProviderService.Generate:output_type -> argus.llmgateway.v1.GenerateResponse
+	12, // 86: argus.llmgateway.v1.ProviderService.Stream:output_type -> argus.llmgateway.v1.StreamEvent
+	15, // 87: argus.llmgateway.v1.ProviderService.Embed:output_type -> argus.llmgateway.v1.EmbedResponse
+	17, // 88: argus.llmgateway.v1.ProviderService.Decide:output_type -> argus.llmgateway.v1.DecideResponse
+	72, // [72:89] is the sub-list for method output_type
+	55, // [55:72] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_argus_llmgateway_v1_llmgateway_proto_init() }
@@ -3095,7 +3289,7 @@ func file_argus_llmgateway_v1_llmgateway_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_llmgateway_v1_llmgateway_proto_rawDesc), len(file_argus_llmgateway_v1_llmgateway_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   42,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

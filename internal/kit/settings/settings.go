@@ -582,6 +582,19 @@ func (r *Resolver) Resolve(ctx context.Context, extra *settingsv1.Settings) (*se
 	return out, sources, err
 }
 
+// Layers returns what each layer of the context's scope says by itself. Below the request's own there are four.
+func (r *Resolver) Layers(ctx context.Context) (map[string]*settingsv1.Settings, error) {
+	tenant, namespace, err := r.stored(ctx, scope.Of(ctx))
+	out := map[string]*settingsv1.Settings{LayerDefault: Defaults(), LayerDeployment: r.Deployment,
+		LayerTenant: tenant, LayerNamespace: drafted(ctx, namespace)}
+	for name, st := range out {
+		if st == nil {
+			out[name] = &settingsv1.Settings{}
+		}
+	}
+	return out, err
+}
+
 // stored returns the tenant's and namespace's stored layers: from the cache when fresh, and when they cannot be read,
 // as they were last read. Without that it returns the layers it could read, and the error.
 func (r *Resolver) stored(ctx context.Context, s scope.Scope) (*settingsv1.Settings, *settingsv1.Settings, error) {

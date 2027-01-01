@@ -58,6 +58,9 @@ const (
 	// ExtractionServicePreviewProcedure is the fully-qualified name of the ExtractionService's Preview
 	// RPC.
 	ExtractionServicePreviewProcedure = "/argus.extraction.v1.ExtractionService/Preview"
+	// ExtractionServiceGetReadingProcedure is the fully-qualified name of the ExtractionService's
+	// GetReading RPC.
+	ExtractionServiceGetReadingProcedure = "/argus.extraction.v1.ExtractionService/GetReading"
 )
 
 // ExtractionServiceClient is a client for the argus.extraction.v1.ExtractionService service.
@@ -70,6 +73,8 @@ type ExtractionServiceClient interface {
 	WatchRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.ServerStreamForClient[v1.RunEvent], error)
 	// One document, synchronously, writing nothing: what would be read from it.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
+	// What became of the facts of a document when it was read the last time.
+	GetReading(context.Context, *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error)
 }
 
 // NewExtractionServiceClient constructs a client for the argus.extraction.v1.ExtractionService
@@ -125,6 +130,12 @@ func NewExtractionServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(extractionServiceMethods.ByName("Preview")),
 			connect.WithClientOptions(opts...),
 		),
+		getReading: connect.NewClient[v1.GetReadingRequest, v1.Reading](
+			httpClient,
+			baseURL+ExtractionServiceGetReadingProcedure,
+			connect.WithSchema(extractionServiceMethods.ByName("GetReading")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -137,6 +148,7 @@ type extractionServiceClient struct {
 	cancelRun       *connect.Client[v1.GetRunRequest, v1.Run]
 	watchRun        *connect.Client[v1.GetRunRequest, v1.RunEvent]
 	preview         *connect.Client[v1.PreviewRequest, v1.PreviewResponse]
+	getReading      *connect.Client[v1.GetReadingRequest, v1.Reading]
 }
 
 // StartDiscovery calls argus.extraction.v1.ExtractionService.StartDiscovery.
@@ -174,6 +186,11 @@ func (c *extractionServiceClient) Preview(ctx context.Context, req *connect.Requ
 	return c.preview.CallUnary(ctx, req)
 }
 
+// GetReading calls argus.extraction.v1.ExtractionService.GetReading.
+func (c *extractionServiceClient) GetReading(ctx context.Context, req *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error) {
+	return c.getReading.CallUnary(ctx, req)
+}
+
 // ExtractionServiceHandler is an implementation of the argus.extraction.v1.ExtractionService
 // service.
 type ExtractionServiceHandler interface {
@@ -185,6 +202,8 @@ type ExtractionServiceHandler interface {
 	WatchRun(context.Context, *connect.Request[v1.GetRunRequest], *connect.ServerStream[v1.RunEvent]) error
 	// One document, synchronously, writing nothing: what would be read from it.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
+	// What became of the facts of a document when it was read the last time.
+	GetReading(context.Context, *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error)
 }
 
 // NewExtractionServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -236,6 +255,12 @@ func NewExtractionServiceHandler(svc ExtractionServiceHandler, opts ...connect.H
 		connect.WithSchema(extractionServiceMethods.ByName("Preview")),
 		connect.WithHandlerOptions(opts...),
 	)
+	extractionServiceGetReadingHandler := connect.NewUnaryHandler(
+		ExtractionServiceGetReadingProcedure,
+		svc.GetReading,
+		connect.WithSchema(extractionServiceMethods.ByName("GetReading")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.extraction.v1.ExtractionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ExtractionServiceStartDiscoveryProcedure:
@@ -252,6 +277,8 @@ func NewExtractionServiceHandler(svc ExtractionServiceHandler, opts ...connect.H
 			extractionServiceWatchRunHandler.ServeHTTP(w, r)
 		case ExtractionServicePreviewProcedure:
 			extractionServicePreviewHandler.ServeHTTP(w, r)
+		case ExtractionServiceGetReadingProcedure:
+			extractionServiceGetReadingHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -287,4 +314,8 @@ func (UnimplementedExtractionServiceHandler) WatchRun(context.Context, *connect.
 
 func (UnimplementedExtractionServiceHandler) Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.extraction.v1.ExtractionService.Preview is not implemented"))
+}
+
+func (UnimplementedExtractionServiceHandler) GetReading(context.Context, *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.extraction.v1.ExtractionService.GetReading is not implemented"))
 }

@@ -6,20 +6,26 @@
 package namespaces
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1/settingsv1connect"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
@@ -388,6 +394,11 @@ func (s *Settings) Calls() []rpc.Mount {
 		rpc.Call(settingsv1connect.SettingsServicePreviewGuidanceProcedure, see, s.PreviewGuidance),
 		rpc.Call(settingsv1connect.SettingsServiceSetGuidanceProcedure, manage, s.SetGuidance),
 		rpc.Call(settingsv1connect.SettingsServicePutProcedure, manage, s.Put),
+		rpc.Call(settingsv1connect.SettingsServiceListAlgorithmsProcedure, see, s.Algorithms),
+		rpc.Call(settingsv1connect.SettingsServiceListPresetsProcedure, see, s.ListPresets),
+		rpc.Call(settingsv1connect.SettingsServicePutPresetProcedure, manage, s.PutPreset),
+		rpc.Call(settingsv1connect.SettingsServiceDeletePresetProcedure, manage, s.DeletePreset),
+		rpc.Call(settingsv1connect.SettingsServiceLoadPresetProcedure, manage, s.LoadPreset),
 	}
 }
 
@@ -426,10 +437,7 @@ func (s *Settings) Put(ctx context.Context, m *settingsv1.PutRequest) (*settings
 	if err != nil {
 		return nil, err
 	}
-	s.Resolver.Forget(sc)
-	if s.Saved != nil {
-		s.Saved(ctx, sc)
-	}
+	s.changed(ctx, sc)
 	return response(v), nil
 }
 
@@ -447,7 +455,11 @@ func (s *Settings) Effective(ctx context.Context, m *settingsv1.EffectiveRequest
 	if err != nil {
 		return nil, err
 	}
-	return &settingsv1.EffectiveResponse{Settings: st, Sources: sources,
+	layers, err := s.Resolver.Layers(scope.With(ctx, sc))
+	if err != nil {
+		return nil, err
+	}
+	return &settingsv1.EffectiveResponse{Settings: st, Sources: sources, Layers: layers,
 		LlmStepsOff: kset.StepsOff(ctx, st, kset.Steps())}, nil
 }
 
@@ -466,4 +478,428 @@ func (s *Settings) History(ctx context.Context, m *settingsv1.HistoryRequest) (*
 		out.Versions = append(out.Versions, response(v))
 	}
 	return out, nil
+}
+
+// Algorithms lists what every stage of the work can run.
+func (s *Settings) Algorithms(context.Context, *settingsv1.ListAlgorithmsRequest) (
+	*settingsv1.ListAlgorithmsResponse, error) {
+	out := &settingsv1.ListAlgorithmsResponse{}
+	for _, a := range algo.List() {
+		params, err := structpb.NewStruct(a.Params)
+		if err != nil {
+			return nil, err
+		}
+		out.Algorithms = append(out.Algorithms, &settingsv1.AlgorithmInfo{Stage: a.Stage, Name: a.Name,
+			Title: cmp.Or(a.Title, a.Name), Does: a.Doc, Standard: a.Default, Experimental: a.Experimental,
+			Params: params})
+	}
+	return out, nil
+}
+
+// Presets: settings of some parts of the work under a name. They belong to the workspace, so that what works in one
+// namespace can be loaded in another. Loading one is one more version of the settings of a namespace, so what it had
+// before stays in its history.
+
+// The parts of the work that a preset can be about.
+const (
+	PartAsking   = "asking"
+	PartReading  = "reading"
+	PartGrouping = "grouping"
+)
+
+// presetParts are the parts in the order of the work.
+var presetParts = []string{PartReading, PartGrouping, PartAsking}
+
+// Limits of a preset.
+const (
+	longestPreset  = 60  // characters of its name
+	longestGoodFor = 200 // characters of what it is good for
+	mostPresets    = 200 // presets of a workspace
+)
+
+// presets is the table of them, in the default namespace of a workspace.
+var presets = &db.Table{Name: "preset", Key: "name", Columns: []db.Column{{Name: "name"}, {Name: "good_for"},
+	{Name: "parts", Type: db.JSON}, {Name: "body", Type: db.JSON}, {Name: "author_kind"}, {Name: "author"},
+	{Name: "updated_at", Type: db.Time}}}
+
+// builtIn are the presets that come with Argus. Each changes one thing, and leaves the rest as it is.
+func builtIn() []*settingsv1.Preset {
+	one := func(name, goodFor string, search *settingsv1.Search) *settingsv1.Preset {
+		return &settingsv1.Preset{Name: name, GoodFor: goodFor, Parts: []string{PartAsking}, BuiltIn: true,
+			Settings: &settingsv1.Settings{Search: search}}
+	}
+	return []*settingsv1.Preset{
+		one("Exact words", "Names, numbers, codes", &settingsv1.Search{VectorWeight: new(0.0)}),
+		one("Wide", "When little is found", &settingsv1.Search{Candidates: new(int32(100))}),
+		one("Near first", "Who is linked to whom", &settingsv1.Search{Reranker: new("near")}),
+		one("No repeats", "Many copies of one text", &settingsv1.Search{Reranker: new("diverse")}),
+	}
+}
+
+// partOf is the part of the work that a field of the settings belongs to, empty for one that no preset holds.
+func partOf(path string) string {
+	group, rest, _ := strings.Cut(path, ".")
+	stage, _, _ := strings.Cut(rest, ".")
+	switch {
+	case path == "search.embedder":
+		return ""
+	case group == "search", group == "ask", group == "algorithms" && stage == "reranker":
+		return PartAsking
+	case group == "extraction", group == "knowledge", group == "review":
+		return PartReading
+	case group != "algorithms":
+		return ""
+	case strings.HasPrefix(stage, "cluster_"), strings.HasPrefix(stage, "taxonomy_"),
+		slices.Contains([]string{"topics", "patterns", "pattern_fields"}, stage):
+		return PartGrouping
+	}
+	return PartReading
+}
+
+// sift clears the fields of settings that keep does not want. An algorithm stays or goes with its parameters.
+func sift(st *settingsv1.Settings, keep func(path string) bool) {
+	st.ProtoReflect().Range(func(group protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		name := string(group.Name())
+		if group.IsMap() {
+			for stage := range st.Algorithms {
+				if !keep(name + "." + stage) {
+					delete(st.Algorithms, stage)
+				}
+			}
+			return true
+		}
+		m := v.Message()
+		m.Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+			if !keep(name + "." + string(fd.Name())) {
+				m.Clear(fd)
+			}
+			return true
+		})
+		if proto.Size(m.Interface()) == 0 {
+			st.ProtoReflect().Clear(group)
+		}
+		return true
+	})
+}
+
+// load puts a preset into the settings of a namespace.
+func load(p *settingsv1.Preset) func(body *settingsv1.Settings) {
+	return func(body *settingsv1.Settings) {
+		if p.Whole {
+			sift(body, func(path string) bool { return !slices.Contains(p.Parts, partOf(path)) })
+		}
+		kset.Merge(body, p.Settings, "", nil)
+	}
+}
+
+// checkPreset puts the texts of a request in order and refuses what cannot be a preset.
+func checkPreset(m *settingsv1.PutPresetRequest) error {
+	m.Name, m.GoodFor = strings.TrimSpace(m.GetName()), strings.TrimSpace(m.GetGoodFor())
+	if m.Name == "" || utf8.RuneCountInString(m.Name) > longestPreset {
+		return fault.Invalid("a preset needs a name of at most %d characters", longestPreset)
+	}
+	if utf8.RuneCountInString(m.GoodFor) > longestGoodFor {
+		return fault.Invalid("good_for may have at most %d characters", longestGoodFor)
+	}
+	for _, p := range builtIn() {
+		if strings.EqualFold(p.Name, m.Name) {
+			return fault.Conflict("%q comes with Argus. Choose another name", p.Name)
+		}
+	}
+	for _, part := range m.Parts {
+		if !slices.Contains(presetParts, part) {
+			return fault.Invalid("parts must be some of %v", presetParts)
+		}
+	}
+	if len(m.Parts) == 0 {
+		m.Parts = presetParts
+	}
+	return nil
+}
+
+// held are the settings that go into a preset: those of a file, which may hold nothing else, or what all layers of
+// the namespace say above the defaults.
+func (s *Settings) held(ctx context.Context, m *settingsv1.PutPresetRequest) (*settingsv1.Settings, error) {
+	in := func(path string) bool { return slices.Contains(m.Parts, partOf(path)) }
+	if m.Settings != nil {
+		out := proto.CloneOf(m.Settings)
+		sift(out, in)
+		if !proto.Equal(out, m.Settings) {
+			return nil, fault.Invalid("a preset holds only the settings of its parts, without models, limits and guidance")
+		}
+		if err := kset.Validate(out); err != nil {
+			return nil, fault.As(fault.ErrInvalid, err)
+		}
+		return out, nil
+	}
+	layers, err := s.Resolver.Layers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &settingsv1.Settings{}
+	for _, name := range []string{kset.LayerDeployment, kset.LayerTenant, kset.LayerNamespace} {
+		kset.Merge(out, layers[name], name, nil)
+	}
+	sift(out, in)
+	return out, nil
+}
+
+// workspace is where the presets of a tenant are.
+func workspace(tenant string) (scope.Scope, error) { return scope.New(tenant, scope.DefaultNamespace) }
+
+// PutPreset saves a preset.
+func (s *Settings) PutPreset(ctx context.Context, m *settingsv1.PutPresetRequest) (*settingsv1.Preset, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPreset(m); err != nil {
+		return nil, err
+	}
+	st, err := s.held(scope.With(ctx, sc), m)
+	if err != nil {
+		return nil, err
+	}
+	p := &settingsv1.Preset{Name: m.Name, GoodFor: m.GoodFor, Parts: m.Parts, Settings: st, Whole: true,
+		UpdatedAt: time.Now().UTC().Truncate(time.Microsecond).Format(time.RFC3339Nano),
+		UpdatedBy: rpc.By(ctx, m.GetAuthor())}
+	return p, s.Store.putPreset(ctx, sc.Tenant, p)
+}
+
+// putPreset writes a preset in the place of the one with its name.
+func (s *SettingsStore) putPreset(ctx context.Context, tenant string, p *settingsv1.Preset) error {
+	sc, err := workspace(tenant)
+	if err != nil {
+		return err
+	}
+	body, err := protojson.Marshal(p.Settings)
+	if err != nil {
+		return err
+	}
+	return s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		if err := tx.Lock(ctx, "presets\x1f"+tenant, false); err != nil {
+			return err
+		}
+		if _, err := tx.Delete(ctx, presets, expr.Eq("name", p.Name)); err != nil {
+			return err
+		}
+		n, err := tx.Aggregate(ctx, presets, nil, nil, db.Agg{Fn: "count"})
+		if err != nil {
+			return err
+		}
+		if n[0].Aggs[0].(int64) >= mostPresets {
+			return fault.Conflict("the workspace has %d presets, the most there can be. Delete one first", mostPresets)
+		}
+		at, err := time.Parse(time.RFC3339Nano, p.UpdatedAt)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Insert(ctx, presets, presets.Names(), []db.Row{{"name": p.Name, "good_for": p.GoodFor,
+			"parts": p.Parts, "body": json.RawMessage(body), "author_kind": p.UpdatedBy.GetKind().String(),
+			"author": p.UpdatedBy.GetId(), "updated_at": at}})
+		return err
+	})
+}
+
+// presets reads those of a workspace by name, after the ones that come with Argus.
+func (s *SettingsStore) presets(ctx context.Context, tenant string) ([]*settingsv1.Preset, error) {
+	sc, err := workspace(tenant)
+	if err != nil {
+		return nil, err
+	}
+	out := builtIn()
+	err = s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		rows, err := tx.Select(ctx, presets, db.Query{Order: []expr.Order{expr.Asc("name")}})
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			v, err := versionOf(db.Row{"body": r["body"], "created_at": r["updated_at"],
+				"author_kind": r["author_kind"], "author": r["author"]})
+			if err != nil {
+				return err
+			}
+			p := &settingsv1.Preset{Settings: v.Settings, Whole: true, UpdatedBy: v.By,
+				UpdatedAt: v.UpdatedAt.UTC().Format(time.RFC3339Nano)}
+			p.Name, _ = r["name"].(string)
+			p.GoodFor, _ = r["good_for"].(string)
+			parts, _ := r["parts"].([]any)
+			for _, x := range parts {
+				p.Parts = append(p.Parts, fmt.Sprint(x))
+			}
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// erasePresets deletes those of a workspace.
+func (s *SettingsStore) erasePresets(ctx context.Context, tenant string, where expr.Expr) (int, error) {
+	sc, err := workspace(tenant)
+	if err != nil {
+		return 0, err
+	}
+	gone := 0
+	err = s.DB.InTx(ctx, sc, func(ctx context.Context, tx db.Tx) error {
+		keys, err := tx.Delete(ctx, presets, where)
+		gone = len(keys)
+		return err
+	})
+	return gone, err
+}
+
+// EraseTenant deletes what a workspace keeps beside the settings of its namespaces.
+func (s *SettingsStore) EraseTenant(ctx context.Context, tenant string) error {
+	_, err := s.erasePresets(ctx, tenant, nil)
+	return err
+}
+
+// preset finds one by its name.
+func (s *SettingsStore) preset(ctx context.Context, tenant, name string) (*settingsv1.Preset, error) {
+	all, err := s.presets(ctx, tenant)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range all {
+		if p.Name == name {
+			return p, nil
+		}
+	}
+	return nil, fault.NotFound("there is no preset %q", name)
+}
+
+// ListPresets lists the presets with what each would change in the namespace.
+func (s *Settings) ListPresets(ctx context.Context, m *settingsv1.ListPresetsRequest) (
+	*settingsv1.ListPresetsResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.Store.presets(ctx, sc.Tenant)
+	if err != nil {
+		return nil, err
+	}
+	ctx = scope.With(ctx, sc)
+	now, _, err := s.Resolver.Resolve(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range all {
+		if p.Result, _, err = s.Resolver.Resolve(kset.WithDraft(ctx, load(p)), nil); err != nil {
+			return nil, err
+		}
+		if p.Changes, err = changes(now, p.Result); err != nil {
+			return nil, err
+		}
+	}
+	return &settingsv1.ListPresetsResponse{Presets: all}, nil
+}
+
+// changes names the fields in which two settings differ.
+func changes(a, b *settingsv1.Settings) ([]string, error) {
+	was, err := fields(a)
+	if err != nil {
+		return nil, err
+	}
+	is, err := fields(b)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for path, v := range is {
+		if was[path] != v {
+			out = append(out, path)
+		}
+	}
+	for path := range was {
+		if _, ok := is[path]; !ok {
+			out = append(out, path)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// fields are the values of settings as text, by their paths.
+func fields(st *settingsv1.Settings) (map[string]string, error) {
+	raw, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(st)
+	if err != nil {
+		return nil, err
+	}
+	var tree map[string]any
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	var walk func(prefix string, v any)
+	walk = func(prefix string, v any) {
+		m, ok := v.(map[string]any)
+		if !ok {
+			out[prefix] = fmt.Sprint(v)
+			return
+		}
+		for k, x := range m {
+			walk(strings.TrimPrefix(prefix+"."+k, "."), x)
+		}
+	}
+	walk("", tree)
+	return out, nil
+}
+
+// DeletePreset deletes a preset. Namespaces that loaded it keep their settings.
+func (s *Settings) DeletePreset(ctx context.Context, m *settingsv1.DeletePresetRequest) (
+	*settingsv1.DeletePresetResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.Store.preset(ctx, sc.Tenant, m.GetName())
+	if err != nil {
+		return nil, err
+	}
+	if p.BuiltIn {
+		return nil, fault.Conflict("%q comes with Argus and stays", p.Name)
+	}
+	_, err = s.Store.erasePresets(ctx, sc.Tenant, expr.Eq("name", p.Name))
+	return &settingsv1.DeletePresetResponse{}, err
+}
+
+// LoadPreset saves the settings of a preset for the namespace.
+func (s *Settings) LoadPreset(ctx context.Context, m *settingsv1.LoadPresetRequest) (*settingsv1.GetResponse, error) {
+	sc, err := rpc.ScopeOf(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.Store.preset(ctx, sc.Tenant, m.GetName())
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.Store.Change(ctx, sc, rpc.By(ctx, m.GetAuthor()), load(p))
+	if err != nil {
+		return nil, err
+	}
+	s.changed(ctx, sc)
+	return response(v), nil
+}
+
+// WithPreset returns a context in which the namespace has the settings of a preset, without saving anything. An empty
+// name leaves everything as it is.
+func (s *Settings) WithPreset(ctx context.Context, name string) (context.Context, error) {
+	if name == "" {
+		return ctx, nil
+	}
+	p, err := s.Store.preset(ctx, scope.Of(ctx).Tenant, name)
+	if err != nil {
+		return ctx, err
+	}
+	return kset.WithDraft(ctx, load(p)), nil
+}
+
+// changed tells everybody who keeps the settings of a scope that there are new ones.
+func (s *Settings) changed(ctx context.Context, sc scope.Scope) {
+	s.Resolver.Forget(sc)
+	if s.Saved != nil {
+		s.Saved(ctx, sc)
+	}
 }

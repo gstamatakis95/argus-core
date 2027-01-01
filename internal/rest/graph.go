@@ -1591,7 +1591,10 @@ func (g *API) listCandidates(ctx context.Context, m *knowledgev1.ListCandidatesR
 	if err != nil {
 		return nil, err
 	}
-	cands, err := res.Candidates(ctx)
+	if m.GetFrom() < 0 || m.GetFrom() > 1 {
+		return nil, fault.Invalid("from is a score from 0 to 1")
+	}
+	cands, err := knowledge.Wider(ctx, res, m.GetFrom())
 	if err != nil {
 		return nil, err
 	}

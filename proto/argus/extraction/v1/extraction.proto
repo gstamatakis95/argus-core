@@ -19,6 +19,8 @@ service ExtractionService {
   rpc WatchRun(GetRunRequest) returns (stream RunEvent);
   // One document, synchronously, writing nothing: what would be read from it.
   rpc Preview(PreviewRequest) returns (PreviewResponse);
+  // What became of the facts of a document when it was read the last time.
+  rpc GetReading(GetReadingRequest) returns (Reading);
 }
 
 enum Backend {
@@ -106,3 +108,28 @@ message Triple {
 }
 
 message PreviewResponse { repeated Mention mentions = 1; repeated Triple triples = 2; double spend_usd = 3; }
+
+message GetReadingRequest { argus.common.v1.Scope scope = 1; string document_id = 2; }
+
+// Reading is the way of the facts of one document into the graph, in numbers. Each step takes the facts that the one
+// before it let through.
+message Reading {
+  string at = 1;
+  string reader = 2;        // what read it, by name
+  int32 pieces = 3;         // pieces of text
+  int32 read = 4;           // facts that the reader named
+  int32 not_in_text = 5;    // of those, without their quote in the text
+  int32 no_place = 6;       // no class or property takes them, or an end of theirs is not known
+  int32 known = 7;          // already there, so that they only add a source
+  int32 usable = 8;         // new, and a question can use them at once
+  int32 waiting = 9;        // new, and wait for a person
+  int32 flagged = 10;       // of the usable ones, those with something to look at
+  int32 refused = 11;       // a rule of a person keeps them out
+  repeated StepTime steps = 12;
+}
+
+// StepTime is how long a step took. For a model that works on several pieces at once, the times are added up.
+message StepTime {
+  string step = 1;  // read, verify, map or write
+  double took_ms = 2;
+}
