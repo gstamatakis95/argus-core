@@ -52,6 +52,18 @@
 claude plugin marketplace remove argus
 </code></pre>
 
+<h3 id="commands-in-claude-code">Commands in Claude Code</h3>
+<p>The plugin also brings three commands, so you do not have to know any tool. Type one and say what it is about:</p>
+<table>
+<thead><tr><th>Command</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td><code>/argus-load notes/</code></td><td>The text files of a folder become documents in Argus, and their facts go into the graph. Run it again after a change, and only new revisions are added. It names the files to drop on <a href="workbench.html#adding-files">Sources</a> instead, such as PDF and Excel</td></tr>
+<tr><td><code>/argus-brief Globex</code></td><td>One page on a customer, a product or anything else: where things stand, what changed, what is open, each with its source. Add a day, and it is as of then</td></tr>
+<tr><td><code>/argus-news</code></td><td>What changed since you last asked, or since a day</td></tr>
+</tbody>
+</table>
+<p>If another plugin has a command of that name, type the whole one: <code>/argus-knowledge-base:argus-load</code>.</p>
+
 <h3 id="connect-another-agent">Connect another agent</h3>
 <p>Any program that speaks MCP can connect to <code>/mcp</code>. Leave the namespace out when you use <code>default</code>, and the token only when your Argus lets everybody in (<code>sign_in.open</code>).</p>
 <p><strong>Cursor</strong>, in <code>.cursor/mcp.json</code>:</p>
@@ -82,12 +94,14 @@ http_headers = { "X-Argus-Namespace" = "default" }
 <p><code>argus mcp</code> has no request to put a token on. Whoever can start it with that address can read the whole database anyway, so no role holds it back. Its work is an agent's all the same.</p>
 
 <h2 id="what-it-can-call">What it can call</h2>
-<p>There are 26 tools for the common questions and for <a href="review.html#facts-your-agents-suggest">suggestions</a>. These are the ones an agent reaches for most:</p>
+<p>There are 28 tools for the common questions and for <a href="review.html#facts-your-agents-suggest">suggestions</a>. These are the ones an agent reaches for most:</p>
 <table>
 <thead><tr><th>It wants to</th><th>Tools</th></tr></thead>
 <tbody>
 <tr><td>Answer a question with sources</td><td><code>ask_graph</code>, <code>search</code>, <code>search_facts</code></td></tr>
-<tr><td>Know everything about one thing</td><td><code>search_entities</code>, <code>get_entity</code>, <code>entity_timeline</code>, <code>neighbours</code></td></tr>
+<tr><td>Know everything about one thing</td><td><code>search_entities</code>, <code>get_entity</code>, <code>entity_timeline</code></td></tr>
+<tr><td>Follow links: which, in which direction and when</td><td><code>neighbours</code>, <code>find_paths</code></td></tr>
+<tr><td>Know how many, exactly</td><td><code>count</code></td></tr>
 <tr><td>Go back in time</td><td><code>facts_as_of</code>, <code>fact_history</code>, <code>what_changed</code>, <code>diff_points</code></td></tr>
 <tr><td>Know what can be asked</td><td><code>get_ontology</code>, <code>describe_term</code></td></tr>
 <tr><td>Read or keep a page about something</td><td>the operations of the area <code>live_documents</code>, see <a href="live-documents.html">Live documents</a></td></tr>
@@ -111,6 +125,34 @@ http_headers = { "X-Argus-Namespace" = "default" }
 <p>An operation is something the workbench or the API can do. There are more than 200, in these areas: documents, extraction, ontology, entities, facts, search, time, review, team, alerts, automations, reasoner, live documents, records, clusters, taxonomies, answer tests, namespaces, settings and people. They are not a tool each, because so many would crowd out what the agent is working on.</p>
 <p>Reading and changing are apart so that your client can let the agent read freely and ask you before each change.</p>
 
+<h3 id="links-and-numbers">Links and numbers</h3>
+<p>These three read every fact on record, so nothing depends on what a search happened to find. They take names as well as ids. No model is called.</p>
+<p><strong>Which tools did Acme use in March?</strong> <code>neighbours</code> follows only the links in <code>property_ids</code>. <code>direction</code> is <code>out</code> from the subject of a fact to its object, or <code>in</code>.</p>
+<pre><code class="language-json">{"name": "neighbours", "arguments": {
+  "entity_id": "Acme", "property_ids": ["uses"], "direction": "out",
+  "valid_from": "2026-03-01", "valid_to": "2026-04-01"}}
+</code></pre>
+<p><strong>How many customers does each product have, and how many complaints came in each month?</strong></p>
+<pre><code class="language-json">{"name": "count", "arguments": {"of": "customer", "by": "product"}}
+</code></pre>
+<pre><code class="language-json">{"name": "count", "arguments": {"of": "complaint", "every": "month"}}
+</code></pre>
+<table>
+<thead><tr><th>Argument of <code>count</code></th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>of</code></td><td>The class that is counted, with the classes below it. Alone, it says how many there are</td></tr>
+<tr><td><code>by</code></td><td>One number for each entity of this class. <code>value</code> gives one for each value of <code>property_ids</code>, such as each plan</td></tr>
+<tr><td><code>every</code></td><td>One number for each <code>day</code>, <code>month</code>, <code>quarter</code> or <code>year</code>, by when the facts began. Facts without a start are left out, and the answer says how many</td></tr>
+<tr><td><code>property_ids</code></td><td>Only facts of these properties</td></tr>
+<tr><td><code>least</code></td><td>The smallest numbers first</td></tr>
+</tbody>
+</table>
+<p>Each thing counts once for each number, however many facts say it. Denials, plans and wishes do not count. <code>with_none</code> is how many entities of <code>by</code> have nothing.</p>
+<p><strong>How are Acme and Globex connected?</strong> <code>find_paths</code> gives the shortest chains of facts between them, each step with its quote.</p>
+<pre><code class="language-json">{"name": "find_paths", "arguments": {"from_id": "Acme", "to_id": "Globex"}}
+</code></pre>
+<p>Without a day, all three go by what holds today. <code>count</code> with <code>every</code> goes by all of time. <code>valid_at</code> is another day, and <code>tx_at</code> what was on record then. <code>neighbours</code> and <code>count</code> also take a period: <code>valid_from</code> is its first day and <code>valid_to</code> the day after its last.</p>
+
 <h3 id="adding-facts">Adding facts</h3>
 <p>An agent that reads documents hands in what it found, up to 100 facts in one call:</p>
 <pre><code class="language-json">{"name": "add_facts", "arguments": {
@@ -132,7 +174,7 @@ http_headers = { "X-Argus-Namespace" = "default" }
 </tbody>
 </table>
 <p>A quote may say "they" or "the company". The document or its title only has to name the subject somewhere. When it never does, the fact waits, and it counts as soon as you add it from a document that names the subject.</p>
-<p>A page that is not there yet goes in first, with the operation <code>add_document</code> and its text. <code>format</code> says how to read it, such as <code>vtt</code> for subtitles, and without one it is read as text. Or leave the reading to Argus: <code>run_population</code> reads the documents with the model you set up.</p>
+<p>A page that is not there yet goes in first, with the operation <code>add_document</code> and its text. <code>format</code> says how to read it, such as <code>vtt</code> for subtitles, and without one it is read as text. <code>add_documents</code> takes up to 100 in one call, and says for each one whether it was stored. Or leave the reading to Argus: <code>run_population</code> reads the documents with the model you set up.</p>
 
 <h3 id="everything-else">Everything else</h3>
 <p>An agent that adds a class makes two calls:</p>
@@ -150,7 +192,7 @@ http_headers = { "X-Argus-Namespace" = "default" }
 <li><code>decided_by_person</code> says that you just told the agent to do this. See <a href="#whose-work-it-is">whose work it is</a>.</li>
 <li><code>preview</code> tries the change and takes it back at once. See <a href="#try-a-change-and-undo-it">below</a>.</li>
 <li>A long answer comes in parts. <code>next_from</code> in the answer is the <code>from</code> of the next call.</li>
-<li>A file goes in as <code>content</code>, or as <code>content_base64</code> when it is not text. A request to <code>/mcp</code> may hold 4 MB, so send larger files to <a href="usage.html#the-api-by-task"><code>/ui/uploads</code></a>.</li>
+<li>A file goes in as <code>content</code>, or as <code>content_base64</code> when it is not text. A request to <code>/mcp</code> may hold 4 MB, so send more documents in several calls, and larger files to <a href="usage.html#the-api-by-task"><code>/ui/uploads</code></a>.</li>
 <li>What stays open, such as the stream of alerts, is not there. The agent asks again instead.</li>
 </ul>
 

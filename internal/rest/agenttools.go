@@ -1,4 +1,5 @@
-// The agent tools that read across domains: the ontology, one entity, the review queue, the numbers of the service and
+// The agent tools that read across domains: the ontology, one entity, how two are connected, the review queue, the
+// numbers of the service and
 // SPARQL. Each answers with what the matching call serves, cut to what an agent needs. They only read: what an agent
 // wants to change goes through the tools of internal/knowledge/review. Names, descriptions and input schemas are in
 // agenttools.json.
@@ -12,7 +13,9 @@ import (
 	"errors"
 	"slices"
 
+	knowledgev1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/knowledge/v1"
 	reviewv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/review/v1"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rdf"
@@ -50,6 +53,11 @@ type graphArgs struct {
 	Limit    *int
 	ValidAt  string `json:"valid_at"`
 	TxAt     string `json:"tx_at"`
+
+	FromID      string   `json:"from_id"`
+	ToID        string   `json:"to_id"`
+	PropertyIDs []string `json:"property_ids"`
+	MaxHops     int32    `json:"max_hops"`
 }
 
 // Tools lists the tools.
@@ -61,7 +69,8 @@ func (graphTools) Tools() []tool.Tool {
 // error.
 func (t graphTools) Call(ctx context.Context, name string, raw []byte) (any, error) {
 	run, ok := map[string]func(context.Context, graphArgs) (any, error){"get_ontology": t.ontology,
-		"get_entity": t.entity, "review_queue": t.queue, "service_metrics": t.metrics, "sparql": t.sparql}[name]
+		"get_entity": t.entity, "find_paths": t.paths, "review_queue": t.queue,
+		"service_metrics": t.metrics, "sparql": t.sparql}[name]
 	if !ok {
 		return nil, tool.Unknown(name)
 	}
@@ -272,6 +281,23 @@ func (t graphTools) queue(ctx context.Context, in graphArgs) (any, error) {
 		out = append(out, only(r, "id", "kind", "confidence", "fact", "payload"))
 	}
 	return out, nil
+}
+
+// paths is how two entities are connected.
+func (t graphTools) paths(ctx context.Context, in graphArgs) (any, error) {
+	k, err := t.g.d.KnowledgeIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m := &knowledgev1.FindPathsRequest{A: in.FromID, B: in.ToID, MaxHops: in.MaxHops, PropertyId: in.PropertyIDs}
+	if in.Limit != nil {
+		m.Limit = basic.Int32(*in.Limit)
+	}
+	var out map[string]any
+	if err := read(t.g.findPaths(ctx, k, m))(&out); err != nil {
+		return nil, err
+	}
+	return only(out, "from", "to", "max_hops", "paths"), nil
 }
 
 // metrics is the counts of the service.

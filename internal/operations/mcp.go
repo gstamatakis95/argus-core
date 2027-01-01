@@ -259,7 +259,10 @@ func listed(t tool.Tool) map[string]any {
 	return schema
 }
 
-// plain is the schema of one argument without its title and without null.
+// nothing are the defaults that say no more than that the argument may be left out.
+var nothing = []string{"<nil>", "", "0", "false", "[]", "map[]"}
+
+// plain is the schema of one argument without its title, without null and without a default that says nothing.
 func plain(p any) any {
 	m, ok := p.(map[string]any)
 	if !ok {
@@ -267,7 +270,7 @@ func plain(p any) any {
 	}
 	out := maps.Clone(m)
 	delete(out, "title")
-	if v, ok := out["default"]; ok && v == nil {
+	if slices.Contains(nothing, fmt.Sprint(out["default"])) {
 		delete(out, "default")
 	}
 	kinds, _ := m["anyOf"].([]any)

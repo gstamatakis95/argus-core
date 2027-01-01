@@ -29,7 +29,7 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 | `workbench/app/` | The workbench UI: plain ES modules, Preact with htm, vendored, no build step, built into the binary |
 | `tests/ui/` | The browser suites (`tools/ui-suites.sh`), which use every control of the workbench |
 | `benchmarks/` | Everything that scores Argus: `evals/` (the gold-set, knowledge, temporal and review-order suites), `agents/` (an agent doing everyday jobs over MCP), `public/` (public benchmarks), `locomo/` (argus reads long conversations and answers questions about them), `replay/` (kept model answers), `gold/` (gold sets), `results/` (committed results) |
-| `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus, and the list it is installed from |
+| `plugins/`, `.claude-plugin/` | The plugin for Claude Code with the skill that teaches an agent to use Argus and the commands for people, and the list it is installed from |
 | `data/samples/` | Sample files for the upload screens |
 | `docs/` | The guides, one HTML file each in `docs/pages/`, with their diagrams and screenshots. `docs/site.json` is their menu |
 | `site/` | The public site: the guides as pages, a landing page, and core in the browser as a live demo ([site/README.md](site/README.md)) |

@@ -3143,6 +3143,7 @@ func (x *ListFactsBetweenRequest) GetIds() []string {
 	return nil
 }
 
+// FindPathsRequest asks how two entities are connected. Without a day in the world only links that hold today count.
 type FindPathsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -3150,6 +3151,7 @@ type FindPathsRequest struct {
 	B             string                 `protobuf:"bytes,3,opt,name=b,proto3" json:"b,omitempty"`
 	MaxHops       int32                  `protobuf:"varint,4,opt,name=max_hops,json=maxHops,proto3" json:"max_hops,omitempty"`
 	Limit         int32                  `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	PropertyId    []string               `protobuf:"bytes,6,rep,name=property_id,json=propertyId,proto3" json:"property_id,omitempty"` // only links of these properties
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3217,6 +3219,13 @@ func (x *FindPathsRequest) GetLimit() int32 {
 		return x.Limit
 	}
 	return 0
+}
+
+func (x *FindPathsRequest) GetPropertyId() []string {
+	if x != nil {
+		return x.PropertyId
+	}
+	return nil
 }
 
 // ListThemesRequest asks for the themes of a level, or for those inside a theme, or for those of an entity on all levels.
@@ -4569,13 +4578,15 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\x06unfold\x18\f \x03(\tR\x06unfold\"Y\n" +
 	"\x17ListFactsBetweenRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x10\n" +
-	"\x03ids\x18\x02 \x03(\tR\x03ids\"\x8d\x01\n" +
+	"\x03ids\x18\x02 \x03(\tR\x03ids\"\xae\x01\n" +
 	"\x10FindPathsRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\f\n" +
 	"\x01a\x18\x02 \x01(\tR\x01a\x12\f\n" +
 	"\x01b\x18\x03 \x01(\tR\x01b\x12\x19\n" +
 	"\bmax_hops\x18\x04 \x01(\x05R\amaxHops\x12\x14\n" +
-	"\x05limit\x18\x05 \x01(\x05R\x05limit\"\xbf\x01\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\x12\x1f\n" +
+	"\vproperty_id\x18\x06 \x03(\tR\n" +
+	"propertyId\"\xbf\x01\n" +
 	"\x11ListThemesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05level\x18\x02 \x01(\x05R\x05level\x12\x1b\n" +

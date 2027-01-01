@@ -4,6 +4,14 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Agents follow links, count and load more at once
+
+- **New tool `count`**: exact numbers over every fact, such as customers per product, complaints per month or the most common plan. No model is called. [The guide](docs/pages/agents.html#links-and-numbers)
+- **`neighbours` takes `property_ids`, `direction` and a day or a period**, such as "which tools did Acme use in March?". Each link names its newest fact and when it holds. Without a day it now shows only what holds today, where it also showed links that had ended.
+- **`find_paths` is a tool of its own.** It takes names, and can keep to some properties. `KnowledgeService/FindPaths` has the new field `property_id`, gives the dates of each step, and without a day leaves out links that have ended.
+- **Add up to 100 documents in one call** with the operation `add_documents` or `IngestService/PutDocuments`. One that is refused does not hold back the others.
+- **Three commands in Claude Code**: `/argus-load` for a folder, `/argus-brief` for a page on a customer, and `/argus-news` for what changed. [The guide](docs/pages/agents.html#commands-in-claude-code)
+
 ### The plugin for Claude Code has the name of the repository
 
 - **The plugin and its marketplace are called `argus-knowledge-base`**, so they no longer clash with another marketplace called `argus`. If you have the old one, run `claude plugin uninstall argus@argus` and `claude plugin marketplace remove argus`, then install the new one with the same token. [The guide](docs/pages/agents.html#connect-claude-code)

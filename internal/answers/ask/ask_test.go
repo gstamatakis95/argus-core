@@ -1335,6 +1335,28 @@ func TestStandingsMatchTheFacts(t *testing.T) {
 	}
 }
 
+// TestCount counts by a class, a value and time, and says what it cannot count.
+func TestCount(t *testing.T) {
+	env, a := open(t)
+	for args, want := range map[string]string{
+		`{"of": "account"}`:                                `"counted":8`,
+		`{"of": "feature", "by": "account"}`:               `"with_none":2`,
+		`{"of": "feature", "by": "account", "limit": 1}`:   `"total_rows":6`,
+		`{"by": "value", "property_ids": ["plan_region"]}`: `"rows":[]`,
+		`{"every": "month", "property_ids": ["uses"]}`:     `{"when":"2026-02","n":3}`,
+		`{"by": "value"}`:                                  "needs property_ids",
+		`{"by": "moon"}`:                                   "Unknown class",
+		`{"valid_at": "2026-01-01", "valid_to": "2026"}`:   "not both",
+		`{"valid_from": "2026-02", "valid_to": "2026-01"}`: "comes after valid_from",
+	} {
+		out, err := a.Call(env.Ctx, "count", []byte(args), nil)
+		b, _ := json.Marshal(out)
+		if err != nil || !strings.Contains(string(b), want) {
+			t.Errorf("%s: no %s in %s, %v", args, want, b, err)
+		}
+	}
+}
+
 // TestReflectCounts lets a model count over every fact instead of over what it found.
 func TestReflectCounts(t *testing.T) {
 	env, a := open(t)

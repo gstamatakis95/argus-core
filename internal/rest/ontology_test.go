@@ -937,7 +937,8 @@ func (l client) answers(fill *strings.Replacer) map[string]string {
 		}
 	}
 	for name, args := range map[string]string{"get_entity": `{"entity_id":"{id}"}`, "facts_as_of": `{}`,
-		"neighbours": `{"entity_id":"{id}","depth":2}`, "search": `{"query":"owned by Payments API"}`,
+		"neighbours": `{"entity_id":"{id}","depth":2}`, "count": `{"by":"Account"}`,
+		"find_paths": `{"from_id":"{id}","to_id":"{other}"}`, "search": `{"query":"owned by Payments API"}`,
 		"search_facts": `{"query":"owned by Payments API"}`, "search_entities": `{"query":"glob"}`,
 		"ask_graph": `{"question":"What is owned by Payments API?"}`, "entity_timeline": `{"entity_id":"{id}"}`,
 		"what_changed": `{"tx_from":"2020-01-01"}`, "facts_in_range": `{}`, "diff_points": `{"from_tx":"2020-01-01"}`,

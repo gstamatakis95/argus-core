@@ -59,6 +59,17 @@
      }
     },
     {
+     "name": "add_documents",
+     "at": "argus.ingest.v1.IngestService/PutDocuments",
+     "does": "Add up to 100 documents whose text you have, in one call, each as for add_document. Each comes back with its id, or with an error that says why it was refused. A request may hold 4 MB, so send more in several calls.",
+     "undo": "Undo it with delete_document, for each document it added.",
+     "input": {
+      "required": [
+       "documents"
+      ]
+     }
+    },
+    {
      "name": "upload_file",
      "at": "POST /ui/uploads",
      "does": "Add a file (PDF, Word, slides, Excel, CSV, Markdown, text, HTML, calls). It is read, and facts are taken from it, in the background. Follow it with list_uploads and its id in ids.",
@@ -608,7 +619,7 @@
     {
      "name": "find_paths",
      "at": "argus.knowledge.v1.KnowledgeService/FindPaths",
-     "does": "How two entities are connected: the shortest chains of facts between them.",
+     "does": "How two entities are connected: the shortest chains of facts between them. The tool find_paths does the same and takes names too.",
      "reads": true,
      "input": {
       "required": [
