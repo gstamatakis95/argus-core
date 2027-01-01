@@ -135,6 +135,33 @@ const SCENES = {
     await page.getByRole("button", { name: "Options", exact: true }).click()
     await page.locator(".tune").waitFor()
   },
+  "pipeline/01-stages": async ({ page, open }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await open("pipeline?stage=graph")
+  },
+  "pipeline/02-explain": async ({ page, open }) => {
+    await page.setViewportSize({ width: 1440, height: 1100 })
+    await open("explain?q=Why%20was%20the%20launch%20of%20Artemis%20II%20delayed%3F&src=the%20flow%20of%20helium%20to%20the%20rocket")
+  },
+  "pipeline/03-walk": async ({ open }) => open("walk?q=Who%20is%20the%20commander%20of%20Artemis%20III%3F"),
+  "pipeline/04-document": async ({ open }) => open("reading"),
+  "pipeline/05-ontology": async ({ page, open, calm }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await open("formed")
+    await page.locator(".pl-class").first().click()
+    await calm()
+  },
+  "pipeline/06-groups": async ({ page, open, calm }) => {
+    await open("grouping")
+    await page.locator(".pl-bubbles g[role=button]").first().click()
+    await calm()
+  },
+  "pipeline/07-levels": async ({ open }) => open("levels"),
+  "pipeline/08-same": async ({ open }) => open("same"),
+  "pipeline/09-compare": async ({ page, open }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await open("compare")
+  },
   "timeline/timeline-world": async ({ page, open, call }) => {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await open("timeline/" + await thing(call, "Artemis III"))

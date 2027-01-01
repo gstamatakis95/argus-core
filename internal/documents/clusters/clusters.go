@@ -169,6 +169,8 @@ const (
 	asked         = 2000 // the newest documents of a cluster that are asked for the entities in them
 	setSide       = 60   // the documents that are set side by side to find what differs
 	mostDiffering = 12
+	mostWordings  = 8 // of a pattern in its tree
+	mostNear      = 6 // wordings of other patterns in it, one of each
 	mostValues    = 5
 	mostTelling   = 12
 	lineLong      = 160
@@ -569,6 +571,9 @@ func (x *sight) one(ctx context.Context, kind pb.Kind, i, offset, limit int) (*p
 		if out.Differences, out.Example, err = x.differences(ctx, i, in); err != nil {
 			return nil, err
 		}
+		if err := x.tree(ctx, i, out); err != nil {
+			return nil, err
+		}
 	}
 	page := x.ids(in[min(offset, len(in)):min(offset+limit, len(in))])
 	places, err := x.c.places(ctx, x.s, page, fixed)
@@ -639,6 +644,55 @@ func (x *sight) ids(in []int) []string {
 	out := make([]string, len(in))
 	for i, d := range in {
 		out[i] = x.c.docs[d].id
+	}
+	return out
+}
+
+// tree sets the largest wordings of a pattern beside those of the patterns near it, and says at which distance they
+// would become one.
+func (x *sight) tree(ctx context.Context, i int, out *pb.Cluster) error {
+	size := func(l int) int { return x.c.forest.Leaves[l].Texts }
+	leaves := slices.Clone(x.g.patterns[i].Leaves)
+	slices.SortStableFunc(leaves, func(a, b int) int { return cmp.Compare(size(b), size(a)) })
+	leaves = leaves[:min(len(leaves), mostWordings)]
+	inside := len(leaves)
+	for _, near := range x.near(i) {
+		leaves = append(leaves, x.g.patterns[near].Medoid)
+	}
+	ids := make([]string, len(leaves))
+	for k, l := range leaves {
+		ids[k] = x.c.docs[x.c.newest[l]].id
+	}
+	about, err := x.s.Docs.Documents(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for k, id := range ids {
+		out.Wordings = append(out.Wordings, &pb.Wording{DocumentId: id, Title: about[id].Name(), Date: about[id].Date,
+			Documents: basic.Int32(size(leaves[k])), Inside: k < inside})
+	}
+	for _, j := range x.c.forest.Tree(leaves) {
+		out.Joins = append(out.Joins, &pb.Join{A: basic.Int32(j.a), B: basic.Int32(j.b), Distance: float64(j.at)})
+	}
+	return nil
+}
+
+// near are the patterns closest to one: the nearest, those it is the nearest of, and the nearest of these.
+func (x *sight) near(i int) []int {
+	var out []int
+	add := func(p int) {
+		if p >= 0 && p != i && len(out) < mostNear && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	add(x.g.patterns[i].Nearest)
+	for p, g := range x.g.patterns {
+		if g.Nearest == i {
+			add(p)
+		}
+	}
+	for _, p := range slices.Clone(out) {
+		add(x.g.patterns[p].Nearest)
 	}
 	return out
 }

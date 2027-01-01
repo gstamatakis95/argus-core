@@ -8,7 +8,7 @@ export const MENU = [
   ["Ontology", [["ontology", "Ontology"], ["glossary", "Glossary"], ["merge", "Merge"], ["split", "Split"], ["checkup", "Checkup"], ["reasoner", "Reasoner"]]],
   ["Sources", [["sources", "Sources"], ["records", "Records"], ["clusters", "Clusters"], ["taxonomies", "Taxonomies"]]],
   ["Checks", [["quality", "Quality"], ["history", "History"]]],
-  ["Setup", [["people", "People"], ["connect", "Connect an agent"], ["models", "Models"]]],
+  ["Setup", [["pipeline", "Pipeline"], ["people", "People"], ["connect", "Connect an agent"], ["models", "Models"]]],
 ]
 
 // A place with several screens has a second list beside it in the bar. The key is its link in the menu. A tab is a
@@ -18,6 +18,8 @@ export const TABS = {
   inbox: [["inbox", "For you"], ["alerts", "Alerts"], ["discussions", "Discussions"]],
   review: [["review", "Next"], ["review", "Suggested by agents", { tab: "suggestions" }], ["review", "Conflicts", { tab: "conflicts" }],
     ["review", "Schema changes", { tab: "schema" }], ["proposals", "Proposals"]],
+  pipeline: [["pipeline", "All stages"], ["explain", "Explain a question"], ["walk", "Graph walk"], ["reading", "Explain a document"], ["formed", "From words to ontology"], ["grouping", "Groups of documents"],
+    ["levels", "From few to many"], ["wording", "Inside a group"], ["subjects", "Subjects"], ["same", "Same or different"], ["steps", "Models for each step"], ["presets", "Presets"], ["compare", "Compare presets"]],
   models: [["models", "Providers"], ["guidance", "Prompts and guidance"]],
   quality: [["quality", "Progress"], ["trust", "Trust"], ["tests", "Answer tests"]],
 }

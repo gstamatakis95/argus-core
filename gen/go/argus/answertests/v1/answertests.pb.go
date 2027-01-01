@@ -363,6 +363,7 @@ type Checks struct {
 	Facts         []*Fact                `protobuf:"bytes,3,rep,name=facts,proto3" json:"facts,omitempty"`           // the answer must cite each of them
 	Unknown       bool                   `protobuf:"varint,4,opt,name=unknown,proto3" json:"unknown,omitempty"`      // argus must say it has no answer
 	Sparql        *Sparql                `protobuf:"bytes,5,opt,name=sparql,proto3" json:"sparql,omitempty"`
+	Source        string                 `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"` // words of the passage that holds the answer, as they stand there. The answer must quote it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -430,6 +431,13 @@ func (x *Checks) GetSparql() *Sparql {
 		return x.Sparql
 	}
 	return nil
+}
+
+func (x *Checks) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
 }
 
 type Question struct {
@@ -1084,7 +1092,7 @@ func (x *Answer) GetWriterNote() string {
 
 type CheckResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Check         string                 `protobuf:"bytes,1,opt,name=check,proto3" json:"check,omitempty"`       // answer, statement, fact, unknown or sparql
+	Check         string                 `protobuf:"bytes,1,opt,name=check,proto3" json:"check,omitempty"`       // answer, statement, fact, source, unknown or sparql
 	Expected      string                 `protobuf:"bytes,2,opt,name=expected,proto3" json:"expected,omitempty"` // in words
 	Verdict       Verdict                `protobuf:"varint,3,opt,name=verdict,proto3,enum=argus.answertests.v1.Verdict" json:"verdict,omitempty"`
 	Reason        string                 `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -2786,6 +2794,314 @@ func (x *CorrectVerdictRequest) GetAuthor() *v1.Author {
 	return nil
 }
 
+// TryPresets compares presets. An empty name stands for the settings as they are now. Without a dataset only the
+// rankings are told.
+type TryPresetsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Presets       []string               `protobuf:"bytes,2,rep,name=presets,proto3" json:"presets,omitempty"`
+	DatasetId     string                 `protobuf:"bytes,3,opt,name=dataset_id,json=datasetId,proto3" json:"dataset_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TryPresetsRequest) Reset() {
+	*x = TryPresetsRequest{}
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TryPresetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TryPresetsRequest) ProtoMessage() {}
+
+func (x *TryPresetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TryPresetsRequest.ProtoReflect.Descriptor instead.
+func (*TryPresetsRequest) Descriptor() ([]byte, []int) {
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *TryPresetsRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *TryPresetsRequest) GetPresets() []string {
+	if x != nil {
+		return x.Presets
+	}
+	return nil
+}
+
+func (x *TryPresetsRequest) GetDatasetId() string {
+	if x != nil {
+		return x.DatasetId
+	}
+	return ""
+}
+
+// PresetTried is how a preset did with all questions.
+type PresetTried struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Preset        string                 `protobuf:"bytes,1,opt,name=preset,proto3" json:"preset,omitempty"`
+	Ranking       *v12.Ranking           `protobuf:"bytes,2,opt,name=ranking,proto3" json:"ranking,omitempty"`                        // what a question is searched with, each value filled in
+	Passages      int32                  `protobuf:"varint,3,opt,name=passages,proto3" json:"passages,omitempty"`                     // how many passages a model that writes is given
+	Facts         int32                  `protobuf:"varint,4,opt,name=facts,proto3" json:"facts,omitempty"`                           // how many facts it is given
+	Given         int32                  `protobuf:"varint,5,opt,name=given,proto3" json:"given,omitempty"`                           // questions whose source is among these
+	Found         int32                  `protobuf:"varint,6,opt,name=found,proto3" json:"found,omitempty"`                           // questions whose source is anywhere in the results
+	MeanPlace     float64                `protobuf:"fixed64,7,opt,name=mean_place,json=meanPlace,proto3" json:"mean_place,omitempty"` // of the sources that were found
+	TookMs        float64                `protobuf:"fixed64,8,opt,name=took_ms,json=tookMs,proto3" json:"took_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PresetTried) Reset() {
+	*x = PresetTried{}
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PresetTried) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PresetTried) ProtoMessage() {}
+
+func (x *PresetTried) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PresetTried.ProtoReflect.Descriptor instead.
+func (*PresetTried) Descriptor() ([]byte, []int) {
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *PresetTried) GetPreset() string {
+	if x != nil {
+		return x.Preset
+	}
+	return ""
+}
+
+func (x *PresetTried) GetRanking() *v12.Ranking {
+	if x != nil {
+		return x.Ranking
+	}
+	return nil
+}
+
+func (x *PresetTried) GetPassages() int32 {
+	if x != nil {
+		return x.Passages
+	}
+	return 0
+}
+
+func (x *PresetTried) GetFacts() int32 {
+	if x != nil {
+		return x.Facts
+	}
+	return 0
+}
+
+func (x *PresetTried) GetGiven() int32 {
+	if x != nil {
+		return x.Given
+	}
+	return 0
+}
+
+func (x *PresetTried) GetFound() int32 {
+	if x != nil {
+		return x.Found
+	}
+	return 0
+}
+
+func (x *PresetTried) GetMeanPlace() float64 {
+	if x != nil {
+		return x.MeanPlace
+	}
+	return 0
+}
+
+func (x *PresetTried) GetTookMs() float64 {
+	if x != nil {
+		return x.TookMs
+	}
+	return 0
+}
+
+// QuestionTried is where the source of one question came.
+type QuestionTried struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Source        string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`         // what was looked for
+	Kind          string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`             // passage or fact
+	Places        []int32                `protobuf:"varint,5,rep,packed,name=places,proto3" json:"places,omitempty"` // with each preset, from 1, and 0 when it was not found
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QuestionTried) Reset() {
+	*x = QuestionTried{}
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QuestionTried) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QuestionTried) ProtoMessage() {}
+
+func (x *QuestionTried) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QuestionTried.ProtoReflect.Descriptor instead.
+func (*QuestionTried) Descriptor() ([]byte, []int) {
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *QuestionTried) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *QuestionTried) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *QuestionTried) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *QuestionTried) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *QuestionTried) GetPlaces() []int32 {
+	if x != nil {
+		return x.Places
+	}
+	return nil
+}
+
+type TryPresetsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Presets       []*PresetTried         `protobuf:"bytes,1,rep,name=presets,proto3" json:"presets,omitempty"`
+	Questions     []*QuestionTried       `protobuf:"bytes,2,rep,name=questions,proto3" json:"questions,omitempty"`
+	WithoutSource int32                  `protobuf:"varint,3,opt,name=without_source,json=withoutSource,proto3" json:"without_source,omitempty"` // questions that name neither a source nor a fact
+	LeftOut       int32                  `protobuf:"varint,4,opt,name=left_out,json=leftOut,proto3" json:"left_out,omitempty"`                   // questions beyond the most that are tried at once
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TryPresetsResponse) Reset() {
+	*x = TryPresetsResponse{}
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TryPresetsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TryPresetsResponse) ProtoMessage() {}
+
+func (x *TryPresetsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_answertests_v1_answertests_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TryPresetsResponse.ProtoReflect.Descriptor instead.
+func (*TryPresetsResponse) Descriptor() ([]byte, []int) {
+	return file_argus_answertests_v1_answertests_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *TryPresetsResponse) GetPresets() []*PresetTried {
+	if x != nil {
+		return x.Presets
+	}
+	return nil
+}
+
+func (x *TryPresetsResponse) GetQuestions() []*QuestionTried {
+	if x != nil {
+		return x.Questions
+	}
+	return nil
+}
+
+func (x *TryPresetsResponse) GetWithoutSource() int32 {
+	if x != nil {
+		return x.WithoutSource
+	}
+	return 0
+}
+
+func (x *TryPresetsResponse) GetLeftOut() int32 {
+	if x != nil {
+		return x.LeftOut
+	}
+	return 0
+}
+
 var File_argus_answertests_v1_answertests_proto protoreflect.FileDescriptor
 
 const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
@@ -2807,7 +3123,7 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\x05value\x18\x03 \x01(\tR\x05value\"2\n" +
 	"\x06Sparql\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x12\n" +
-	"\x04rows\x18\x02 \x03(\tR\x04rows\"\xc2\x01\n" +
+	"\x04rows\x18\x02 \x03(\tR\x04rows\"\xda\x01\n" +
 	"\x06Checks\x12\x16\n" +
 	"\x06answer\x18\x01 \x01(\tR\x06answer\x12\x1e\n" +
 	"\n" +
@@ -2815,7 +3131,8 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"statements\x120\n" +
 	"\x05facts\x18\x03 \x03(\v2\x1a.argus.answertests.v1.FactR\x05facts\x12\x18\n" +
 	"\aunknown\x18\x04 \x01(\bR\aunknown\x124\n" +
-	"\x06sparql\x18\x05 \x01(\v2\x1c.argus.answertests.v1.SparqlR\x06sparql\"\xfd\x01\n" +
+	"\x06sparql\x18\x05 \x01(\v2\x1c.argus.answertests.v1.SparqlR\x06sparql\x12\x16\n" +
+	"\x06source\x18\x06 \x01(\tR\x06source\"\xfd\x01\n" +
 	"\bQuestion\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -3023,7 +3340,33 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\tresult_id\x18\x02 \x01(\tR\bresultId\x127\n" +
 	"\averdict\x18\x03 \x01(\x0e2\x1d.argus.answertests.v1.VerdictR\averdict\x12\x12\n" +
 	"\x04note\x18\x04 \x01(\tR\x04note\x12/\n" +
-	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author*t\n" +
+	"\x06author\x18\x05 \x01(\v2\x17.argus.common.v1.AuthorR\x06author\"z\n" +
+	"\x11TryPresetsRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x18\n" +
+	"\apresets\x18\x02 \x03(\tR\apresets\x12\x1d\n" +
+	"\n" +
+	"dataset_id\x18\x03 \x01(\tR\tdatasetId\"\xf1\x01\n" +
+	"\vPresetTried\x12\x16\n" +
+	"\x06preset\x18\x01 \x01(\tR\x06preset\x124\n" +
+	"\aranking\x18\x02 \x01(\v2\x1a.argus.settings.v1.RankingR\aranking\x12\x1a\n" +
+	"\bpassages\x18\x03 \x01(\x05R\bpassages\x12\x14\n" +
+	"\x05facts\x18\x04 \x01(\x05R\x05facts\x12\x14\n" +
+	"\x05given\x18\x05 \x01(\x05R\x05given\x12\x14\n" +
+	"\x05found\x18\x06 \x01(\x05R\x05found\x12\x1d\n" +
+	"\n" +
+	"mean_place\x18\a \x01(\x01R\tmeanPlace\x12\x17\n" +
+	"\atook_ms\x18\b \x01(\x01R\x06tookMs\"w\n" +
+	"\rQuestionTried\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x16\n" +
+	"\x06places\x18\x05 \x03(\x05R\x06places\"\xd6\x01\n" +
+	"\x12TryPresetsResponse\x12;\n" +
+	"\apresets\x18\x01 \x03(\v2!.argus.answertests.v1.PresetTriedR\apresets\x12A\n" +
+	"\tquestions\x18\x02 \x03(\v2#.argus.answertests.v1.QuestionTriedR\tquestions\x12%\n" +
+	"\x0ewithout_source\x18\x03 \x01(\x05R\rwithoutSource\x12\x19\n" +
+	"\bleft_out\x18\x04 \x01(\x05R\aleftOut*t\n" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rVERDICT_RIGHT\x10\x01\x12\x12\n" +
@@ -3034,8 +3377,7 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\x15RUN_STATE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11RUN_STATE_RUNNING\x10\x01\x12\x12\n" +
 	"\x0eRUN_STATE_DONE\x10\x02\x12\x17\n" +
-	"\x13RUN_STATE_CANCELLED\x10\x032\xbf\n" +
-	"\n" +
+	"\x13RUN_STATE_CANCELLED\x10\x032\xa0\v\n" +
 	"\x12AnswerTestsService\x12T\n" +
 	"\n" +
 	"PutDataset\x12'.argus.answertests.v1.PutDatasetRequest\x1a\x1d.argus.answertests.v1.Dataset\x12e\n" +
@@ -3051,7 +3393,9 @@ const file_argus_answertests_v1_answertests_proto_rawDesc = "" +
 	"\vListResults\x12(.argus.answertests.v1.ListResultsRequest\x1a).argus.answertests.v1.ListResultsResponse\x12N\n" +
 	"\tCancelRun\x12&.argus.answertests.v1.CancelRunRequest\x1a\x19.argus.answertests.v1.Run\x12b\n" +
 	"\vCompareRuns\x12(.argus.answertests.v1.CompareRunsRequest\x1a).argus.answertests.v1.CompareRunsResponse\x12[\n" +
-	"\x0eCorrectVerdict\x12+.argus.answertests.v1.CorrectVerdictRequest\x1a\x1c.argus.answertests.v1.ResultBYZWgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1;answertestsv1b\x06proto3"
+	"\x0eCorrectVerdict\x12+.argus.answertests.v1.CorrectVerdictRequest\x1a\x1c.argus.answertests.v1.Result\x12_\n" +
+	"\n" +
+	"TryPresets\x12'.argus.answertests.v1.TryPresetsRequest\x1a(.argus.answertests.v1.TryPresetsResponseBYZWgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/answertests/v1;answertestsv1b\x06proto3"
 
 var (
 	file_argus_answertests_v1_answertests_proto_rawDescOnce sync.Once
@@ -3066,7 +3410,7 @@ func file_argus_answertests_v1_answertests_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_answertests_v1_answertests_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_argus_answertests_v1_answertests_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_argus_answertests_v1_answertests_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_argus_answertests_v1_answertests_proto_goTypes = []any{
 	(Verdict)(0),                    // 0: argus.answertests.v1.Verdict
 	(RunState)(0),                   // 1: argus.answertests.v1.RunState
@@ -3106,75 +3450,79 @@ var file_argus_answertests_v1_answertests_proto_goTypes = []any{
 	(*Pair)(nil),                    // 35: argus.answertests.v1.Pair
 	(*CompareRunsResponse)(nil),     // 36: argus.answertests.v1.CompareRunsResponse
 	(*CorrectVerdictRequest)(nil),   // 37: argus.answertests.v1.CorrectVerdictRequest
-	(*timestamppb.Timestamp)(nil),   // 38: google.protobuf.Timestamp
-	(*v1.Author)(nil),               // 39: argus.common.v1.Author
-	(*v1.Models)(nil),               // 40: argus.common.v1.Models
-	(v11.AnswerMode)(0),             // 41: argus.ask.v1.AnswerMode
-	(*v11.Include)(nil),             // 42: argus.ask.v1.Include
-	(*v11.Limits)(nil),              // 43: argus.ask.v1.Limits
-	(*v12.Ranking)(nil),             // 44: argus.settings.v1.Ranking
-	(*v1.Scope)(nil),                // 45: argus.common.v1.Scope
+	(*TryPresetsRequest)(nil),       // 38: argus.answertests.v1.TryPresetsRequest
+	(*PresetTried)(nil),             // 39: argus.answertests.v1.PresetTried
+	(*QuestionTried)(nil),           // 40: argus.answertests.v1.QuestionTried
+	(*TryPresetsResponse)(nil),      // 41: argus.answertests.v1.TryPresetsResponse
+	(*timestamppb.Timestamp)(nil),   // 42: google.protobuf.Timestamp
+	(*v1.Author)(nil),               // 43: argus.common.v1.Author
+	(*v1.Models)(nil),               // 44: argus.common.v1.Models
+	(v11.AnswerMode)(0),             // 45: argus.ask.v1.AnswerMode
+	(*v11.Include)(nil),             // 46: argus.ask.v1.Include
+	(*v11.Limits)(nil),              // 47: argus.ask.v1.Limits
+	(*v12.Ranking)(nil),             // 48: argus.settings.v1.Ranking
+	(*v1.Scope)(nil),                // 49: argus.common.v1.Scope
 }
 var file_argus_answertests_v1_answertests_proto_depIdxs = []int32{
-	38, // 0: argus.answertests.v1.Dataset.created_at:type_name -> google.protobuf.Timestamp
-	39, // 1: argus.answertests.v1.Dataset.by:type_name -> argus.common.v1.Author
+	42, // 0: argus.answertests.v1.Dataset.created_at:type_name -> google.protobuf.Timestamp
+	43, // 1: argus.answertests.v1.Dataset.by:type_name -> argus.common.v1.Author
 	8,  // 2: argus.answertests.v1.Dataset.last_run:type_name -> argus.answertests.v1.Run
 	3,  // 3: argus.answertests.v1.Checks.facts:type_name -> argus.answertests.v1.Fact
 	4,  // 4: argus.answertests.v1.Checks.sparql:type_name -> argus.answertests.v1.Sparql
 	5,  // 5: argus.answertests.v1.Question.checks:type_name -> argus.answertests.v1.Checks
-	38, // 6: argus.answertests.v1.Question.created_at:type_name -> google.protobuf.Timestamp
-	38, // 7: argus.answertests.v1.Run.known_at:type_name -> google.protobuf.Timestamp
-	40, // 8: argus.answertests.v1.Run.models:type_name -> argus.common.v1.Models
+	42, // 6: argus.answertests.v1.Question.created_at:type_name -> google.protobuf.Timestamp
+	42, // 7: argus.answertests.v1.Run.known_at:type_name -> google.protobuf.Timestamp
+	44, // 8: argus.answertests.v1.Run.models:type_name -> argus.common.v1.Models
 	1,  // 9: argus.answertests.v1.Run.state:type_name -> argus.answertests.v1.RunState
 	7,  // 10: argus.answertests.v1.Run.totals:type_name -> argus.answertests.v1.Totals
-	39, // 11: argus.answertests.v1.Run.by:type_name -> argus.common.v1.Author
-	38, // 12: argus.answertests.v1.Run.started_at:type_name -> google.protobuf.Timestamp
-	38, // 13: argus.answertests.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
+	43, // 11: argus.answertests.v1.Run.by:type_name -> argus.common.v1.Author
+	42, // 12: argus.answertests.v1.Run.started_at:type_name -> google.protobuf.Timestamp
+	42, // 13: argus.answertests.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
 	9,  // 14: argus.answertests.v1.Run.ask:type_name -> argus.answertests.v1.AskOptions
-	41, // 15: argus.answertests.v1.AskOptions.mode:type_name -> argus.ask.v1.AnswerMode
-	42, // 16: argus.answertests.v1.AskOptions.include:type_name -> argus.ask.v1.Include
-	43, // 17: argus.answertests.v1.AskOptions.limits:type_name -> argus.ask.v1.Limits
-	44, // 18: argus.answertests.v1.AskOptions.ranking:type_name -> argus.settings.v1.Ranking
+	45, // 15: argus.answertests.v1.AskOptions.mode:type_name -> argus.ask.v1.AnswerMode
+	46, // 16: argus.answertests.v1.AskOptions.include:type_name -> argus.ask.v1.Include
+	47, // 17: argus.answertests.v1.AskOptions.limits:type_name -> argus.ask.v1.Limits
+	48, // 18: argus.answertests.v1.AskOptions.ranking:type_name -> argus.settings.v1.Ranking
 	10, // 19: argus.answertests.v1.Answer.citations:type_name -> argus.answertests.v1.Citation
 	0,  // 20: argus.answertests.v1.CheckResult.verdict:type_name -> argus.answertests.v1.Verdict
 	0,  // 21: argus.answertests.v1.Correction.verdict:type_name -> argus.answertests.v1.Verdict
-	39, // 22: argus.answertests.v1.Correction.by:type_name -> argus.common.v1.Author
-	38, // 23: argus.answertests.v1.Correction.at:type_name -> google.protobuf.Timestamp
+	43, // 22: argus.answertests.v1.Correction.by:type_name -> argus.common.v1.Author
+	42, // 23: argus.answertests.v1.Correction.at:type_name -> google.protobuf.Timestamp
 	6,  // 24: argus.answertests.v1.Result.question:type_name -> argus.answertests.v1.Question
 	11, // 25: argus.answertests.v1.Result.answer:type_name -> argus.answertests.v1.Answer
 	0,  // 26: argus.answertests.v1.Result.verdict:type_name -> argus.answertests.v1.Verdict
 	0,  // 27: argus.answertests.v1.Result.graded:type_name -> argus.answertests.v1.Verdict
 	12, // 28: argus.answertests.v1.Result.checks:type_name -> argus.answertests.v1.CheckResult
 	13, // 29: argus.answertests.v1.Result.correction:type_name -> argus.answertests.v1.Correction
-	38, // 30: argus.answertests.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
-	45, // 31: argus.answertests.v1.PutDatasetRequest.scope:type_name -> argus.common.v1.Scope
-	39, // 32: argus.answertests.v1.PutDatasetRequest.author:type_name -> argus.common.v1.Author
-	45, // 33: argus.answertests.v1.ListDatasetsRequest.scope:type_name -> argus.common.v1.Scope
+	42, // 30: argus.answertests.v1.Result.finished_at:type_name -> google.protobuf.Timestamp
+	49, // 31: argus.answertests.v1.PutDatasetRequest.scope:type_name -> argus.common.v1.Scope
+	43, // 32: argus.answertests.v1.PutDatasetRequest.author:type_name -> argus.common.v1.Author
+	49, // 33: argus.answertests.v1.ListDatasetsRequest.scope:type_name -> argus.common.v1.Scope
 	2,  // 34: argus.answertests.v1.ListDatasetsResponse.datasets:type_name -> argus.answertests.v1.Dataset
-	45, // 35: argus.answertests.v1.DeleteDatasetRequest.scope:type_name -> argus.common.v1.Scope
-	39, // 36: argus.answertests.v1.DeleteDatasetRequest.author:type_name -> argus.common.v1.Author
-	45, // 37: argus.answertests.v1.PutQuestionsRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 35: argus.answertests.v1.DeleteDatasetRequest.scope:type_name -> argus.common.v1.Scope
+	43, // 36: argus.answertests.v1.DeleteDatasetRequest.author:type_name -> argus.common.v1.Author
+	49, // 37: argus.answertests.v1.PutQuestionsRequest.scope:type_name -> argus.common.v1.Scope
 	6,  // 38: argus.answertests.v1.PutQuestionsRequest.questions:type_name -> argus.answertests.v1.Question
-	39, // 39: argus.answertests.v1.PutQuestionsRequest.author:type_name -> argus.common.v1.Author
+	43, // 39: argus.answertests.v1.PutQuestionsRequest.author:type_name -> argus.common.v1.Author
 	6,  // 40: argus.answertests.v1.PutQuestionsResponse.questions:type_name -> argus.answertests.v1.Question
-	45, // 41: argus.answertests.v1.ListQuestionsRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 41: argus.answertests.v1.ListQuestionsRequest.scope:type_name -> argus.common.v1.Scope
 	6,  // 42: argus.answertests.v1.ListQuestionsResponse.questions:type_name -> argus.answertests.v1.Question
-	45, // 43: argus.answertests.v1.DeleteQuestionsRequest.scope:type_name -> argus.common.v1.Scope
-	39, // 44: argus.answertests.v1.DeleteQuestionsRequest.author:type_name -> argus.common.v1.Author
-	45, // 45: argus.answertests.v1.ImportRequest.scope:type_name -> argus.common.v1.Scope
-	39, // 46: argus.answertests.v1.ImportRequest.author:type_name -> argus.common.v1.Author
-	45, // 47: argus.answertests.v1.StartRunRequest.scope:type_name -> argus.common.v1.Scope
-	38, // 48: argus.answertests.v1.StartRunRequest.known_at:type_name -> google.protobuf.Timestamp
-	40, // 49: argus.answertests.v1.StartRunRequest.models:type_name -> argus.common.v1.Models
-	39, // 50: argus.answertests.v1.StartRunRequest.author:type_name -> argus.common.v1.Author
+	49, // 43: argus.answertests.v1.DeleteQuestionsRequest.scope:type_name -> argus.common.v1.Scope
+	43, // 44: argus.answertests.v1.DeleteQuestionsRequest.author:type_name -> argus.common.v1.Author
+	49, // 45: argus.answertests.v1.ImportRequest.scope:type_name -> argus.common.v1.Scope
+	43, // 46: argus.answertests.v1.ImportRequest.author:type_name -> argus.common.v1.Author
+	49, // 47: argus.answertests.v1.StartRunRequest.scope:type_name -> argus.common.v1.Scope
+	42, // 48: argus.answertests.v1.StartRunRequest.known_at:type_name -> google.protobuf.Timestamp
+	44, // 49: argus.answertests.v1.StartRunRequest.models:type_name -> argus.common.v1.Models
+	43, // 50: argus.answertests.v1.StartRunRequest.author:type_name -> argus.common.v1.Author
 	9,  // 51: argus.answertests.v1.StartRunRequest.ask:type_name -> argus.answertests.v1.AskOptions
-	45, // 52: argus.answertests.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
-	45, // 53: argus.answertests.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 52: argus.answertests.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 53: argus.answertests.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
 	8,  // 54: argus.answertests.v1.ListRunsResponse.runs:type_name -> argus.answertests.v1.Run
-	45, // 55: argus.answertests.v1.ListResultsRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 55: argus.answertests.v1.ListResultsRequest.scope:type_name -> argus.common.v1.Scope
 	14, // 56: argus.answertests.v1.ListResultsResponse.results:type_name -> argus.answertests.v1.Result
-	45, // 57: argus.answertests.v1.CancelRunRequest.scope:type_name -> argus.common.v1.Scope
-	45, // 58: argus.answertests.v1.CompareRunsRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 57: argus.answertests.v1.CancelRunRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 58: argus.answertests.v1.CompareRunsRequest.scope:type_name -> argus.common.v1.Scope
 	14, // 59: argus.answertests.v1.Pair.before:type_name -> argus.answertests.v1.Result
 	14, // 60: argus.answertests.v1.Pair.after:type_name -> argus.answertests.v1.Result
 	8,  // 61: argus.answertests.v1.CompareRunsResponse.before:type_name -> argus.answertests.v1.Run
@@ -3183,42 +3531,48 @@ var file_argus_answertests_v1_answertests_proto_depIdxs = []int32{
 	35, // 64: argus.answertests.v1.CompareRunsResponse.better:type_name -> argus.answertests.v1.Pair
 	35, // 65: argus.answertests.v1.CompareRunsResponse.same:type_name -> argus.answertests.v1.Pair
 	35, // 66: argus.answertests.v1.CompareRunsResponse.unclear:type_name -> argus.answertests.v1.Pair
-	45, // 67: argus.answertests.v1.CorrectVerdictRequest.scope:type_name -> argus.common.v1.Scope
+	49, // 67: argus.answertests.v1.CorrectVerdictRequest.scope:type_name -> argus.common.v1.Scope
 	0,  // 68: argus.answertests.v1.CorrectVerdictRequest.verdict:type_name -> argus.answertests.v1.Verdict
-	39, // 69: argus.answertests.v1.CorrectVerdictRequest.author:type_name -> argus.common.v1.Author
-	15, // 70: argus.answertests.v1.AnswerTestsService.PutDataset:input_type -> argus.answertests.v1.PutDatasetRequest
-	16, // 71: argus.answertests.v1.AnswerTestsService.ListDatasets:input_type -> argus.answertests.v1.ListDatasetsRequest
-	18, // 72: argus.answertests.v1.AnswerTestsService.DeleteDataset:input_type -> argus.answertests.v1.DeleteDatasetRequest
-	20, // 73: argus.answertests.v1.AnswerTestsService.PutQuestions:input_type -> argus.answertests.v1.PutQuestionsRequest
-	22, // 74: argus.answertests.v1.AnswerTestsService.ListQuestions:input_type -> argus.answertests.v1.ListQuestionsRequest
-	24, // 75: argus.answertests.v1.AnswerTestsService.DeleteQuestions:input_type -> argus.answertests.v1.DeleteQuestionsRequest
-	26, // 76: argus.answertests.v1.AnswerTestsService.Import:input_type -> argus.answertests.v1.ImportRequest
-	27, // 77: argus.answertests.v1.AnswerTestsService.StartRun:input_type -> argus.answertests.v1.StartRunRequest
-	28, // 78: argus.answertests.v1.AnswerTestsService.GetRun:input_type -> argus.answertests.v1.GetRunRequest
-	29, // 79: argus.answertests.v1.AnswerTestsService.ListRuns:input_type -> argus.answertests.v1.ListRunsRequest
-	31, // 80: argus.answertests.v1.AnswerTestsService.ListResults:input_type -> argus.answertests.v1.ListResultsRequest
-	33, // 81: argus.answertests.v1.AnswerTestsService.CancelRun:input_type -> argus.answertests.v1.CancelRunRequest
-	34, // 82: argus.answertests.v1.AnswerTestsService.CompareRuns:input_type -> argus.answertests.v1.CompareRunsRequest
-	37, // 83: argus.answertests.v1.AnswerTestsService.CorrectVerdict:input_type -> argus.answertests.v1.CorrectVerdictRequest
-	2,  // 84: argus.answertests.v1.AnswerTestsService.PutDataset:output_type -> argus.answertests.v1.Dataset
-	17, // 85: argus.answertests.v1.AnswerTestsService.ListDatasets:output_type -> argus.answertests.v1.ListDatasetsResponse
-	19, // 86: argus.answertests.v1.AnswerTestsService.DeleteDataset:output_type -> argus.answertests.v1.DeleteDatasetResponse
-	21, // 87: argus.answertests.v1.AnswerTestsService.PutQuestions:output_type -> argus.answertests.v1.PutQuestionsResponse
-	23, // 88: argus.answertests.v1.AnswerTestsService.ListQuestions:output_type -> argus.answertests.v1.ListQuestionsResponse
-	25, // 89: argus.answertests.v1.AnswerTestsService.DeleteQuestions:output_type -> argus.answertests.v1.DeleteQuestionsResponse
-	21, // 90: argus.answertests.v1.AnswerTestsService.Import:output_type -> argus.answertests.v1.PutQuestionsResponse
-	8,  // 91: argus.answertests.v1.AnswerTestsService.StartRun:output_type -> argus.answertests.v1.Run
-	8,  // 92: argus.answertests.v1.AnswerTestsService.GetRun:output_type -> argus.answertests.v1.Run
-	30, // 93: argus.answertests.v1.AnswerTestsService.ListRuns:output_type -> argus.answertests.v1.ListRunsResponse
-	32, // 94: argus.answertests.v1.AnswerTestsService.ListResults:output_type -> argus.answertests.v1.ListResultsResponse
-	8,  // 95: argus.answertests.v1.AnswerTestsService.CancelRun:output_type -> argus.answertests.v1.Run
-	36, // 96: argus.answertests.v1.AnswerTestsService.CompareRuns:output_type -> argus.answertests.v1.CompareRunsResponse
-	14, // 97: argus.answertests.v1.AnswerTestsService.CorrectVerdict:output_type -> argus.answertests.v1.Result
-	84, // [84:98] is the sub-list for method output_type
-	70, // [70:84] is the sub-list for method input_type
-	70, // [70:70] is the sub-list for extension type_name
-	70, // [70:70] is the sub-list for extension extendee
-	0,  // [0:70] is the sub-list for field type_name
+	43, // 69: argus.answertests.v1.CorrectVerdictRequest.author:type_name -> argus.common.v1.Author
+	49, // 70: argus.answertests.v1.TryPresetsRequest.scope:type_name -> argus.common.v1.Scope
+	48, // 71: argus.answertests.v1.PresetTried.ranking:type_name -> argus.settings.v1.Ranking
+	39, // 72: argus.answertests.v1.TryPresetsResponse.presets:type_name -> argus.answertests.v1.PresetTried
+	40, // 73: argus.answertests.v1.TryPresetsResponse.questions:type_name -> argus.answertests.v1.QuestionTried
+	15, // 74: argus.answertests.v1.AnswerTestsService.PutDataset:input_type -> argus.answertests.v1.PutDatasetRequest
+	16, // 75: argus.answertests.v1.AnswerTestsService.ListDatasets:input_type -> argus.answertests.v1.ListDatasetsRequest
+	18, // 76: argus.answertests.v1.AnswerTestsService.DeleteDataset:input_type -> argus.answertests.v1.DeleteDatasetRequest
+	20, // 77: argus.answertests.v1.AnswerTestsService.PutQuestions:input_type -> argus.answertests.v1.PutQuestionsRequest
+	22, // 78: argus.answertests.v1.AnswerTestsService.ListQuestions:input_type -> argus.answertests.v1.ListQuestionsRequest
+	24, // 79: argus.answertests.v1.AnswerTestsService.DeleteQuestions:input_type -> argus.answertests.v1.DeleteQuestionsRequest
+	26, // 80: argus.answertests.v1.AnswerTestsService.Import:input_type -> argus.answertests.v1.ImportRequest
+	27, // 81: argus.answertests.v1.AnswerTestsService.StartRun:input_type -> argus.answertests.v1.StartRunRequest
+	28, // 82: argus.answertests.v1.AnswerTestsService.GetRun:input_type -> argus.answertests.v1.GetRunRequest
+	29, // 83: argus.answertests.v1.AnswerTestsService.ListRuns:input_type -> argus.answertests.v1.ListRunsRequest
+	31, // 84: argus.answertests.v1.AnswerTestsService.ListResults:input_type -> argus.answertests.v1.ListResultsRequest
+	33, // 85: argus.answertests.v1.AnswerTestsService.CancelRun:input_type -> argus.answertests.v1.CancelRunRequest
+	34, // 86: argus.answertests.v1.AnswerTestsService.CompareRuns:input_type -> argus.answertests.v1.CompareRunsRequest
+	37, // 87: argus.answertests.v1.AnswerTestsService.CorrectVerdict:input_type -> argus.answertests.v1.CorrectVerdictRequest
+	38, // 88: argus.answertests.v1.AnswerTestsService.TryPresets:input_type -> argus.answertests.v1.TryPresetsRequest
+	2,  // 89: argus.answertests.v1.AnswerTestsService.PutDataset:output_type -> argus.answertests.v1.Dataset
+	17, // 90: argus.answertests.v1.AnswerTestsService.ListDatasets:output_type -> argus.answertests.v1.ListDatasetsResponse
+	19, // 91: argus.answertests.v1.AnswerTestsService.DeleteDataset:output_type -> argus.answertests.v1.DeleteDatasetResponse
+	21, // 92: argus.answertests.v1.AnswerTestsService.PutQuestions:output_type -> argus.answertests.v1.PutQuestionsResponse
+	23, // 93: argus.answertests.v1.AnswerTestsService.ListQuestions:output_type -> argus.answertests.v1.ListQuestionsResponse
+	25, // 94: argus.answertests.v1.AnswerTestsService.DeleteQuestions:output_type -> argus.answertests.v1.DeleteQuestionsResponse
+	21, // 95: argus.answertests.v1.AnswerTestsService.Import:output_type -> argus.answertests.v1.PutQuestionsResponse
+	8,  // 96: argus.answertests.v1.AnswerTestsService.StartRun:output_type -> argus.answertests.v1.Run
+	8,  // 97: argus.answertests.v1.AnswerTestsService.GetRun:output_type -> argus.answertests.v1.Run
+	30, // 98: argus.answertests.v1.AnswerTestsService.ListRuns:output_type -> argus.answertests.v1.ListRunsResponse
+	32, // 99: argus.answertests.v1.AnswerTestsService.ListResults:output_type -> argus.answertests.v1.ListResultsResponse
+	8,  // 100: argus.answertests.v1.AnswerTestsService.CancelRun:output_type -> argus.answertests.v1.Run
+	36, // 101: argus.answertests.v1.AnswerTestsService.CompareRuns:output_type -> argus.answertests.v1.CompareRunsResponse
+	14, // 102: argus.answertests.v1.AnswerTestsService.CorrectVerdict:output_type -> argus.answertests.v1.Result
+	41, // 103: argus.answertests.v1.AnswerTestsService.TryPresets:output_type -> argus.answertests.v1.TryPresetsResponse
+	89, // [89:104] is the sub-list for method output_type
+	74, // [74:89] is the sub-list for method input_type
+	74, // [74:74] is the sub-list for extension type_name
+	74, // [74:74] is the sub-list for extension extendee
+	0,  // [0:74] is the sub-list for field type_name
 }
 
 func init() { file_argus_answertests_v1_answertests_proto_init() }
@@ -3232,7 +3586,7 @@ func file_argus_answertests_v1_answertests_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_answertests_v1_answertests_proto_rawDesc), len(file_argus_answertests_v1_answertests_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   36,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

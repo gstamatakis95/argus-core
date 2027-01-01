@@ -309,6 +309,24 @@ message Cluster {
   Rest rest = 18;
   View view = 19;  // as it was used, with the standards filled in
   repeated Piece example = 14;  // of a pattern: the text of its usual document, cut where the documents differ
+  repeated Wording wordings = 20;  // of a pattern: its largest wordings and those of the patterns near it
+  repeated Join joins = 21;        // how these would become one, the most alike first
+}
+
+// Wording is the documents that say the same word for word, apart from what varies.
+message Wording {
+  string document_id = 1;  // the newest of them
+  string title = 2;
+  string date = 3;
+  int32 documents = 4;
+  bool inside = 5;  // it is in the pattern
+}
+
+// Join makes one group of those that two wordings are in, at a distance.
+message Join {
+  int32 a = 1;  // places in wordings, counted from 0
+  int32 b = 2;
+  double distance = 3;
 }
 
 message Document {

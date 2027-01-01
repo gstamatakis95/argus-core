@@ -17,11 +17,13 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/dlclark/regexp2"
 
+	extractionv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
@@ -70,6 +72,7 @@ type DocExtraction struct {
 	Facts      []*RawFact
 	Hints      []TypeHint
 	Dropped    int
+	Pieces     int
 	Failed     int
 	Stamp      string
 }
@@ -99,7 +102,7 @@ func ExtractDocument(ctx context.Context, docs Docs, be Backend, docID string, s
 	}
 	dc := be.Prepare(ctx, chunks)
 	out := &DocExtraction{DocID: docID, SourceType: doc.SourceType, Date: doc.Date, Period: doc.Period,
-		Revision: doc.Revision, Stamp: doc.Stamp}
+		Revision: doc.Revision, Stamp: doc.Stamp, Pieces: len(chunks)}
 	names := knowledge.NamingOf(doc.Title, doc.Body, doc.About)
 	seenF := map[factKey]bool{}
 	seenM := map[[2]int]bool{}
@@ -181,14 +184,16 @@ func datedEvidence(dx *DocExtraction, f *RawFact, vf, vt string) knowledge.Span 
 // prefetch warms a caching backend in parallel: every chunk's extraction and, optionally, every grounded fact's
 // verification. The sequential pipeline then reads the answers from the backend's cache, so results do not
 // depend on timing. A no-op for a backend with one worker or none (the heuristic one).
-func prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schema *SchemaView, verify bool) {
+func prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schema *SchemaView, verify bool,
+	c *clock) {
 	n := workers(be)
 	if n <= 1 {
 		return
 	}
 	type job struct {
-		ch Chunk
-		dc map[string]any
+		ch  Chunk
+		dc  map[string]any
+		doc string
 	}
 	var jobs []job
 	for _, d := range docIDs {
@@ -198,21 +203,23 @@ func prefetch(ctx context.Context, docs Docs, be Backend, docIDs []string, schem
 		}
 		dc := be.Prepare(ctx, chunks)
 		for _, ch := range chunks {
-			jobs = append(jobs, job{ch, dc})
+			jobs = append(jobs, job{ch, dc, d})
 		}
 	}
-	check := newVerifier(ctx, be, n)
+	check := newVerifier(ctx, be, n, c)
 	defer check.wait()
 	parallel(n, len(jobs), func(i int) {
 		if cancelled(ctx) != nil {
 			return
 		}
+		start := time.Now()
 		raw, err := be.Extract(ctx, jobs[i].ch, schema, jobs[i].dc)
+		c.add(jobs[i].doc, stepRead, start)
 		if err != nil || !verify {
 			return
 		}
 		ex, _ := ground(jobs[i].ch, raw)
-		check.add(ex.Facts)
+		check.add(jobs[i].doc, ex.Facts)
 	})
 }
 
@@ -223,21 +230,24 @@ type verifier struct {
 	be   Backend
 	free chan struct{}
 	wg   sync.WaitGroup
+	c    *clock
 }
 
 // newVerifier makes a verifier that asks n times at once.
-func newVerifier(ctx context.Context, be Backend, n int) *verifier {
-	return &verifier{ctx: ctx, be: be, free: make(chan struct{}, n)}
+func newVerifier(ctx context.Context, be Backend, n int, c *clock) *verifier {
+	return &verifier{ctx: ctx, be: be, c: c, free: make(chan struct{}, n)}
 }
 
-// add lines up facts and returns at once.
-func (v *verifier) add(facts []*RawFact) {
+// add lines up facts of a document and returns at once.
+func (v *verifier) add(doc string, facts []*RawFact) {
 	for _, f := range facts {
 		v.wg.Go(func() {
 			v.free <- struct{}{}
 			defer func() { <-v.free }()
 			if cancelled(v.ctx) == nil {
+				start := time.Now()
 				_, _, _ = v.be.Verify(v.ctx, f, f.Quote)
+				v.c.add(doc, stepVerify, start)
 			}
 		})
 	}
@@ -344,12 +354,75 @@ type population struct {
 	failed     []string
 	runID      string
 	writes     []func(ctx context.Context) error
+	clock      *clock
+	doc        string // the document that is being mapped
 }
 
 // newPopulation prepares a population run over the documents, the registry's ontology and the knowledge domain.
 func newPopulation(docs Docs, reg *registry.Store, k *knowledge.Knowledge, be Backend, p PopParams) *population {
 	return &population{docs: docs, reg: reg, k: k, be: be, p: p, emb: textutil.NewLabelEmbedder(1024),
-		stats: map[string]int{}, means: map[[2]string]bool{}}
+		stats: map[string]int{}, means: map[[2]string]bool{},
+		clock: &clock{took: map[string]map[string]time.Duration{}}}
+}
+
+// The steps of reading a document whose time is kept, in order.
+const (
+	stepRead   = "read"
+	stepVerify = "verify"
+	stepMap    = "map"
+	stepWrite  = "write"
+)
+
+// clock adds up how long each step took for each document. A nil clock keeps nothing.
+type clock struct {
+	mu   sync.Mutex
+	took map[string]map[string]time.Duration
+}
+
+// add books the time since a moment.
+func (c *clock) add(doc, step string, since time.Time) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.took[doc] == nil {
+		c.took[doc] = map[string]time.Duration{}
+	}
+	c.took[doc][step] += time.Since(since)
+}
+
+// take returns the times of a document and forgets them.
+func (c *clock) take(doc string) map[string]time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.took[doc]
+	if out == nil {
+		out = map[string]time.Duration{}
+	}
+	delete(c.took, doc)
+	return out
+}
+
+// readingOf is what became of the facts of a document, from the counters of the run before and after it.
+func (pp *population) readingOf(dx *DocExtraction, before map[string]int) *extractionv1.Reading {
+	n := func(k string) int32 { return int32(pp.stats[k] - before[k]) }
+	out := &extractionv1.Reading{At: store.Now(), Reader: pp.be.Name(), Pieces: int32(dx.Pieces),
+		Read: int32(len(dx.Facts) + dx.Dropped), NotInText: int32(dx.Dropped),
+		NoPlace: n("unmapped_facts") + n("unresolved_facts"), Known: n("support_added"), Usable: n("committed"),
+		Waiting: max(0, n("queued")), Flagged: max(0, n("flagged")), Refused: n("rule_blocked")}
+	took := pp.clock.take(dx.DocID)
+	took[stepMap] -= took[stepVerify]
+	for _, step := range []string{stepRead, stepVerify, stepMap, stepWrite} {
+		out.Steps = append(out.Steps, &extractionv1.StepTime{Step: step,
+			TookMs: max(0, float64(took[step].Microseconds())/1000)})
+	}
+	return out
+}
+
+// keeper keeps what became of the facts of a document.
+type keeper interface {
+	KeepReading(ctx context.Context, id string, r *extractionv1.Reading) error
 }
 
 // inc adds to a counter of the run's stats, remembering the order keys first appeared.
@@ -452,7 +525,7 @@ func (pp *population) read(ctx context.Context, docIDs []string, view *SchemaVie
 		}
 		go func() {
 			defer close(done)
-			prefetch(ahead, pp.docs, pp.be, batches[i], view, true)
+			prefetch(ahead, pp.docs, pp.be, batches[i], view, true, pp.clock)
 		}()
 		return done
 	}
@@ -464,7 +537,9 @@ func (pp *population) read(ctx context.Context, docIDs []string, view *SchemaVie
 		}
 		ready = fetch(i + 1)
 		for _, id := range batch {
+			start := time.Now()
 			dx, err := ExtractDocument(ctx, pp.docs, pp.be, id, view)
+			pp.clock.add(id, stepRead, start)
 			if err == nil {
 				pp.inc("dropped_ungrounded", dx.Dropped)
 				err = pp.settle(ctx, dx)
@@ -488,22 +563,23 @@ func (pp *population) settle(ctx context.Context, dx *DocExtraction) error {
 	}
 	stats, keys, unmapped := maps.Clone(pp.stats), slices.Clone(pp.keys), len(pp.unmapped)
 	pp.writes = nil
+	start := time.Now()
 	if err := pp.document(ctx, dx); err != nil {
 		return err
 	}
+	pp.clock.add(dx.DocID, stepMap, start)
 	there, err := pp.docs.Hold(ctx, dx.DocID, dx.Stamp, func(ctx context.Context) error {
 		if err := pp.retimed(ctx, dx); err != nil {
 			return err
 		}
+		start := time.Now()
 		for _, write := range pp.writes {
 			if err := write(ctx); err != nil {
 				return err
 			}
 		}
-		if dx.Failed > 0 {
-			return nil
-		}
-		return pp.docs.MarkExtracted(ctx, dx.DocID, dx.Stamp)
+		pp.clock.add(dx.DocID, stepWrite, start)
+		return pp.mark(ctx, dx, stats)
 	})
 	switch {
 	case err != nil:
@@ -556,6 +632,20 @@ func (pp *population) index(o *registry.Ontology) {
 			}
 		}
 	}
+}
+
+// mark records that a document was read and what became of its facts, unless a part of it could not be read.
+func (pp *population) mark(ctx context.Context, dx *DocExtraction, before map[string]int) error {
+	if dx.Failed > 0 {
+		return nil
+	}
+	if err := pp.docs.MarkExtracted(ctx, dx.DocID, dx.Stamp); err != nil {
+		return err
+	}
+	if k, ok := pp.docs.(keeper); ok {
+		return k.KeepReading(ctx, dx.DocID, pp.readingOf(dx, before))
+	}
+	return nil
 }
 
 // trimTilde drops leading inverse markers.
@@ -922,6 +1012,7 @@ func (pp *population) unmap(docID, kind, label, context string) {
 func (pp *population) document(ctx context.Context, dx *DocExtraction) error {
 	sameTables([]*DocExtraction{dx}, pp.o)
 	tidyRefs([]*DocExtraction{dx}, func(word string) bool { return pp.mapClass(word) != "" })
+	pp.doc = dx.DocID
 	s := &docState{pp: pp, types: map[string]map[string]int{}, surface: map[string]string{}, said: map[string]bool{}}
 	pp.typesOf(dx, s)
 	plans, inferred := pp.plan(ctx, dx, s)
@@ -1793,7 +1884,9 @@ func (pp *population) validate(pl planned, p *registry.PropertyDef, sid, oid str
 // features are the signals the calibrator scores a new fact by.
 func (pp *population) features(ctx context.Context, f *RawFact, how string, violations []string, typeInferred bool,
 	tinfo map[string]any) (map[string]any, error) {
+	start := time.Now()
 	verified, vconf, err := pp.be.Verify(ctx, f, f.Quote)
+	pp.clock.add(pp.doc, stepVerify, start)
 	if err != nil {
 		return nil, err
 	}

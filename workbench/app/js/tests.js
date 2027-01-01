@@ -10,7 +10,7 @@ const mayWrite = () => can("curate")
 const author = () => ({ kind: "AUTHOR_KIND_HUMAN", id: reviewer() })
 const VERDICT = { VERDICT_RIGHT: ["right", "Right"], VERDICT_PARTLY: ["partly", "Partly right"], VERDICT_WRONG: ["wrong", "Wrong"], VERDICT_NOT_GRADED: ["open", "Not graded"] }
 const COUNTS = [["VERDICT_RIGHT", "right"], ["VERDICT_PARTLY", "partly"], ["VERDICT_WRONG", "wrong"], ["VERDICT_NOT_GRADED", "not_graded"]]
-const CHECK = { answer: "Expected answer", statement: "Must hold", fact: "Must cite", unknown: "Should not know", sparql: "Rows of the query" }
+const CHECK = { answer: "Expected answer", statement: "Must hold", fact: "Must cite", source: "Comes from", unknown: "Should not know", sparql: "Rows of the query" }
 const lines = v => v.split("\n").map(x => x.trim()).filter(Boolean)
 const running = r => r && r.state === "RUN_STATE_RUNNING"
 
@@ -25,12 +25,12 @@ function Score({ run }) {
 }
 
 // ---- writing a question ---------------------------------------------------------------------------------------------
-const BLANK = { text: "", answer: "", statements: "", facts: "", unknown: false, query: "", rows: "", as_of: "", tags: "", about: "" }
+const BLANK = { text: "", answer: "", source: "", statements: "", facts: "", unknown: false, query: "", rows: "", as_of: "", tags: "", about: "" }
 const factLine = f => [f.subject, f.property, f.value].map(x => x || "").join(" | ")
 
 function toForm(q) {
   const c = q.checks || {}
-  return { ...BLANK, id: q.id, text: q.text, answer: c.answer || "", statements: (c.statements || []).join("\n"), facts: (c.facts || []).map(factLine).join("\n"), unknown: !!c.unknown,
+  return { ...BLANK, id: q.id, text: q.text, answer: c.answer || "", source: c.source || "", statements: (c.statements || []).join("\n"), facts: (c.facts || []).map(factLine).join("\n"), unknown: !!c.unknown,
     query: c.sparql?.query || "", rows: (c.sparql?.rows || []).join("\n"), as_of: q.as_of || "", tags: (q.tags || []).join(", "), about: q.about || "" }
 }
 
@@ -41,7 +41,7 @@ function fromForm(f) {
     return { subject: p[0].trim(), property: p[1].trim(), value: p[2].trim() }
   })
   return { id: f.id, text: f.text, as_of: f.as_of, about: f.about, tags: f.tags.split(",").map(x => x.trim()).filter(Boolean),
-    checks: { answer: f.unknown ? "" : f.answer, statements: f.unknown ? [] : lines(f.statements), facts: f.unknown ? [] : facts, unknown: f.unknown,
+    checks: { answer: f.unknown ? "" : f.answer, source: f.unknown ? "" : f.source.trim(), statements: f.unknown ? [] : lines(f.statements), facts: f.unknown ? [] : facts, unknown: f.unknown,
       ...(f.query.trim() ? { sparql: { query: f.query, rows: lines(f.rows) } } : {}) } }
 }
 
@@ -52,6 +52,7 @@ function QuestionFields({ f, set, here }) {
     <label class="tick"><input type="checkbox" name="unknown" checked=${f.unknown} onChange=${on("unknown")}/> argus should say that it does not know</label>
     ${!f.unknown && html`<label>Expected answer, in your own words<textarea class="field" name="answer" rows="2" value=${f.answer} placeholder="Acme Corp is on the Summit plan." onInput=${on("answer")}></textarea><span class="help">A model reads the answer and says if it means the same.</span></label>
     <label>Facts the answer must cite, one per line<textarea class="field mono" name="facts" rows="2" value=${f.facts} placeholder="Acme Corp | subscribes to | Summit" onInput=${on("facts")}></textarea><span class="help">Checked without a model, so it is free. Leave the subject or property empty to accept any.</span></label>`}
+    ${!f.unknown && html`<label>Words of the passage that it comes from<input class="field" name="source" maxlength="600" value=${f.source} placeholder="upgraded to the Summit plan" onInput=${on("source")}/><span class="help">With it you can <a class="link" href=${href("compare")}>compare presets</a> without a model. Left empty, the first fact counts.</span></label>`}
     <details open=${!!(f.statements || f.query || f.as_of || f.tags)}><summary>More</summary><div class="stack">
       ${!f.unknown && html`<label>What must hold for the answer, one per line<textarea class="field" name="statements" rows="2" value=${f.statements} placeholder="It names the date of the change." onInput=${on("statements")}></textarea></label>`}
       <label>SPARQL query over the graph<textarea class="field mono" name="query" rows="3" value=${f.query} onInput=${on("query")}></textarea></label>
@@ -227,7 +228,7 @@ function Importer({ dataset, onClose }) {
     if (await act(() => call("Import", { dataset_id: dataset.id, filename: file.name, data: btoa(bin), author: author() }), r => `Added ${plural((r.questions || []).length, "question")}`)) onClose()
   }
   return html`<${Modal} title="Import questions" onClose=${onClose}><form class="editor tform" onSubmit=${send}>
-    <p class="small">A CSV file whose first row names the columns. Only <b>question</b> is needed, plus one thing to check: <b>answer</b>, <b>facts</b>, <b>statements</b> or <b>unknown</b>. You can also use <b>as_of</b>, <b>tags</b> and <b>about</b>. A JSON file is a list of questions.</p>
+    <p class="small">A CSV file whose first row names the columns. Only <b>question</b> is needed, plus one thing to check: <b>answer</b>, <b>facts</b>, <b>statements</b>, <b>source</b> or <b>unknown</b>. You can also use <b>as_of</b>, <b>tags</b> and <b>about</b>. A JSON file is a list of questions.</p>
     <pre class="sample">question,answer,facts,unknown
 Which plan is Acme Corp on?,Summit,Acme Corp | subscribes to | Summit,
 Who founded Acme Corp?,,,yes</pre>

@@ -78,6 +78,18 @@ type Answerer interface {
 	Check(ctx context.Context, target scope.Scope, o *pb.AskOptions) error
 }
 
+// Found is one result of a search: a passage with its text, or a fact.
+type Found = pb.Citation
+
+// Searcher searches the way Ask looks for what it answers from.
+type Searcher interface {
+	// With returns a context in which the namespace has the settings of a preset, and what a question is then searched
+	// with and given. An empty preset is the settings of now.
+	With(ctx context.Context, preset string) (context.Context, *pb.PresetTried, error)
+	// Find lists the results of one kind, fact or passage, the best first.
+	Find(ctx context.Context, text, asOf, kind string) ([]*Found, error)
+}
+
 // Querier runs a SPARQL query over the graph of the context's scope and returns its rows as text, sorted. A query that
 // does not parse is fault.ErrInvalid.
 type Querier interface {
@@ -116,6 +128,7 @@ type Service struct {
 	Answerer Answerer
 	Querier  Querier
 	Grader   Grader
+	Searcher Searcher
 
 	mu    sync.Mutex
 	swept map[string]time.Time // when lost questions of a run were last looked for
@@ -181,12 +194,14 @@ const (
 	checkFact      = "fact"
 	checkUnknown   = "unknown"
 	checkSparql    = "sparql"
+	checkSource    = "source"
 	statusNone     = "none"
 )
 
 // asks says whether a question is put to Ask: one that has only a query is not.
 func asks(c *pb.Checks) bool {
-	return c.GetUnknown() || c.GetAnswer() != "" || len(c.GetStatements()) > 0 || len(c.GetFacts()) > 0
+	return c.GetUnknown() || c.GetAnswer() != "" || len(c.GetStatements()) > 0 || len(c.GetFacts()) > 0 ||
+		c.GetSource() != ""
 }
 
 // rank orders the verdicts from good to bad, -1 for what is none.
@@ -235,7 +250,21 @@ func plainChecks(c *pb.Checks, a *pb.Answer) []*pb.CheckResult {
 		out = append(out, &pb.CheckResult{Check: checkFact, Expected: factText(f), Verdict: passed(at >= 0),
 			Reason: why})
 	}
+	if c.Source != "" {
+		ok := slices.ContainsFunc(a.Citations, func(x *pb.Citation) bool { return says(x.Text+" "+x.Quote, c.Source) })
+		why := "no source that the answer quotes says it"
+		if ok {
+			why = "a source that the answer quotes says it"
+		}
+		out = append(out, &pb.CheckResult{Check: checkSource, Expected: c.Source, Verdict: passed(ok), Reason: why})
+	}
 	return out
+}
+
+// says tells whether a text holds some words as they stand, whatever its spaces and capitals.
+func says(text, words string) bool {
+	return strings.Contains(textutil.Fold(strings.Join(strings.Fields(text), " ")),
+		textutil.Fold(strings.Join(strings.Fields(words), " ")))
 }
 
 // wordChecks gives one verdict to every check that needs a model.
@@ -822,23 +851,24 @@ func tidyChecks(c *pb.Checks) error {
 	if strings.TrimSpace(c.Answer) == "" {
 		c.Answer = ""
 	}
+	c.Source = strings.TrimSpace(c.Source)
 	return checkExpected(c)
 }
 
 // checkExpected says what is wrong with what the tidied checks of a question expect.
 func checkExpected(c *pb.Checks) error {
-	expects := c.Answer != "" || len(c.Statements) > 0 || len(c.Facts) > 0
+	expects := c.Answer != "" || len(c.Statements) > 0 || len(c.Facts) > 0 || c.Source != ""
 	if c.Unknown && expects {
 		return fault.Invalid("a question argus should not be able to answer cannot expect an answer too")
 	}
 	if !expects && !c.Unknown && c.Sparql == nil {
-		return fault.Invalid("it needs a check: an expected answer, a statement, a fact, a query, or that " +
+		return fault.Invalid("it needs a check: an expected answer, a statement, a fact, a source, a query, or that " +
 			"argus should not know")
 	}
 	if len(c.Statements) > maxStatements || len(c.Facts) > maxFacts {
 		return fault.Invalid("at most %d statements and %d facts", maxStatements, maxFacts)
 	}
-	if utf8.RuneCountInString(c.Answer+strings.Join(c.Statements, "")) > maxExpected {
+	if utf8.RuneCountInString(c.Answer+c.Source+strings.Join(c.Statements, "")) > maxExpected {
 		return fault.Invalid("what is expected has at most %d characters", maxExpected)
 	}
 	return nil
@@ -940,13 +970,17 @@ func (s *Service) Calls() []rpc.Mount {
 				m.Author = rpc.By(ctx, m.Author)
 				return s.Correct(ctx, sc.Tenant, m)
 			})),
+		rpc.Call(answertestsv1connect.AnswerTestsServiceTryPresetsProcedure, read,
+			rpc.In(func(ctx context.Context, sc scope.Scope, m *pb.TryPresetsRequest) (*pb.TryPresetsResponse, error) {
+				return s.TryPresets(scope.With(ctx, sc), m)
+			})),
 	}
 }
 
 // Reading questions from a file. A CSV file has a header row that names its columns: question (needed), answer,
-// statements, facts, unknown, as_of, tags and about. Several statements, facts or tags in one cell are on lines of
-// their own. A fact is written "subject | property | value". A JSON file is a list of questions in the shape of the
-// contract, or an object whose field questions is that list.
+// statements, facts, source, unknown, as_of, tags and about. Several statements, facts or tags in one cell are on
+// lines of their own. A fact is written "subject | property | value". A JSON file is a list of questions
+// in the shape of the contract, or an object whose field questions is that list.
 
 // maxFile is the largest file Import reads.
 const maxFile = 5 << 20
@@ -955,7 +989,7 @@ const maxFile = 5 << 20
 var columns = map[string]string{"question": "question", "query": "question", "text": "question", "answer": "answer",
 	"expected": "answer", "expected answer": "answer", "expected_answer": "answer", "statements": "statements",
 	"assertions": "statements", "facts": "facts", "unknown": "unknown", "as_of": "as_of", "as of": "as_of",
-	"tags": "tags", "about": "about"}
+	"tags": "tags", "about": "about", "source": "source", "quote": "source"}
 
 // parse reads the questions of a file. Its name says which kind it is.
 func parse(name string, data []byte) ([]*pb.Question, error) {
@@ -1010,7 +1044,7 @@ func parseCSV(data []byte) ([]*pb.Question, error) {
 		c, ok := columns[strings.ToLower(strings.TrimSpace(h))]
 		if !ok {
 			return nil, fault.Invalid("the column %q is not known. Known columns are question, answer, "+
-				"statements, facts, unknown, as_of, tags and about", h)
+				"statements, facts, source, unknown, as_of, tags and about", h)
 		}
 		at[c] = i
 	}
@@ -1042,7 +1076,7 @@ func rowQuestion(at map[string]int, row []string) (*pb.Question, error) {
 		return ""
 	}
 	q := &pb.Question{Text: cell("question"), AsOf: cell("as_of"), About: cell("about"),
-		Tags: strings.Split(cell("tags"), "\n"), Checks: &pb.Checks{Answer: cell("answer"),
+		Tags: strings.Split(cell("tags"), "\n"), Checks: &pb.Checks{Answer: cell("answer"), Source: cell("source"),
 			Statements: strings.Split(cell("statements"), "\n")}}
 	switch strings.ToLower(cell("unknown")) {
 	case "", "no", "false", "0":
@@ -2152,5 +2186,107 @@ func (s *Service) byModel(ctx context.Context, run *pb.Run, q *pb.Question, out 
 		out.checks = append(out.checks, m.Answer)
 	}
 	out.checks, out.spend = append(out.checks, m.Statements...), out.spend+m.SpendUSD
+	return nil
+}
+
+// Comparing presets: every question of a dataset is searched for with the settings of each, and what counts is at which
+// place the source of the right answer comes. A question names its source by words of the passage, or else by a fact
+// that the answer must cite. Nothing is answered and nothing is saved, so it takes moments.
+
+const (
+	mostPresets = 20  // presets that are compared at once
+	mostTried   = 100 // questions that are searched for with each
+	kindPassage = "passage"
+)
+
+// wanted is what a question looks for, empty for one that names nothing.
+func wanted(q *pb.Question) (kind, source string, is func(*Found) bool) {
+	if words := q.Checks.GetSource(); words != "" {
+		return kindPassage, words, func(x *Found) bool { return says(x.Text, words) }
+	}
+	if fs := q.Checks.GetFacts(); len(fs) > 0 {
+		return checkFact, factText(fs[0]), func(x *Found) bool { return cites(x, fs[0]) }
+	}
+	return "", "", nil
+}
+
+// TryPresets compares presets with the questions of a dataset.
+func (s *Service) TryPresets(ctx context.Context, m *pb.TryPresetsRequest) (_ *pb.TryPresetsResponse, err error) {
+	ctx, done := telemetry.Work(ctx, "answertests", "presets")
+	defer func() { done(err) }()
+	if len(m.Presets) == 0 || len(m.Presets) > mostPresets {
+		return nil, fault.Invalid("name 1 to %d presets, an empty name for the settings of now", mostPresets)
+	}
+	out := &pb.TryPresetsResponse{}
+	qs, err := s.triable(ctx, m.DatasetId, out)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range m.Presets {
+		with, tried, err := s.Searcher.With(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		start := time.Now()
+		for i, q := range qs {
+			if err := s.try(with, q, out.Questions[i], tried); err != nil {
+				return nil, err
+			}
+		}
+		if tried.Found > 0 {
+			tried.MeanPlace /= float64(tried.Found)
+		}
+		tried.Preset, tried.TookMs = name, float64(time.Since(start).Microseconds())/1000
+		out.Presets = append(out.Presets, tried)
+	}
+	return out, nil
+}
+
+// triable are the questions of a dataset that name what to look for, and out gets a line for each.
+func (s *Service) triable(ctx context.Context, id string, out *pb.TryPresetsResponse) ([]*pb.Question, error) {
+	if id == "" {
+		return nil, nil
+	}
+	all, _, err := s.Questions(ctx, scope.Of(ctx).Tenant, id)
+	if err != nil {
+		return nil, err
+	}
+	var qs []*pb.Question
+	for _, q := range all {
+		kind, source, is := wanted(q)
+		switch {
+		case is == nil:
+			out.WithoutSource++
+		case len(qs) == mostTried:
+			out.LeftOut++
+		default:
+			qs = append(qs, q)
+			out.Questions = append(out.Questions, &pb.QuestionTried{Id: q.Id, Text: q.Text, Source: source, Kind: kind})
+		}
+	}
+	return qs, nil
+}
+
+// try searches for one question and books the place of its source.
+func (s *Service) try(ctx context.Context, q *pb.Question, line *pb.QuestionTried, tried *pb.PresetTried) error {
+	kind, _, is := wanted(q)
+	got, err := s.Searcher.Find(ctx, q.Text, q.AsOf, kind)
+	if err != nil {
+		return err
+	}
+	place := int32(slices.IndexFunc(got, is) + 1)
+	line.Places = append(line.Places, place)
+	if place == 0 {
+		return nil
+	}
+	tried.Found++
+	tried.MeanPlace += float64(place)
+	given := tried.Passages
+	if kind == checkFact {
+		given = tried.Facts
+	}
+	if place <= given {
+		tried.Given++
+	}
 	return nil
 }

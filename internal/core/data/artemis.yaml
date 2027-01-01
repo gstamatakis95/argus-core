@@ -486,6 +486,12 @@ tests:
     - {text: "Who is the administrator of NASA?", checks: {facts: [{subject: NASA, property: administrator, value: Jared Isaacman}]}, tags: [people]}
     - {text: "Who was the administrator of NASA in 2022?", checks: {facts: [{subject: NASA, property: administrator, value: Bill Nelson}]}, tags: [people, time]}
     - {text: "Who is the president of France?", checks: {unknown: true}, tags: [nothing to find]}
+    - {text: "Why was the launch of Artemis II delayed?", checks: {source: "the flow of helium to the rocket"}, tags: [source]}
+    - {text: "Where is the core stage built?", checks: {source: "Michoud Assembly Facility"}, tags: [source]}
+    - {text: "What is the barge that carries the core stage?", checks: {source: "Pegasus barge"}, tags: [source]}
+    - {text: "How far did Orion travel beyond the Moon?", checks: {source: "40,000 miles beyond the Moon"}, tags: [source]}
+    - {text: "What does AstroRad protect against?", checks: {source: "AstroRad"}, tags: [source]}
+    - {text: "Which ship took part in the recovery test in March 2025?", checks: {source: "USS Somerset"}, tags: [source]}
 
 
 # The stops go by the headings of the guide to every feature, and "shows" names its features. Each feature of the guide
@@ -762,9 +768,24 @@ tour:
     shows: ["Progress, trust and history"]
   - part: Keep it right
     title: Test the answers
-    text: Six questions with what is right. Run them again after you changed something.
+    text: Twelve questions with what is right. Rules answer from facts alone, so some that rest on a passage fail until a model helps.
     open: {view: tests}
     shows: [Answer tests]
+  - part: Keep it right
+    title: See why an answer was found
+    text: Each step of the search, with what it found and where the right source came. Change a setting and look again.
+    open: {view: explain, query: {q: "Why was the launch of Artemis II delayed?", src: the flow of helium to the rocket}}
+    shows: [Explain]
+  - part: Keep it right
+    title: See every step on one page
+    text: From a file to an answer, with who does each step and how careful it is. Press a stage to see its settings.
+    open: {view: pipeline}
+    shows: [The pipeline]
+  - part: Keep it right
+    title: Try other settings on twelve questions
+    text: Two presets search the same questions. Each line shows where the right source came with one and with the other.
+    open: {view: compare}
+    shows: [Presets]
   - part: Keep it right
     title: Say what matters to you
     text: What the models are told about these documents, in plain words. Nothing is sent here, since models are off.

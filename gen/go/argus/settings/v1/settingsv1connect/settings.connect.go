@@ -57,6 +57,21 @@ const (
 	// SettingsServiceSetGuidanceProcedure is the fully-qualified name of the SettingsService's
 	// SetGuidance RPC.
 	SettingsServiceSetGuidanceProcedure = "/argus.settings.v1.SettingsService/SetGuidance"
+	// SettingsServiceListAlgorithmsProcedure is the fully-qualified name of the SettingsService's
+	// ListAlgorithms RPC.
+	SettingsServiceListAlgorithmsProcedure = "/argus.settings.v1.SettingsService/ListAlgorithms"
+	// SettingsServiceListPresetsProcedure is the fully-qualified name of the SettingsService's
+	// ListPresets RPC.
+	SettingsServiceListPresetsProcedure = "/argus.settings.v1.SettingsService/ListPresets"
+	// SettingsServicePutPresetProcedure is the fully-qualified name of the SettingsService's PutPreset
+	// RPC.
+	SettingsServicePutPresetProcedure = "/argus.settings.v1.SettingsService/PutPreset"
+	// SettingsServiceDeletePresetProcedure is the fully-qualified name of the SettingsService's
+	// DeletePreset RPC.
+	SettingsServiceDeletePresetProcedure = "/argus.settings.v1.SettingsService/DeletePreset"
+	// SettingsServiceLoadPresetProcedure is the fully-qualified name of the SettingsService's
+	// LoadPreset RPC.
+	SettingsServiceLoadPresetProcedure = "/argus.settings.v1.SettingsService/LoadPreset"
 )
 
 // SettingsServiceClient is a client for the argus.settings.v1.SettingsService service.
@@ -68,6 +83,11 @@ type SettingsServiceClient interface {
 	GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
 	PreviewGuidance(context.Context, *connect.Request[v1.PreviewGuidanceRequest]) (*connect.Response[v1.PreviewGuidanceResponse], error)
 	SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
+	ListAlgorithms(context.Context, *connect.Request[v1.ListAlgorithmsRequest]) (*connect.Response[v1.ListAlgorithmsResponse], error)
+	ListPresets(context.Context, *connect.Request[v1.ListPresetsRequest]) (*connect.Response[v1.ListPresetsResponse], error)
+	PutPreset(context.Context, *connect.Request[v1.PutPresetRequest]) (*connect.Response[v1.Preset], error)
+	DeletePreset(context.Context, *connect.Request[v1.DeletePresetRequest]) (*connect.Response[v1.DeletePresetResponse], error)
+	LoadPreset(context.Context, *connect.Request[v1.LoadPresetRequest]) (*connect.Response[v1.GetResponse], error)
 }
 
 // NewSettingsServiceClient constructs a client for the argus.settings.v1.SettingsService service.
@@ -123,6 +143,36 @@ func NewSettingsServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(settingsServiceMethods.ByName("SetGuidance")),
 			connect.WithClientOptions(opts...),
 		),
+		listAlgorithms: connect.NewClient[v1.ListAlgorithmsRequest, v1.ListAlgorithmsResponse](
+			httpClient,
+			baseURL+SettingsServiceListAlgorithmsProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("ListAlgorithms")),
+			connect.WithClientOptions(opts...),
+		),
+		listPresets: connect.NewClient[v1.ListPresetsRequest, v1.ListPresetsResponse](
+			httpClient,
+			baseURL+SettingsServiceListPresetsProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("ListPresets")),
+			connect.WithClientOptions(opts...),
+		),
+		putPreset: connect.NewClient[v1.PutPresetRequest, v1.Preset](
+			httpClient,
+			baseURL+SettingsServicePutPresetProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("PutPreset")),
+			connect.WithClientOptions(opts...),
+		),
+		deletePreset: connect.NewClient[v1.DeletePresetRequest, v1.DeletePresetResponse](
+			httpClient,
+			baseURL+SettingsServiceDeletePresetProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("DeletePreset")),
+			connect.WithClientOptions(opts...),
+		),
+		loadPreset: connect.NewClient[v1.LoadPresetRequest, v1.GetResponse](
+			httpClient,
+			baseURL+SettingsServiceLoadPresetProcedure,
+			connect.WithSchema(settingsServiceMethods.ByName("LoadPreset")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -135,6 +185,11 @@ type settingsServiceClient struct {
 	getGuidance     *connect.Client[v1.GetGuidanceRequest, v1.GetGuidanceResponse]
 	previewGuidance *connect.Client[v1.PreviewGuidanceRequest, v1.PreviewGuidanceResponse]
 	setGuidance     *connect.Client[v1.SetGuidanceRequest, v1.GetGuidanceResponse]
+	listAlgorithms  *connect.Client[v1.ListAlgorithmsRequest, v1.ListAlgorithmsResponse]
+	listPresets     *connect.Client[v1.ListPresetsRequest, v1.ListPresetsResponse]
+	putPreset       *connect.Client[v1.PutPresetRequest, v1.Preset]
+	deletePreset    *connect.Client[v1.DeletePresetRequest, v1.DeletePresetResponse]
+	loadPreset      *connect.Client[v1.LoadPresetRequest, v1.GetResponse]
 }
 
 // Get calls argus.settings.v1.SettingsService.Get.
@@ -172,6 +227,31 @@ func (c *settingsServiceClient) SetGuidance(ctx context.Context, req *connect.Re
 	return c.setGuidance.CallUnary(ctx, req)
 }
 
+// ListAlgorithms calls argus.settings.v1.SettingsService.ListAlgorithms.
+func (c *settingsServiceClient) ListAlgorithms(ctx context.Context, req *connect.Request[v1.ListAlgorithmsRequest]) (*connect.Response[v1.ListAlgorithmsResponse], error) {
+	return c.listAlgorithms.CallUnary(ctx, req)
+}
+
+// ListPresets calls argus.settings.v1.SettingsService.ListPresets.
+func (c *settingsServiceClient) ListPresets(ctx context.Context, req *connect.Request[v1.ListPresetsRequest]) (*connect.Response[v1.ListPresetsResponse], error) {
+	return c.listPresets.CallUnary(ctx, req)
+}
+
+// PutPreset calls argus.settings.v1.SettingsService.PutPreset.
+func (c *settingsServiceClient) PutPreset(ctx context.Context, req *connect.Request[v1.PutPresetRequest]) (*connect.Response[v1.Preset], error) {
+	return c.putPreset.CallUnary(ctx, req)
+}
+
+// DeletePreset calls argus.settings.v1.SettingsService.DeletePreset.
+func (c *settingsServiceClient) DeletePreset(ctx context.Context, req *connect.Request[v1.DeletePresetRequest]) (*connect.Response[v1.DeletePresetResponse], error) {
+	return c.deletePreset.CallUnary(ctx, req)
+}
+
+// LoadPreset calls argus.settings.v1.SettingsService.LoadPreset.
+func (c *settingsServiceClient) LoadPreset(ctx context.Context, req *connect.Request[v1.LoadPresetRequest]) (*connect.Response[v1.GetResponse], error) {
+	return c.loadPreset.CallUnary(ctx, req)
+}
+
 // SettingsServiceHandler is an implementation of the argus.settings.v1.SettingsService service.
 type SettingsServiceHandler interface {
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
@@ -181,6 +261,11 @@ type SettingsServiceHandler interface {
 	GetGuidance(context.Context, *connect.Request[v1.GetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
 	PreviewGuidance(context.Context, *connect.Request[v1.PreviewGuidanceRequest]) (*connect.Response[v1.PreviewGuidanceResponse], error)
 	SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error)
+	ListAlgorithms(context.Context, *connect.Request[v1.ListAlgorithmsRequest]) (*connect.Response[v1.ListAlgorithmsResponse], error)
+	ListPresets(context.Context, *connect.Request[v1.ListPresetsRequest]) (*connect.Response[v1.ListPresetsResponse], error)
+	PutPreset(context.Context, *connect.Request[v1.PutPresetRequest]) (*connect.Response[v1.Preset], error)
+	DeletePreset(context.Context, *connect.Request[v1.DeletePresetRequest]) (*connect.Response[v1.DeletePresetResponse], error)
+	LoadPreset(context.Context, *connect.Request[v1.LoadPresetRequest]) (*connect.Response[v1.GetResponse], error)
 }
 
 // NewSettingsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -232,6 +317,36 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 		connect.WithSchema(settingsServiceMethods.ByName("SetGuidance")),
 		connect.WithHandlerOptions(opts...),
 	)
+	settingsServiceListAlgorithmsHandler := connect.NewUnaryHandler(
+		SettingsServiceListAlgorithmsProcedure,
+		svc.ListAlgorithms,
+		connect.WithSchema(settingsServiceMethods.ByName("ListAlgorithms")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceListPresetsHandler := connect.NewUnaryHandler(
+		SettingsServiceListPresetsProcedure,
+		svc.ListPresets,
+		connect.WithSchema(settingsServiceMethods.ByName("ListPresets")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServicePutPresetHandler := connect.NewUnaryHandler(
+		SettingsServicePutPresetProcedure,
+		svc.PutPreset,
+		connect.WithSchema(settingsServiceMethods.ByName("PutPreset")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceDeletePresetHandler := connect.NewUnaryHandler(
+		SettingsServiceDeletePresetProcedure,
+		svc.DeletePreset,
+		connect.WithSchema(settingsServiceMethods.ByName("DeletePreset")),
+		connect.WithHandlerOptions(opts...),
+	)
+	settingsServiceLoadPresetHandler := connect.NewUnaryHandler(
+		SettingsServiceLoadPresetProcedure,
+		svc.LoadPreset,
+		connect.WithSchema(settingsServiceMethods.ByName("LoadPreset")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.settings.v1.SettingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SettingsServiceGetProcedure:
@@ -248,6 +363,16 @@ func NewSettingsServiceHandler(svc SettingsServiceHandler, opts ...connect.Handl
 			settingsServicePreviewGuidanceHandler.ServeHTTP(w, r)
 		case SettingsServiceSetGuidanceProcedure:
 			settingsServiceSetGuidanceHandler.ServeHTTP(w, r)
+		case SettingsServiceListAlgorithmsProcedure:
+			settingsServiceListAlgorithmsHandler.ServeHTTP(w, r)
+		case SettingsServiceListPresetsProcedure:
+			settingsServiceListPresetsHandler.ServeHTTP(w, r)
+		case SettingsServicePutPresetProcedure:
+			settingsServicePutPresetHandler.ServeHTTP(w, r)
+		case SettingsServiceDeletePresetProcedure:
+			settingsServiceDeletePresetHandler.ServeHTTP(w, r)
+		case SettingsServiceLoadPresetProcedure:
+			settingsServiceLoadPresetHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -283,4 +408,24 @@ func (UnimplementedSettingsServiceHandler) PreviewGuidance(context.Context, *con
 
 func (UnimplementedSettingsServiceHandler) SetGuidance(context.Context, *connect.Request[v1.SetGuidanceRequest]) (*connect.Response[v1.GetGuidanceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.SetGuidance is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) ListAlgorithms(context.Context, *connect.Request[v1.ListAlgorithmsRequest]) (*connect.Response[v1.ListAlgorithmsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.ListAlgorithms is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) ListPresets(context.Context, *connect.Request[v1.ListPresetsRequest]) (*connect.Response[v1.ListPresetsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.ListPresets is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) PutPreset(context.Context, *connect.Request[v1.PutPresetRequest]) (*connect.Response[v1.Preset], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.PutPreset is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) DeletePreset(context.Context, *connect.Request[v1.DeletePresetRequest]) (*connect.Response[v1.DeletePresetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.DeletePreset is not implemented"))
+}
+
+func (UnimplementedSettingsServiceHandler) LoadPreset(context.Context, *connect.Request[v1.LoadPresetRequest]) (*connect.Response[v1.GetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.settings.v1.SettingsService.LoadPreset is not implemented"))
 }

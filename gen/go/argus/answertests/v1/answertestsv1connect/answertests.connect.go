@@ -83,6 +83,9 @@ const (
 	// AnswerTestsServiceCorrectVerdictProcedure is the fully-qualified name of the AnswerTestsService's
 	// CorrectVerdict RPC.
 	AnswerTestsServiceCorrectVerdictProcedure = "/argus.answertests.v1.AnswerTestsService/CorrectVerdict"
+	// AnswerTestsServiceTryPresetsProcedure is the fully-qualified name of the AnswerTestsService's
+	// TryPresets RPC.
+	AnswerTestsServiceTryPresetsProcedure = "/argus.answertests.v1.AnswerTestsService/TryPresets"
 )
 
 // AnswerTestsServiceClient is a client for the argus.answertests.v1.AnswerTestsService service.
@@ -110,6 +113,9 @@ type AnswerTestsServiceClient interface {
 	CompareRuns(context.Context, *connect.Request[v1.CompareRunsRequest]) (*connect.Response[v1.CompareRunsResponse], error)
 	// CorrectVerdict puts a person's verdict in place of the graded one. An unspecified verdict takes it back.
 	CorrectVerdict(context.Context, *connect.Request[v1.CorrectVerdictRequest]) (*connect.Response[v1.Result], error)
+	// TryPresets searches for every question of a dataset with the settings of each preset, and says at which place the
+	// source of the right answer comes. It calls no model that writes and saves nothing.
+	TryPresets(context.Context, *connect.Request[v1.TryPresetsRequest]) (*connect.Response[v1.TryPresetsResponse], error)
 }
 
 // NewAnswerTestsServiceClient constructs a client for the argus.answertests.v1.AnswerTestsService
@@ -207,6 +213,12 @@ func NewAnswerTestsServiceClient(httpClient connect.HTTPClient, baseURL string, 
 			connect.WithSchema(answerTestsServiceMethods.ByName("CorrectVerdict")),
 			connect.WithClientOptions(opts...),
 		),
+		tryPresets: connect.NewClient[v1.TryPresetsRequest, v1.TryPresetsResponse](
+			httpClient,
+			baseURL+AnswerTestsServiceTryPresetsProcedure,
+			connect.WithSchema(answerTestsServiceMethods.ByName("TryPresets")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -226,6 +238,7 @@ type answerTestsServiceClient struct {
 	cancelRun       *connect.Client[v1.CancelRunRequest, v1.Run]
 	compareRuns     *connect.Client[v1.CompareRunsRequest, v1.CompareRunsResponse]
 	correctVerdict  *connect.Client[v1.CorrectVerdictRequest, v1.Result]
+	tryPresets      *connect.Client[v1.TryPresetsRequest, v1.TryPresetsResponse]
 }
 
 // PutDataset calls argus.answertests.v1.AnswerTestsService.PutDataset.
@@ -298,6 +311,11 @@ func (c *answerTestsServiceClient) CorrectVerdict(ctx context.Context, req *conn
 	return c.correctVerdict.CallUnary(ctx, req)
 }
 
+// TryPresets calls argus.answertests.v1.AnswerTestsService.TryPresets.
+func (c *answerTestsServiceClient) TryPresets(ctx context.Context, req *connect.Request[v1.TryPresetsRequest]) (*connect.Response[v1.TryPresetsResponse], error) {
+	return c.tryPresets.CallUnary(ctx, req)
+}
+
 // AnswerTestsServiceHandler is an implementation of the argus.answertests.v1.AnswerTestsService
 // service.
 type AnswerTestsServiceHandler interface {
@@ -324,6 +342,9 @@ type AnswerTestsServiceHandler interface {
 	CompareRuns(context.Context, *connect.Request[v1.CompareRunsRequest]) (*connect.Response[v1.CompareRunsResponse], error)
 	// CorrectVerdict puts a person's verdict in place of the graded one. An unspecified verdict takes it back.
 	CorrectVerdict(context.Context, *connect.Request[v1.CorrectVerdictRequest]) (*connect.Response[v1.Result], error)
+	// TryPresets searches for every question of a dataset with the settings of each preset, and says at which place the
+	// source of the right answer comes. It calls no model that writes and saves nothing.
+	TryPresets(context.Context, *connect.Request[v1.TryPresetsRequest]) (*connect.Response[v1.TryPresetsResponse], error)
 }
 
 // NewAnswerTestsServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -417,6 +438,12 @@ func NewAnswerTestsServiceHandler(svc AnswerTestsServiceHandler, opts ...connect
 		connect.WithSchema(answerTestsServiceMethods.ByName("CorrectVerdict")),
 		connect.WithHandlerOptions(opts...),
 	)
+	answerTestsServiceTryPresetsHandler := connect.NewUnaryHandler(
+		AnswerTestsServiceTryPresetsProcedure,
+		svc.TryPresets,
+		connect.WithSchema(answerTestsServiceMethods.ByName("TryPresets")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.answertests.v1.AnswerTestsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AnswerTestsServicePutDatasetProcedure:
@@ -447,6 +474,8 @@ func NewAnswerTestsServiceHandler(svc AnswerTestsServiceHandler, opts ...connect
 			answerTestsServiceCompareRunsHandler.ServeHTTP(w, r)
 		case AnswerTestsServiceCorrectVerdictProcedure:
 			answerTestsServiceCorrectVerdictHandler.ServeHTTP(w, r)
+		case AnswerTestsServiceTryPresetsProcedure:
+			answerTestsServiceTryPresetsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -510,4 +539,8 @@ func (UnimplementedAnswerTestsServiceHandler) CompareRuns(context.Context, *conn
 
 func (UnimplementedAnswerTestsServiceHandler) CorrectVerdict(context.Context, *connect.Request[v1.CorrectVerdictRequest]) (*connect.Response[v1.Result], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.answertests.v1.AnswerTestsService.CorrectVerdict is not implemented"))
+}
+
+func (UnimplementedAnswerTestsServiceHandler) TryPresets(context.Context, *connect.Request[v1.TryPresetsRequest]) (*connect.Response[v1.TryPresetsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.answertests.v1.AnswerTestsService.TryPresets is not implemented"))
 }

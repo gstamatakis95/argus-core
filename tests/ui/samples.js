@@ -89,7 +89,8 @@ async function main() {
     "Give a part a place of its own": /They move into a namespace of their own/, "Vote on a change": /Lena Fischer/,
     "Join a discussion": /Tomás Ortiz/, "Agree on the words": /The person at the head of a space agency/,
     "See what changed": /low Earth orbit/, "Let something happen by itself": /Note each new launch date[^]*[1-9]\d* runs?/,
-    "See how much is checked": /facts checked by a person/, "See how far to trust the rest": /verdicts taken in/, "Test the answers": /6 right/,
+    "See how much is checked": /facts checked by a person/, "See how far to trust the rest": /verdicts taken in/, "Test the answers": /7 right/,
+    "See why an answer was found": /The source is \d+/, "See every step on one page": /Everything is standard/, "Try other settings on twelve questions": /sources given/,
     "Say what matters to you": /What this is about[^]*yours added/, "Take something back": /Maria Keller/, "Compare two versions": /follows pattern new property/,
     "Connect your agent": /Where does it run/,
   }

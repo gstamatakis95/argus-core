@@ -186,6 +186,7 @@ type neighbour struct {
 
 // Resolver finds and acts on duplicate entities.
 type Resolver struct {
+	floor   float64 // the lowest score that Wider asked for, 0 for none
 	k       *Knowledge
 	p       ResParams
 	o       Ontology
@@ -577,12 +578,20 @@ func (r *Resolver) scoreBlock(ids []string, seen map[[2]string]bool, out []*Cand
 				continue
 			}
 			seen[pairKey(x, y)] = true
-			if ev := r.score(r.ents[x], r.ents[y]); ev != nil && (ev.Score >= r.p.Suggest || ev.KeyEqual) {
+			if ev := r.score(r.ents[x], r.ents[y]); ev != nil && (ev.Score >= r.least() || ev.KeyEqual) {
 				out = append(out, ev)
 			}
 		}
 	}
 	return out
+}
+
+// least is the lowest score of a pair that is listed.
+func (r *Resolver) least() float64 {
+	if r.floor > 0 {
+		return min(r.floor, r.p.Suggest)
+	}
+	return r.p.Suggest
 }
 
 // blockTokens are the tokens an entity is blocked under: its name words, its acronym and its key values.
@@ -605,8 +614,20 @@ func (r *Resolver) blockTokens(e store.Row) []string {
 	return basic.SortedKeys(toks)
 }
 
-// Decision says what to do with a scored pair: merge, suggest or skip.
+// Wider lists the candidates of a matcher, and below them the pairs that it leaves apart, down to a score. A matcher
+// that cannot tell about those lists its candidates.
+func Wider(ctx context.Context, m Matcher, from float64) ([]*Candidate, error) {
+	if r, ok := m.(*Resolver); ok && from > 0 {
+		r.floor = from
+	}
+	return m.Candidates(ctx)
+}
+
+// Decision says what to do with a scored pair: merge, suggest or skip. A pair that only Wider lists is apart.
 func (r *Resolver) Decision(ev *Candidate) string {
+	if ev.Score < r.p.Suggest && !ev.KeyEqual {
+		return "apart"
+	}
 	a, b := r.ents[ev.A], r.ents[ev.B]
 	strong := ev.KeyEqual || (ev.Name >= r.p.MergeName && ev.Context >= r.p.MergeContext)
 	if len(ev.Vetoes) > 0 {

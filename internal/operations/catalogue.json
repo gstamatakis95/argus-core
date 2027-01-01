@@ -126,6 +126,12 @@
      "reads": true
     },
     {
+     "name": "get_document_reading",
+     "at": "argus.extraction.v1.ExtractionService/GetReading",
+     "does": "What became of the facts of one document when it was read: how many were read, had no quote in the text, fit no class or property, were known already, are usable or wait for a person, and how long each step took.",
+     "reads": true
+    },
+    {
      "name": "preview_evidence",
      "at": "argus.extraction.v1.ExtractionService/PreviewEvidence",
      "does": "How much speaks for each class and property, and for the words that have no place in the ontology yet, and which of them have enough. With evidence (examples, documents, pairs, link_pairs, document_share) it shows what those limits would mean, and saves nothing. Save them under evidence with change_settings.",
@@ -2066,6 +2072,12 @@
      "reads": true
     },
     {
+     "name": "try_presets",
+     "at": "argus.answertests.v1.AnswerTestsService/TryPresets",
+     "does": "Search for every question of a dataset with the settings of each preset, and say at which place the source of the right answer comes. An empty preset is the settings of now. It asks no model for an answer and saves nothing.",
+     "reads": true
+    },
+    {
      "name": "correct_test_verdict",
      "at": "argus.answertests.v1.AnswerTestsService/CorrectVerdict",
      "does": "Put your verdict in place of the graded one.",
@@ -2179,6 +2191,36 @@
      "undo": "Set the earlier text again. get_guidance shows it as own."
     },
     {
+     "name": "list_algorithms",
+     "at": "argus.settings.v1.SettingsService/ListAlgorithms",
+     "does": "The algorithms that each stage of the work can run, with their parameters. Choose one under algorithms in the settings.",
+     "reads": true
+    },
+    {
+     "name": "list_presets",
+     "at": "argus.settings.v1.SettingsService/ListPresets",
+     "does": "The presets of the workspace: settings of some parts of the work under a name. changes names what loading each would change here.",
+     "reads": true
+    },
+    {
+     "name": "save_preset",
+     "at": "argus.settings.v1.SettingsService/PutPreset",
+     "does": "Save the settings of now as a preset, for the parts asking, reading and grouping, or those given in settings. A preset of the same name is replaced. Models, limits and guidance are not in it.",
+     "undo": "Delete it with delete_preset. What a replaced one held is gone."
+    },
+    {
+     "name": "delete_preset",
+     "at": "argus.settings.v1.SettingsService/DeletePreset",
+     "does": "Delete a preset. Namespaces that loaded it keep their settings.",
+     "undo": "It cannot be undone. Save it again instead."
+    },
+    {
+     "name": "load_preset",
+     "at": "argus.settings.v1.SettingsService/LoadPreset",
+     "does": "Give the namespace the settings of a preset.",
+     "undo": "Set the earlier settings again. list_settings_versions has them."
+    },
+    {
      "name": "list_model_providers",
      "at": "argus.llmgateway.v1.LLMGatewayService/Providers",
      "does": "The model providers that are registered, with the models and the settings of each. own marks those of this workspace. Keys are never shown.",
@@ -2206,6 +2248,12 @@
      "name": "get_model_spend",
      "at": "argus.llmgateway.v1.LLMGatewayService/Spend",
      "does": "What models cost, by step, by model and by provider, and the cap.",
+     "reads": true
+    },
+    {
+     "name": "get_model_tokens",
+     "at": "argus.llmgateway.v1.LLMGatewayService/Tokens",
+     "does": "How many calls and tokens each step asked of models since a moment, this month when none is given.",
      "reads": true
     },
     {

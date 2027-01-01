@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db/mem"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/expr"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
@@ -70,6 +72,7 @@ func (h *Handler) Calls() []rpc.Mount {
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceDeleteProviderProcedure, manage, h.DeleteProvider),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceModelsProcedure, see, h.Models),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceSpendProcedure, see, h.Spend),
+		rpc.Call(llmgatewayv1connect.LLMGatewayServiceTokensProcedure, see, h.Tokens),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceLimitsProcedure, see, h.Limits),
 		rpc.Call(llmgatewayv1connect.LLMGatewayServiceSetLimitsProcedure, manage, h.SetLimits),
 	}
@@ -170,6 +173,32 @@ func (h *Handler) Spend(ctx context.Context, m *gatewayv1.SpendRequest) (*gatewa
 	return out, nil
 }
 
+// Tokens reports what each step asked of models in the caller's scope.
+func (h *Handler) Tokens(ctx context.Context, m *gatewayv1.TokensRequest) (*gatewayv1.TokensResponse, error) {
+	ctx, _ = withScope(ctx, &gatewayv1.CallContext{Scope: m.GetScope()})
+	since := capStart("", time.Now())
+	if m.GetSince() != "" {
+		var err error
+		if since, err = time.Parse(time.RFC3339, m.GetSince()); err != nil {
+			return nil, fault.Invalid("since is an instant such as 2027-01-01T00:00:00Z, not %q", m.GetSince())
+		}
+	}
+	out := &gatewayv1.TokensResponse{Since: since.UTC().Format(time.RFC3339)}
+	if h.Ledger == nil {
+		return out, nil
+	}
+	by, err := h.Ledger.Tokens(ctx, since)
+	if err != nil {
+		return nil, llmgateway.CodeOf(err)
+	}
+	for _, step := range slices.Sorted(maps.Keys(by)) {
+		t := by[step]
+		out.Steps = append(out.Steps, &gatewayv1.StepTokens{Step: step, Calls: t.Calls, InputTokens: t.InputTokens,
+			OutputTokens: t.OutputTokens})
+	}
+	return out, nil
+}
+
 // withScope puts the call's scope on both the context and the call context: the context's scope (set by the
 // interceptor) wins, else the request's.
 func withScope(ctx context.Context, cc *gatewayv1.CallContext) (context.Context, *gatewayv1.CallContext) {
@@ -201,6 +230,8 @@ type Ledger interface {
 	llmgateway.Ledger
 	Spend(ctx context.Context, runID string) (*gatewayv1.SpendResponse, error)
 	Totals(ctx context.Context) (Totals, error)
+	// Tokens sums the scope's calls since a moment by step, without their cost.
+	Tokens(ctx context.Context, since time.Time) (map[string]Totals, error)
 }
 
 // Totals are the answered calls of a scope, with their tokens and cost.
@@ -242,6 +273,7 @@ type entry struct {
 	provider string
 	cost     float64
 	in       int64
+	cached   int64
 	out      int64
 }
 
@@ -308,7 +340,8 @@ func (m *memoryLedger) Add(ctx context.Context, call *llmgateway.Call) error {
 	defer m.mu.Unlock()
 	m.entries = append(m.entries, entry{at: time.Now(), scope: scopeOf(ctx, call.Context), run: call.Context.GetRunId(),
 		step: call.Context.GetStep(), model: call.Model, provider: call.Provider, cost: call.Usage.GetCostUsd(),
-		in: int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
+		cached: int64(call.Usage.GetCacheReadTokens() + call.Usage.GetCacheWriteTokens()),
+		in:     int64(call.Usage.GetInputTokens()), out: int64(call.Usage.GetOutputTokens())})
 	m.holds.End(keyOf(ctx, call.Context), call.Hold)
 	return nil
 }
@@ -328,6 +361,21 @@ func (m *memoryLedger) Spend(ctx context.Context, runID string) (*gatewayv1.Spen
 		out.ByStep[e.step] += e.cost
 		out.ByModel[e.model] += e.cost
 		out.ByProvider[e.provider] += e.cost
+	}
+	return out, nil
+}
+
+// Tokens sums the scope's calls since a moment by step.
+func (m *memoryLedger) Tokens(ctx context.Context, since time.Time) (map[string]Totals, error) {
+	s, out := scopeOf(ctx, nil), map[string]Totals{}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.entries {
+		if e.scope == s && !e.at.Before(since) {
+			t := out[e.step]
+			out[e.step] = Totals{Calls: t.Calls + 1, InputTokens: t.InputTokens + e.in + e.cached,
+				OutputTokens: t.OutputTokens + e.out}
+		}
 	}
 	return out, nil
 }
@@ -502,6 +550,22 @@ func (l dbLedger) Spend(ctx context.Context, runID string) (*gatewayv1.SpendResp
 			out.ByStep[g.Keys[0].(string)] += cost
 			out.ByModel[g.Keys[1].(string)] += cost
 			out.ByProvider[g.Keys[2].(string)] += cost
+		}
+		return err
+	})
+	return out, err
+}
+
+// Tokens sums the scope's calls since a moment by step.
+func (l dbLedger) Tokens(ctx context.Context, since time.Time) (map[string]Totals, error) {
+	out := map[string]Totals{}
+	err := l.DB.InTx(ctx, scopeOf(ctx, nil), func(ctx context.Context, tx db.Tx) error {
+		sum := func(col string) db.Agg { return db.Agg{Fn: "sum", Col: col} }
+		got, err := tx.Aggregate(ctx, spend, expr.Ge("at", since), []string{"step"}, db.Agg{Fn: "count"},
+			sum("input_tokens"), sum("cache_read_tokens"), sum("cache_write_tokens"), sum("output_tokens"))
+		for _, g := range got {
+			n := func(i int) int64 { return g.Aggs[i].(int64) }
+			out[g.Keys[0].(string)] = Totals{Calls: n(0), InputTokens: n(1) + n(2) + n(3), OutputTokens: n(4)}
 		}
 		return err
 	})

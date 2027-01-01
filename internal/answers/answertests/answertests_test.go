@@ -613,3 +613,63 @@ func TestGrade(t *testing.T) {
 		t.Fatalf("a missing verdict %v %v", got, err)
 	}
 }
+
+// shelves is a searcher with one order of results for each preset.
+type shelves map[string][]*Found
+
+// order is the key of the results in a context.
+type order struct{}
+
+// With picks the results of a preset.
+func (h shelves) With(ctx context.Context, preset string) (context.Context, *pb.PresetTried, error) {
+	got, ok := h[preset]
+	if !ok {
+		return ctx, nil, fault.NotFound("no preset %s", preset)
+	}
+	return context.WithValue(ctx, order{}, got), &pb.PresetTried{Passages: 1, Facts: 1}, nil
+}
+
+// Find lists the picked results of a kind.
+func (h shelves) Find(ctx context.Context, _, _, kind string) ([]*Found, error) {
+	var out []*Found
+	for _, x := range ctx.Value(order{}).([]*Found) {
+		if x.Kind == kind {
+			out = append(out, x)
+		}
+	}
+	return out, nil
+}
+
+// TestPresetsAreCompared finds the place of the right source with each preset, and says what it cannot compare.
+func TestPresetsAreCompared(t *testing.T) {
+	l := newLab(t)
+	leak := &Found{Kind: "passage", Text: "Engineers found a\n  helium leak."}
+	other := &Found{Kind: "passage", Text: "The weather was fine."}
+	l.s.Searcher = shelves{"": {other, leak}, "Near": {leak, other}, "Lost": {other}}
+	id := l.dataset(&pb.Question{Text: "Why the delay?", Checks: &pb.Checks{Source: "a Helium leak"}},
+		expects("Summit"))
+	got := ok[*pb.TryPresetsResponse](l)(l.s.TryPresets(l.ctx,
+		&pb.TryPresetsRequest{DatasetId: id, Presets: []string{"", "Near", "Lost"}}))
+	if len(got.Questions) != 1 || !slices.Equal(got.Questions[0].Places, []int32{2, 1, 0}) || got.WithoutSource != 1 {
+		t.Fatalf("questions %v", got)
+	}
+	for i, want := range []*pb.PresetTried{{Found: 1, MeanPlace: 2}, {Given: 1, Found: 1, MeanPlace: 1}, {}} {
+		if p := got.Presets[i]; p.Given != want.Given || p.Found != want.Found || p.MeanPlace != want.MeanPlace {
+			t.Errorf("preset %d: %v", i, p)
+		}
+	}
+	l.is(second(l.s.TryPresets(l.ctx, &pb.TryPresetsRequest{DatasetId: id})), fault.ErrInvalid)
+	l.is(second(l.s.TryPresets(l.ctx, &pb.TryPresetsRequest{DatasetId: id, Presets: []string{"Nobody's"}})),
+		fault.ErrNotFound)
+}
+
+// TestAnAnswerQuotesTheSource checks that an answer rests on the passage that says it.
+func TestAnAnswerQuotesTheSource(t *testing.T) {
+	l := newLab(t)
+	id := l.dataset(&pb.Question{Text: "On which plan?", Checks: &pb.Checks{Source: "we took summit"}},
+		&pb.Question{Text: "On which plan is Acme?", Checks: &pb.Checks{Source: "we took Base"}})
+	run, _ := l.run(&pb.StartRunRequest{DatasetId: id})
+	if run.Totals.Right != 1 || run.Totals.Wrong != 1 {
+		t.Fatalf("totals %v", run.Totals)
+	}
+}

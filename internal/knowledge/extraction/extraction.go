@@ -182,6 +182,19 @@ func (d StoredDocs) MarkExtracted(ctx context.Context, id, stamp string) error {
 	return d.Marks.Mark(ctx, doc)
 }
 
+// KeepReading records what became of the facts of a document that is held.
+func (d StoredDocs) KeepReading(ctx context.Context, id string, r *extractionv1.Reading) error {
+	m, ok := d.Marks.(marks)
+	if !ok {
+		return nil
+	}
+	raw, err := store.ToJSON(r)
+	if err != nil {
+		return err
+	}
+	return m.write(ctx, id, store.Row{"reading": raw})
+}
+
 // LatestDocs lists the newest revision of every source. With onlyNew, those whose text was not read yet. A
 // document that was taken back is left out.
 func (d StoredDocs) LatestDocs(ctx context.Context, onlyNew bool) ([]string, error) {
@@ -1114,6 +1127,24 @@ func (s *Service) Preview(ctx context.Context, m *extractionv1.PreviewRequest) (
 	return previewOf(dx, be), nil
 }
 
+// GetReading tells what became of the facts of a document when it was read the last time.
+func (s *Service) GetReading(ctx context.Context, m *extractionv1.GetReadingRequest) (*extractionv1.Reading, error) {
+	b, err := s.bind(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	r, err := b.st.Get(ctx, docReads, m.GetDocumentId())
+	if err != nil {
+		return nil, err
+	}
+	if r["reading"] == nil {
+		return nil, fault.NotFound("nothing is kept about the reading of %s. Read it again to see it",
+			m.GetDocumentId())
+	}
+	out := &extractionv1.Reading{}
+	return out, store.FromJSON(r["reading"], out)
+}
+
 // previewOf converts what was read from one document.
 func previewOf(dx *DocExtraction, be Backend) *extractionv1.PreviewResponse {
 	out := &extractionv1.PreviewResponse{SpendUsd: be.Usage().CostUSD}
@@ -1770,6 +1801,7 @@ func (s *Service) Calls() []rpc.Mount {
 		rpc.Call(extractionv1connect.ExtractionServiceListRunsProcedure, read, s.ListRuns),
 		rpc.Stream(extractionv1connect.ExtractionServiceWatchRunProcedure, read, s.WatchRun),
 		rpc.Call(extractionv1connect.ExtractionServicePreviewProcedure, read, s.Preview),
+		rpc.Call(extractionv1connect.ExtractionServiceGetReadingProcedure, read, s.GetReading),
 		rpc.Call(extractionv1connect.ExtractionServicePreviewEvidenceProcedure, read, s.PreviewEvidence),
 		rpc.Call(extractionv1connect.ExtractionServiceStartDiscoveryProcedure, edit, s.StartDiscovery),
 		rpc.Call(extractionv1connect.ExtractionServiceStartPopulationProcedure, edit, s.StartPopulation),
@@ -2098,7 +2130,8 @@ var Unmapped = &store.Table{Name: "unmapped", Unversioned: true, Columns: store.
 // read, how far the reading got, and what a deletion settled.
 var docReads = &store.Table{Name: "doc_reads", Index: []string{"state"}, Columns: store.Cols(
 	"id", store.Text, "source_ref", store.Text, "stamp", store.Text, "extracted", store.Text, "state", store.Text,
-	"stage", store.Text, "note", store.Text, "error", store.Text, "stats", store.JSON, "updated_at", store.Stamp)}
+	"stage", store.Text, "note", store.Text, "error", store.Text, "stats", store.JSON, "reading", store.JSON,
+	"updated_at", store.Stamp)}
 
 // Tables lists every table of the schema.
 var Tables = []*store.Table{Runs, Unmapped, docReads}

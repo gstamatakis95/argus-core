@@ -58,6 +58,9 @@ const (
 	// ExtractionServicePreviewProcedure is the fully-qualified name of the ExtractionService's Preview
 	// RPC.
 	ExtractionServicePreviewProcedure = "/argus.extraction.v1.ExtractionService/Preview"
+	// ExtractionServiceGetReadingProcedure is the fully-qualified name of the ExtractionService's
+	// GetReading RPC.
+	ExtractionServiceGetReadingProcedure = "/argus.extraction.v1.ExtractionService/GetReading"
 	// ExtractionServicePreviewEvidenceProcedure is the fully-qualified name of the ExtractionService's
 	// PreviewEvidence RPC.
 	ExtractionServicePreviewEvidenceProcedure = "/argus.extraction.v1.ExtractionService/PreviewEvidence"
@@ -73,6 +76,8 @@ type ExtractionServiceClient interface {
 	WatchRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.ServerStreamForClient[v1.RunEvent], error)
 	// One document, synchronously, writing nothing: what would be read from it.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
+	// What became of the facts of a document when it was read the last time.
+	GetReading(context.Context, *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error)
 	// What the settings about evidence mean for what was read so far. It counts, asks no model and changes nothing.
 	PreviewEvidence(context.Context, *connect.Request[v1.PreviewEvidenceRequest]) (*connect.Response[v1.PreviewEvidenceResponse], error)
 }
@@ -130,6 +135,12 @@ func NewExtractionServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(extractionServiceMethods.ByName("Preview")),
 			connect.WithClientOptions(opts...),
 		),
+		getReading: connect.NewClient[v1.GetReadingRequest, v1.Reading](
+			httpClient,
+			baseURL+ExtractionServiceGetReadingProcedure,
+			connect.WithSchema(extractionServiceMethods.ByName("GetReading")),
+			connect.WithClientOptions(opts...),
+		),
 		previewEvidence: connect.NewClient[v1.PreviewEvidenceRequest, v1.PreviewEvidenceResponse](
 			httpClient,
 			baseURL+ExtractionServicePreviewEvidenceProcedure,
@@ -148,6 +159,7 @@ type extractionServiceClient struct {
 	cancelRun       *connect.Client[v1.GetRunRequest, v1.Run]
 	watchRun        *connect.Client[v1.GetRunRequest, v1.RunEvent]
 	preview         *connect.Client[v1.PreviewRequest, v1.PreviewResponse]
+	getReading      *connect.Client[v1.GetReadingRequest, v1.Reading]
 	previewEvidence *connect.Client[v1.PreviewEvidenceRequest, v1.PreviewEvidenceResponse]
 }
 
@@ -186,6 +198,11 @@ func (c *extractionServiceClient) Preview(ctx context.Context, req *connect.Requ
 	return c.preview.CallUnary(ctx, req)
 }
 
+// GetReading calls argus.extraction.v1.ExtractionService.GetReading.
+func (c *extractionServiceClient) GetReading(ctx context.Context, req *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error) {
+	return c.getReading.CallUnary(ctx, req)
+}
+
 // PreviewEvidence calls argus.extraction.v1.ExtractionService.PreviewEvidence.
 func (c *extractionServiceClient) PreviewEvidence(ctx context.Context, req *connect.Request[v1.PreviewEvidenceRequest]) (*connect.Response[v1.PreviewEvidenceResponse], error) {
 	return c.previewEvidence.CallUnary(ctx, req)
@@ -202,6 +219,8 @@ type ExtractionServiceHandler interface {
 	WatchRun(context.Context, *connect.Request[v1.GetRunRequest], *connect.ServerStream[v1.RunEvent]) error
 	// One document, synchronously, writing nothing: what would be read from it.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
+	// What became of the facts of a document when it was read the last time.
+	GetReading(context.Context, *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error)
 	// What the settings about evidence mean for what was read so far. It counts, asks no model and changes nothing.
 	PreviewEvidence(context.Context, *connect.Request[v1.PreviewEvidenceRequest]) (*connect.Response[v1.PreviewEvidenceResponse], error)
 }
@@ -255,6 +274,12 @@ func NewExtractionServiceHandler(svc ExtractionServiceHandler, opts ...connect.H
 		connect.WithSchema(extractionServiceMethods.ByName("Preview")),
 		connect.WithHandlerOptions(opts...),
 	)
+	extractionServiceGetReadingHandler := connect.NewUnaryHandler(
+		ExtractionServiceGetReadingProcedure,
+		svc.GetReading,
+		connect.WithSchema(extractionServiceMethods.ByName("GetReading")),
+		connect.WithHandlerOptions(opts...),
+	)
 	extractionServicePreviewEvidenceHandler := connect.NewUnaryHandler(
 		ExtractionServicePreviewEvidenceProcedure,
 		svc.PreviewEvidence,
@@ -277,6 +302,8 @@ func NewExtractionServiceHandler(svc ExtractionServiceHandler, opts ...connect.H
 			extractionServiceWatchRunHandler.ServeHTTP(w, r)
 		case ExtractionServicePreviewProcedure:
 			extractionServicePreviewHandler.ServeHTTP(w, r)
+		case ExtractionServiceGetReadingProcedure:
+			extractionServiceGetReadingHandler.ServeHTTP(w, r)
 		case ExtractionServicePreviewEvidenceProcedure:
 			extractionServicePreviewEvidenceHandler.ServeHTTP(w, r)
 		default:
@@ -314,6 +341,10 @@ func (UnimplementedExtractionServiceHandler) WatchRun(context.Context, *connect.
 
 func (UnimplementedExtractionServiceHandler) Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.extraction.v1.ExtractionService.Preview is not implemented"))
+}
+
+func (UnimplementedExtractionServiceHandler) GetReading(context.Context, *connect.Request[v1.GetReadingRequest]) (*connect.Response[v1.Reading], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.extraction.v1.ExtractionService.GetReading is not implemented"))
 }
 
 func (UnimplementedExtractionServiceHandler) PreviewEvidence(context.Context, *connect.Request[v1.PreviewEvidenceRequest]) (*connect.Response[v1.PreviewEvidenceResponse], error) {

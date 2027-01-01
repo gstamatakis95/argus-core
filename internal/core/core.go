@@ -518,6 +518,9 @@ func (d *Domains) eraseTenant(ctx context.Context, j jobs.Job) (json.RawMessage,
 	if err := d.Tests.EraseTenant(ctx, tenant); err != nil {
 		return nil, err
 	}
+	if err := d.Settings.Store.EraseTenant(ctx, tenant); err != nil {
+		return nil, err
+	}
 	if err := d.eraseFiles(ctx, tenant+"/"); err != nil {
 		return nil, err
 	}
@@ -956,6 +959,7 @@ func (d *Domains) openAnswerTests(ctx context.Context, o Options) error {
 		return err
 	}
 	d.Tests = &answertests.Service{Home: st, Jobs: d.Jobs, Answerer: testAnswerer{d}, Querier: testQuerier{d},
+		Searcher: testSearcher{d},
 		Grader: answertests.ModelGrader{Gen: d.Gen, Ready: func(ctx context.Context) bool {
 			return kset.LLMOn(ctx, answertests.Step)
 		}}}
@@ -1059,6 +1063,49 @@ func replyOf(a *ask.Answer) *answertests.Reply {
 		r.Answer.Citations = append(r.Answer.Citations, x)
 	}
 	return r
+}
+
+// testSearcher searches as Ask does, with the settings of a preset.
+type testSearcher struct{ d *Domains }
+
+// With puts a preset in the place of the settings, for what the context carries.
+func (t testSearcher) With(ctx context.Context, preset string) (context.Context, *pb.PresetTried, error) {
+	ctx, err := t.d.Settings.WithPreset(ctx, preset)
+	if err != nil {
+		return ctx, nil, err
+	}
+	b, err := t.d.Search.For(ctx)
+	if err != nil {
+		return ctx, nil, err
+	}
+	ranking, err := b.RankingOf(ctx, nil, true)
+	if err != nil {
+		return ctx, nil, err
+	}
+	facts, passages := ask.Gives(ctx)
+	return ctx, &pb.PresetTried{Ranking: ranking, Facts: int32(facts), Passages: int32(passages)}, nil
+}
+
+// Find runs one search of a question.
+func (t testSearcher) Find(ctx context.Context, text, asOf, kind string) ([]*answertests.Found, error) {
+	b, err := t.d.Search.For(ctx)
+	if err != nil {
+		return nil, err
+	}
+	kinds := map[string]string{"fact": "facts", "passage": "chunks"}
+	got, err := b.Search(store.Live(ctx), search.Request{Q: text, Kinds: []string{kinds[kind]}, Limit: 200,
+		ForAsk: true, When: search.When{ValidAt: asOf}})
+	if err != nil {
+		return nil, err
+	}
+	rows := got["results"].([]map[string]any)
+	out := make([]*answertests.Found, len(rows))
+	for i, x := range rows {
+		out[i] = &answertests.Found{Kind: kind, Id: basic.String(x["id"]), Text: basic.String(x["text"]),
+			Subject: basic.String(x["subject"]), Property: basic.String(x["property"]),
+			PropertyId: basic.String(x["property_id"]), Value: basic.String(x["object"])}
+	}
+	return out, nil
 }
 
 // testQuerier runs queries over the graph at a point in time.

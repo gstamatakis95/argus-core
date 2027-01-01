@@ -203,3 +203,17 @@ func TestNoRedirectIsFollowed(t *testing.T) {
 		t.Errorf("error %v, the other host was called: %v", err, called)
 	}
 }
+
+// TestPlainRecipes lists what a recipe is before the settings change it.
+func TestPlainRecipes(t *testing.T) {
+	ctx := scope.With(context.Background(), scope.Default)
+	ctx = kset.WithOverrides(ctx, &settingsv1.Settings{Search: &settingsv1.Search{MaxHops: new(int32(5))}})
+	got, err := (&Bound{s: New(Options{})}).rankings(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, p := got.GetRecipes()[0], got.GetPlain()[0]; k.GetRecipe() != "ask" || k.GetMaxHops() != 5 ||
+		p.GetMaxHops() != 3 || p.GetReranker() != "words" {
+		t.Errorf("as it is %v, plain %v", k, p)
+	}
+}

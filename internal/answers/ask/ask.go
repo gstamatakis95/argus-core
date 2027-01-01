@@ -2896,6 +2896,12 @@ func (c *cites) other(x Citation) int {
 	return x.N
 }
 
+// Gives is how many facts and passages a search for a question brings to a model that writes, under the settings of the
+// context.
+func Gives(ctx context.Context) (facts, passages int) {
+	return moreFacts, int(kset.Effective(ctx).GetAsk().GetPassages())
+}
+
 // pastPassages tells whether passages are looked up as they were at the moment of knowledge asked about. Without being
 // asked for them, a question about past knowledge gets none.
 func (r *run) pastPassages() bool {

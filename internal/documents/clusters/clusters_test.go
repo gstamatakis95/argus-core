@@ -255,6 +255,38 @@ func TestLevelsOfGroups(t *testing.T) {
 	}
 }
 
+// TestATreeOfWordings sets the wordings of a pattern beside those near it, and joins the ones that are alike first.
+func TestATreeOfWordings(t *testing.T) {
+	l := newLab(t, documents.Capabilities{Feed: true})
+	for n := range 3 {
+		l.put("denied", n)
+		l.write(fmt.Sprint("late-", n), "denied", textOf("denied", n)+" to the owner of it")
+		l.put("backup", n)
+	}
+	v := &pb.View{Distance: 0.9}
+	all, err := l.s.All(t.Context(), l.in, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range slices.Concat(all.Topics[0].Patterns, all.Topics[len(all.Topics)-1].Patterns) {
+		if p.Documents != 6 {
+			continue
+		}
+		c, err := l.s.One(t.Context(), l.in, &pb.GetClusterRequest{View: v, Id: p.Id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(c.Wordings) < 2 || len(c.Joins) != len(c.Wordings)-1 || !c.Wordings[0].Inside || !c.Wordings[1].Inside {
+			t.Fatalf("wordings %v, joins %v", c.Wordings, c.Joins)
+		}
+		if j := c.Joins[0]; j.A+j.B != 1 || j.Distance <= 0 || j.Distance > 0.9 {
+			t.Errorf("the two wordings of the pattern join at %v", j)
+		}
+		return
+	}
+	t.Errorf("no pattern of two wordings: %v", all.Topics)
+}
+
 // TestManyValues puts the smallest groups together when there are more than a view shows.
 func TestManyValues(t *testing.T) {
 	l, _ := labelledLab(t, documents.Capabilities{Feed: true})

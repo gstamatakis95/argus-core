@@ -4,6 +4,15 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### See and tune the whole pipeline
+
+- **New place Pipeline**, under Setup. Every step from a file to an answer is on one page, with who does it and how careful it is. Press a step to change it. A change is a draft that the other screens already use, until you save it. [The guide](docs/pages/pipeline.html)
+- **See why an answer was found.** Explain a question shows what each step of a search kept, how long it took, and where the source of the right answer came. Graph walk shows what the links reach.
+- **See what became of a document.** Explain a document shows how many facts were read and why some are not in use. Other screens show how words became classes, which names count as the same, and how groups of documents form.
+- **Presets.** Keep settings under a name, load them, download them, and compare two of them on your own questions, without a model.
+- Questions of answer tests can name the words of their source, `checks.source`, also in a CSV file.
+- New calls: `ListPresets`, `PutPreset`, `LoadPreset` and `DeletePreset` of `SettingsService`, `TryPresets` of `AnswerTestsService` and `GetReading` of `ExtractionService`. Searches say how long each step took.
+
 ### An overview for broad questions
 
 - **Ask about everything at once.** "What do customers complain about?" gets an overview: many facts and passages in groups, each with a name, its size and its best sources. It says how much it read, and when the sources may not cover the question. It calls no model and stores nothing. [The guide](docs/pages/ask-and-search.html#overview)
