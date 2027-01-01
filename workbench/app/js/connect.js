@@ -3,7 +3,7 @@
 import { html, useState, useEffect, act, useData, href, toast, Loading } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { useTeam } from "./team.js"
-import { currentNamespace } from "./namespace.js"
+import { amount, currentNamespace } from "./namespace.js"
 import { call, load, roleOf, givable, Days, RoleSelect } from "./people.js"
 
 // The live demo of the website runs in the tab, where no agent can reach it. Its page answers the requests.
@@ -20,7 +20,7 @@ const json = x => JSON.stringify(x, null, 2)
 // The programs, each with where its lines go and the lines themselves.
 const PROGRAMS = {
   claude: { label: "Claude Code", where: "Run this in a terminal. It installs the plugin, which brings the tools and a skill that teaches Claude to use them.",
-    lines: (token, space) => `claude plugin install argus --marketplace gstamatakis95/argus-knowledge-base \\
+    lines: (token, space) => `claude plugin install argus-knowledge-base --marketplace gstamatakis95/argus-knowledge-base \\
   --config url=${address} \\
   --config namespace=${space}${token && ` \\
   --config token=${token}`}` },
@@ -52,6 +52,12 @@ function Step({ n, title, children }) {
   return html`<section class="step"><span class="n" aria-hidden="true">${n}</span><div><h2>${title}</h2>${children}</div></section>`
 }
 
+// Says so when an agent would start in a namespace with nothing in it, such as the one beside a sample.
+function Nothing({ space, children }) {
+  const has = useData(() => amount(space), [space])
+  return html`<div role="status">${has.data && !has.old && !has.data.documents && !has.data.facts && html`<p class="note" data-testid="nothing-there">There is nothing in ${space} yet. That is fine for an agent that builds a new graph. ${children}</p>`}</div>`
+}
+
 // Asks for a name, a role and a place, and makes the agent.
 function Make({ d, onMade }) {
   const spaces = d.spaces.length ? d.spaces : [currentNamespace()], can = id => !id || givable(d, true).some(r => r.id === id)
@@ -71,7 +77,8 @@ function Make({ d, onMade }) {
       <label>Its name<input class="field" required maxlength="80" placeholder="Support bot" value=${name} onInput=${e => setName(e.target.value)}/></label>
       <label>Where<select class="field" value=${space} onChange=${e => setSpace(e.target.value)}>${spaces.map(n => html`<option value=${n}>Only in ${n}</option>`)}<option value="">In every namespace</option></select></label>
       <label>Its token works<${Days} value=${days} onChange=${setDays}/></label></div>
-      <p class="help">What it does is recorded under its name, with yours as whom it works for.</p></div>
+      <p class="help">What it does is recorded under its name, with yours as whom it works for.</p>
+      <${Nothing} space=${space || currentNamespace()}>${space ? spaces.length > 1 && "To ask about what you have, choose another one under Where." : "It may work in all of them, and starts in this one."}<//></div>
     <div class="row mt3"><button class="btn primary" disabled=${!name.trim()}>Add the agent</button></div></form>`
 }
 
@@ -111,7 +118,7 @@ export function ConnectView() {
         <${Step} n="2" title=${agent && !local ? `${agent.name} is added` : "Who is it?"}>${local ? html`<p>It needs no token. Whoever can open the database can read all of it, so an agent that starts Argus itself may do everything.</p>`
           : agent ? html`<p>${agent.role} ${agent.space ? `in ${agent.space}` : "in every namespace"}. <button class="link" onClick=${() => setAgent(null)}>Add another agent</button></p>`
           : manage ? html`<${Make} d=${d} onMade=${setAgent}/>` : html`<p>Ask somebody who manages people for the token of an agent. You cannot make one with your role.</p>`}<//>
-        <${Step} n="3" title="Paste this">${ready ? html`<p>${program.where}</p><pre class="paste" data-testid="paste">${lines}</pre>
+        <${Step} n="3" title="Paste this">${ready ? html`${(local || !manage) && html`<${Nothing} space=${currentNamespace()}>To ask about what you have, open another namespace first.<//>`}<p>${program.where}</p><pre class="paste" data-testid="paste">${lines}</pre>
             <div class="row"><button class="btn primary" onClick=${() => copy(lines)}>Copy</button>${agent && !local && html`<span class="help">The token in it is shown this one time. Argus keeps only a hash of it.</span>`}</div>`
           : html`<p class="faint">Your lines appear here once the agent is added.</p>`}<//>
         ${agent && !local && html`<${Step} n="4" title="Is it there?"><${Arrived} tenant=${d.tenant} agent=${agent} key=${agent.id}/><//>`}</div>

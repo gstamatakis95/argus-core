@@ -1,5 +1,5 @@
 {
-  "name": "argus",
+  "name": "argus-knowledge-base",
   "displayName": "Argus",
   "description": "Ask your Argus knowledge graph, with sources and dates, and suggest corrections",
   "author": { "name": "Argus" },

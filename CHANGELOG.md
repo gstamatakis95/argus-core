@@ -4,6 +4,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### The plugin for Claude Code has the name of the repository
+
+- **The plugin and its marketplace are called `argus-knowledge-base`**, so they no longer clash with another marketplace called `argus`. If you have the old one, run `claude plugin uninstall argus@argus` and `claude plugin marketplace remove argus`, then install the new one with the same token. [The guide](docs/pages/agents.html#connect-claude-code)
+- **Connect an agent** says when the namespace you chose has nothing in it yet.
+
 ### A README that shows the product
 
 - The README explains every group of features with screens of the program, and all screenshots are new. The guides begin with **Getting Started**.

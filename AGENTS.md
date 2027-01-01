@@ -66,7 +66,7 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 - **Docs are short and plain.** Say what a thing does for the reader first. When behaviour changes, change its guide in the same pull request. A guide is HTML in `docs/pages/`, never Markdown ([how to write one](site/README.md#change-a-guide)), and a new one gets a line in `docs/site.json`, the menu.
 - **No em dashes and no semicolons** in guides, Markdown, comments and text on screen, and none in JavaScript, TypeScript or shell scripts, where a new line does the same. Go, SQL, CSS and Protocol Buffers keep the ones their grammar needs. `go run ./tools/prose .` finds the rest.
 - **No secrets, account ids or personal e-mail addresses in the repository.** Credentials are entered in the workbench or stand in files of their own, see [docs/pages/configuration.html](docs/pages/configuration.html#keys-and-passwords).
-- **Agents are users.** A new or renamed agent tool goes into the skill in `plugins/argus` when agents should reach for it, and `make bench S=agents` shows whether they still get their work done, and at how many tokens.
+- **Agents are users.** A new or renamed agent tool goes into the skill in `plugins/argus-knowledge-base` when agents should reach for it, and `make bench S=agents` shows whether they still get their work done, and at how many tokens.
 - **Releases are tags**, see [Releases](#releases). argus-platform pins a commit or a tag in its own change.
 
 ## Checks

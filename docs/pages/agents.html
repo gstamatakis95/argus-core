@@ -17,7 +17,7 @@
 <h2 id="connect-an-agent">Connect an agent</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/agent-connects-phone.svg">
 <img src="../diagrams/agent-connects.svg" alt="Claude Code connects with the plugin, Cursor, Codex and others with an address and a token, and an agent on the same machine by starting argus mcp"></picture>
-<p>Open <strong>Connect an agent</strong> in the workbench. Say which program your agent runs in and what it may do, and give it a name. You get one thing to paste, with the address and a token of its own in it, and the screen tells you when the agent has arrived.</p>
+<p>Open <strong>Connect an agent</strong> in the workbench. Say which program your agent runs in and what it may do, and give it a name. You get one thing to paste, with the address and a token of its own in it. If the namespace you chose has nothing in it yet, the screen says so. It also tells you when the agent has arrived.</p>
 <img src="../img/workbench/connect-agent.png" alt="The screen Connect an agent, with the role that builds the graph">
 <ul>
 <li>The agent works in one namespace. Choose what it is for:</li>
@@ -41,12 +41,16 @@
 
 <h3 id="connect-claude-code">Connect Claude Code</h3>
 <p>The plugin brings the tools and a skill that teaches Claude to use them well. Start Argus with <code>argus serve</code>, then type this in a terminal:</p>
-<pre><code class="language-bash">claude plugin install argus --marketplace gstamatakis95/argus-knowledge-base \
+<pre><code class="language-bash">claude plugin install argus-knowledge-base --marketplace gstamatakis95/argus-knowledge-base \
   --config url=http://127.0.0.1:8080 \
   --config namespace=default \
   --config token=argus_...
 </code></pre>
-<p>The address and the namespace may be left out, and are then the ones you see here. In Claude Code, <code>/plugin configure argus@argus</code> changes them later. Claude Code keeps the token in its own store of credentials.</p>
+<p>The address and the namespace may be left out, and are then the ones you see here. In Claude Code, <code>/plugin configure argus-knowledge-base@argus-knowledge-base</code> changes them later. Claude Code keeps the token in its own store of credentials.</p>
+<p>The plugin was called <code>argus</code> before. Installing it under its new name leaves the old one in place, so take that out first. Your agent keeps its token, so give the same one to the new plugin:</p>
+<pre><code class="language-bash">claude plugin uninstall argus@argus
+claude plugin marketplace remove argus
+</code></pre>
 
 <h3 id="connect-another-agent">Connect another agent</h3>
 <p>Any program that speaks MCP can connect to <code>/mcp</code>. Leave the namespace out when you use <code>default</code>, and the token only when your Argus lets everybody in (<code>sign_in.open</code>).</p>
@@ -69,7 +73,7 @@ url = "http://127.0.0.1:8080/mcp"
 bearer_token_env_var = "ARGUS_TOKEN"
 http_headers = { "X-Argus-Namespace" = "default" }
 </code></pre>
-<p>The <a href="../../plugins/argus/skills/argus/SKILL.md">skill</a> is plain Markdown. Give it to any agent as instructions.</p>
+<p>The <a href="../../plugins/argus-knowledge-base/skills/argus/SKILL.md">skill</a> is plain Markdown. Give it to any agent as instructions.</p>
 
 <h3 id="without-a-server">Without a server</h3>
 <p>An agent on the same machine can start Argus itself and talk to it over standard input and output. <code>ARGUS_DATABASE_URL</code> names the database that your <code>argus serve</code> uses, so both see the same facts.</p>

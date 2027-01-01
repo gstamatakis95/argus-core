@@ -53,9 +53,11 @@ export function tellGone() {
   toast(`${why} You are in ${namespace} now.`)
 }
 
-// What is in the namespace now, whatever moment the screens look at. Without an answer the question comes without it.
-const inside = () => service("argus.workbench.v1.WorkbenchService")("GetOverview").then(({ counts: { documents, assertions: a } }) =>
-  `${plural(documents || 0, "document")} and ${plural((a.committed || 0) + (a.pending || 0), "fact")}`, () => "")
+// How much is in a namespace now, whatever moment the screens look at.
+export const amount = name => service("argus.workbench.v1.WorkbenchService")("GetOverview", {}, null, { headers: { "x-argus-namespace": name } })
+  .then(({ counts: { documents, assertions: a } }) => ({ documents: documents || 0, facts: (a.committed || 0) + (a.pending || 0) }))
+// The same in words. Without an answer the question comes without it.
+const inside = () => amount(namespace).then(n => `${plural(n.documents, "document")} and ${plural(n.facts, "fact")}`, () => "")
 
 // Asks for the name, because nothing brings a namespace back. Everybody in it is moved out, so this page moves too.
 async function remove({ name, title }) {
