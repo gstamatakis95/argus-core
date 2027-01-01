@@ -28,6 +28,7 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 - A start with `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment says in the log that it is not read any more, and where the key goes.
 - A complete count, such as the answer to "Which company has the largest contract award?", no longer offers an overview that reads more, and a list says "6 companies" and not "6 companys".
+- **A restart no longer pauses automations.** Automations of every namespace other than `default` were checked against the ontology of `default` at the start, and paused with "It no longer fits". One that was paused this way has to be turned on once more.
 - **Reading documents no longer hangs at rare moments** when Argus runs in memory, without a database. It happened when the copy of the settings ran out while a document was being marked as read. Explain a document also names the model that its own namespace reads with.
 - Explain a question and the list of stages keep their words inside their columns on a laptop.
 
