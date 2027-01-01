@@ -1,7 +1,7 @@
 {
   "groups": [
     {
-      "label": "Start here",
+      "label": "Getting Started",
       "pages": [
         {"file": "how-it-works.html", "live": "graph"},
         {"file": "features.html", "live": "overview"},
