@@ -80,7 +80,7 @@ class Settings {
   // What a search has to be told so that it works with the changes.
   ranking(more) {
     const own = Object.keys(this.draft).filter(p => p.startsWith("search.") && !APART.includes(p.slice(7))).map(p => [p.slice(7), this.get(p)])
-    return { recipe: this.get("ask.recipe"), ...Object.fromEntries(own), ...more }
+    return { recipe: this.get("ask.recipe"), candidates: this.get("search.candidates"), ...Object.fromEntries(own), ...more }
   }
   // Whether a model takes a step, and which one.
   model(step) {

@@ -6,85 +6,160 @@ It is in a call from March, on page 14 of a contract, in a ticket that nobody wi
 
 ![The graph of a sample knowledge base in the workbench](docs/img/workbench/graph-whole.png)
 
-## Why Argus
+[Try it in two minutes](#try-it-in-two-minutes), without an API key. Every picture on this page is a screen of the program, and most of them show the sample that comes with it: real documents of NASA about the flights to the Moon.
 
-**Drop in a file, get a graph.** [PDF, Word, slides, spreadsheets, calls, JSON](https://argus-docs.argus-wiki.workers.dev/docs/workbench/#adding-files): drag them onto the window and watch the facts appear. Bring [a hundred thousand entries](docs/pages/entries.html) with one command, or let Argus [listen to Kafka](docs/pages/streams.html).
-
-**The ontology builds itself.** Argus works out [the kinds of things you talk about](docs/pages/ontology.html) and how they connect, from your own texts. Already have one? Start with it.
-
-**Facts with receipts.** Whatever Argus reads keeps [the exact words, who said them, and where](docs/pages/entities-and-facts.html). One click opens the source at that sentence.
-
-**Ask, and get an answer you can check.** [Ask](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/) replies in plain words and cites each sentence. When it does not know, it says so.
-
-**Go back in time.** What was true in March? What did we believe on 1 April? [Every fact knows both dates](https://argus-docs.argus-wiki.workers.dev/docs/time/), so an old report can be explained and not only regretted.
-
-**Correct it once.** Results are usable straight away, and people fix them when they have time. [Your correction](https://argus-docs.argus-wiki.workers.dev/docs/review/) is locked against the agents and teaches them. The review queue shows first what your verdict helps most.
-
-**Pages that write themselves.** Describe [a live document](docs/pages/live-documents.html) once, such as "all open risks by customer". Argus writes it with sources and keeps it current.
-
-**Order in a large pile.** [Clusters](docs/pages/clusters.html) show what up to a million documents and more are about. [Taxonomies](docs/pages/taxonomies.html) file each document under subjects that you own. [Records](docs/pages/records.html) filter JSON of any shape by any field.
-
-**Know what nobody wrote down.** [The reasoner](https://argus-docs.argus-wiki.workers.dev/docs/reasoner/) works out what follows from the facts, and proves it step by step.
-
-**Hear about it first.** [Alerts](https://argus-docs.argus-wiki.workers.dev/docs/review/#alerts) tell you when something you watch changes or is contradicted. [Automations](https://argus-docs.argus-wiki.workers.dev/docs/automations/) act on it.
-
-**Give your agents a memory they can trust.** Whatever a person can do, [an agent can do over MCP](docs/pages/agents.html), as far as its role allows, and it never overrides [what a person confirmed](docs/pages/agents.html#whose-work-it-is). The screen **Connect an agent** gives you the lines to paste into Claude, Cursor or Codex.
-
-**Yours to run, and yours to take away.** One program on your own machine, with any model or [with none at all](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/). [Export everything](docs/pages/query-and-export.html) as OWL, SHACL, JSON-LD or CSV, its history included. Apache 2.0.
-
-There is more: [every feature on one page](docs/pages/features.html).
-
-GitHub shows the links into `docs/pages` as source. The program has the same guides as pages, at [http://localhost:8080/docs/](http://localhost:8080/docs/) once it [runs](#try-it-in-two-minutes).
-
-<table>
-<tr>
-<td width="50%"><img src="docs/img/ask/02-a-day-in-the-world.png" alt="Ask screen"><br><b>Ask</b>: cited answers on both time axes</td>
-<td width="50%"><img src="docs/img/timeline/timeline-world.png" alt="Timeline screen"><br><b>Timeline</b>: replay the graph as it was, and as we knew it</td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/img/drop/02-progress.png" alt="Dropping files"><br><b>Drop files</b>: PDF, Word, slides, spreadsheets, Markdown, HTML are read and extracted in the background</td>
-<td width="50%"><img src="docs/img/workbench/entity.png" alt="Entity page"><br><b>Entity page</b>: every fact with its quote and review status</td>
-</tr>
-<tr>
-<td width="50%"><img src="docs/img/clusters/01-topics.png" alt="Clusters screen"><br><b>Clusters</b>: documents about the same thing, or with the same wording</td>
-<td width="50%"><img src="docs/img/taxonomies/01-tree.png" alt="Taxonomies screen"><br><b>Taxonomies</b>: a tree of subjects, with the documents filed under each</td>
-</tr>
-</table>
+GitHub shows the links into `docs/pages` as source. The program has the same guides as pages, at [http://localhost:8080/docs/](http://localhost:8080/docs/) once it runs.
 
 ## How it works
 
-<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/overview-phone.svg">
-<img src="docs/diagrams/overview.svg" alt="One sentence of a call becomes three facts. People correct them, and everyone can use them right away."></picture>
+Files go in at the top, answers come out at the bottom. Argus cuts a document into passages, writes down the facts it finds, checks that the words of each fact are really there, and works out which kinds of things you talk about. A question then searches by words, by meaning and along the links of the graph at once.
 
-Read [how it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) for the four stages behind this picture.
+![All stages of the pipeline from top to bottom, each with who does it and its main setting, and the settings of the stage Graph beside them](docs/img/pipeline/01-stages.png)
 
-### The algorithms
+This is the screen [Pipeline](docs/pages/pipeline.html). Each step says who does it and how careful it is, and you change it right there. "No model" in every row is no mistake: all of it runs on rules, and you choose where a language model should help.
 
-Nearly everything Argus does is a well-known algorithm that runs without a language model. A model can help with most of it, and it never has the last word. [The guide](docs/pages/algorithms.html) explains each one step by step, with its numbers and the reasons for them.
+Three things hold everywhere:
 
-<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/algorithm-map-phone.svg">
-<img src="docs/diagrams/algorithm-map.svg" alt="Six kinds of work, from reading texts to keeping the graph right, and the algorithms of each"></picture>
+- **Every fact that Argus reads has a receipt.** It keeps the exact words, who said them and where.
+- **Nothing waits for a person.** Results count as soon as they exist, and people fix them when they have time.
+- **A person's word is final.** Agents never overwrite it, and they learn from it.
 
-| What | How |
-| --- | --- |
-| [Fact extraction](docs/pages/algorithms.html#fact-extraction) | Hearst patterns and open relation extraction, or a model that reads three times. Each quote is aligned with its source. Logistic regression turns your reviews into confidence |
-| [The ontology](docs/pages/algorithms.html#building-the-ontology) | Extract, define, canonicalize: support counts, union-find for synonyms, weighted parents without circles, a majority over three readings |
-| [Entity resolution](docs/pages/algorithms.html#entity-resolution) | Blocking, Ratcliff and Obershelp similarity of names, Adamic-Adar weights for shared neighbours, vetoes |
-| [Repeats, contradictions, time](docs/pages/algorithms.html#facts-that-repeat-or-change) | Edit distance, timelines of single values, interval union, bitemporal versions |
-| [Search](docs/pages/algorithms.html#search-and-ranking) | Full text search of Postgres with BM25, cosine of vectors with pgvector (HNSW), and distance in the graph, joined with Reciprocal Rank Fusion, then reranked |
-| [Graph traversal](docs/pages/algorithms.html#graph-traversal) | Breadth-first search from what the question names, as a recursive query in Postgres, at any point in time |
-| [Themes](docs/pages/algorithms.html#themes) | The Leiden method level by level, with modularity, and answers in two stages as in GraphRAG |
-| [Clusters: patterns](docs/pages/algorithms.html#patterns) | MinHash with locality-sensitive hashing, weighted Jaccard distance, average linkage |
-| [Clusters: topics](docs/pages/algorithms.html#topics) | Spherical k-means with k-means++, merged by Ward's criterion, a silhouette to find their number |
-| [Taxonomies](docs/pages/algorithms.html#taxonomies) | The same grouping level by level, then a nearest centroid classifier over TF-IDF that walks down the tree |
-| [Review order](docs/pages/algorithms.html#what-to-review-first) | Active learning with Bayesian logistic regression, and random spot checks |
-| [The reasoner](docs/pages/algorithms.html#the-reasoner) | OWL 2 EL saturation, OWL 2 RL forward chaining, hitting set trees for the smallest proofs, SHACL |
+[How it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) follows one call from the first word to the last fact.
 
-Each step can be [swapped or tuned by name](docs/pages/algorithms.html#swap-one).
+## What it can do
+
+[Bring it in](#bring-it-in) · [Build the graph](#build-the-graph) · [Find answers](#find-answers) · [See the big picture](#see-the-big-picture) · [Go back in time](#go-back-in-time) · [Keep it right](#keep-it-right) · [Put agents to work](#put-agents-to-work) · [Tune it](#tune-it) · [Run it your way](#run-it-your-way)
+
+### Bring it in
+
+![Three files on their way in, above the list of sources](docs/img/drop/02-progress.png)
+
+- **[Drop files](https://argus-docs.argus-wiki.workers.dev/docs/workbench/#adding-files)** onto the window: calls, PDF, Word, slides, spreadsheets, JSON, Markdown and web pages. You watch the facts appear.
+- **[Spreadsheets](docs/pages/workbench.html#spreadsheets)** become facts, a thing for each row and a fact for each cell.
+- **[Records](docs/pages/records.html)** take JSON of any shape. Filter by any field, and say which fields go to the graph.
+- **[Large loads](docs/pages/entries.html)** of a hundred thousand dated entries need one command, which goes on where it stopped.
+- **[Kafka](docs/pages/streams.html)**: Argus listens to a topic, and a crash loses no message.
+
+### Build the graph
+
+**The ontology builds itself.** Argus works out the kinds of things in your texts and how they connect, and shows which words led to what. Already have an ontology? Start with it.
+
+![Words in the documents on the left, the classes they became in the middle, and the properties with their facts on the right](docs/img/pipeline/05-ontology.png)
+
+- **[An ontology from your texts](docs/pages/ontology.html)**, with a slider for how much evidence a class needs before it joins.
+- **[Facts with receipts](docs/pages/entities-and-facts.html)**. One click opens the source at the sentence a fact came from.
+- **[One thing, one entity](docs/pages/algorithms.html#entity-resolution)**. Is "Christina Koch" also "Christina Hammock Koch"? Clear pairs are joined, and close calls are left to you.
+- **[Contradictions and changes](docs/pages/algorithms.html#facts-that-repeat-or-change)** end an old fact and never delete it.
+- **[Numbers, codes and ids](docs/pages/entities-and-facts.html#numbers-codes-and-ids)** become one line that opens, so ten thousand tickets do not stand in your way.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/pipeline/04-document.png" alt="The facts of one document from step to step"><br><b>Explain a document</b>: what was read, and why some facts are not in use</td>
+<td width="50%"><img src="docs/img/pipeline/08-same.png" alt="Pairs of names on a plane, with the limits as lines"><br><b>Same or different</b>: which names are one, and which wait for you</td>
+</tr>
+</table>
+
+### Find answers
+
+**Ask, and check the answer.** Argus replies in plain words and cites each sentence. When it does not know, it says so.
+
+![An answer about the launch date of Artemis III as it was known in 2021, with what is known today and the sources of both](docs/img/ask/02-a-day-in-the-world.png)
+
+- **[Ask](https://argus-docs.argus-wiki.workers.dev/docs/ask-and-search/)** gives an answer with sources, for today or for any day in the past.
+- **[Overview](docs/pages/ask-and-search.html#overview)** takes broad questions, such as "what do customers complain about?", and answers with groups of facts.
+- **[Counts and top lists](docs/pages/ask-and-search.html#which-has-the-most)** go through every fact on record: the most, the latest, how many for each.
+- **[Reflect](docs/pages/ask-and-search.html#reflect)** looks longer, in several rounds, when one look is not enough.
+- **[Search](docs/pages/ask-and-search.html#tune-the-search)** says why each result is there. You choose how many links it follows and what counts how much.
+- **[Live documents](docs/pages/live-documents.html)** write themselves. Describe a page once, such as "all open risks by customer", and Argus keeps it current.
+- **[The reasoner](https://argus-docs.argus-wiki.workers.dev/docs/reasoner/)** works out what nobody wrote down but follows from the facts, and proves it step by step.
+
+**See why an answer was found, or was not.** Here the right source came in 48th by words, and the reranker put it in second place. On the right is what would have happened with one setting changed.
+
+![A question as a funnel: how many facts and passages each step let through, the time it took, and the way of the right source through them](docs/img/pipeline/02-explain.png)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/pipeline/03-walk.png" alt="A walk in the graph from the names in a question"><br><b>Graph walk</b>: what the links reach from the names in a question</td>
+<td width="50%"><img src="docs/img/livedocs/01-a-document.png" alt="A live document with its sources"><br><b>Live document</b>: a page that stays current, with its sources beside it</td>
+</tr>
+</table>
+
+### See the big picture
+
+**Order in a large pile.** Argus groups documents by wording and by subject, up to a million and more, and shows how the groups split when you want them finer.
+
+![Groups of documents in columns, from few to many, with bands that show where the documents of each group go](docs/img/pipeline/07-levels.png)
+
+- **[Clusters](docs/pages/clusters.html)** find documents with the same wording or about the same thing.
+- **[Taxonomies](docs/pages/taxonomies.html)** file every document under a tree of subjects that you own, and say why.
+- **[Themes](docs/pages/themes.html)** are groups of closely linked entities, each with a report of its main findings.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/pipeline/06-groups.png" alt="A map of the groups of documents"><br><b>Groups of documents</b>: near means alike, large means many</td>
+<td width="50%"><img src="docs/img/themes/one.png" alt="The report of a theme"><br><b>A theme</b>: what hangs together, in findings with their sources</td>
+</tr>
+</table>
+
+### Go back in time
+
+**What was true in March? What did we believe on 1 April?** [Every fact knows both dates](https://argus-docs.argus-wiki.workers.dev/docs/time/), so an old report can be explained and not only regretted. The clock in the bar takes every screen to another day.
+
+![The timeline of Artemis III: a bar for each fact, for as long as it was true](docs/img/timeline/timeline-world.png)
+
+### Keep it right
+
+**Correct it once.** [Your correction](https://argus-docs.argus-wiki.workers.dev/docs/review/) is locked against the agents and teaches them. The queue shows first what your verdict helps most.
+
+![The review queue with the reason why each fact is in it](docs/img/active/03-queue.png)
+
+- **[Review](docs/pages/review.html)** facts, conflicts, and what agents suggest. Values that nobody confirmed for long come back for a fresh look.
+- **[Edit the ontology](docs/pages/ontology.html#three-ways-to-change-it)** on a map: rename, move, [merge](docs/pages/review.html#merging-classes-and-properties), [split](docs/pages/review.html#splitting-a-class-or-property), lock, [phase out](docs/pages/ontology.html#phasing-something-out). The data follows.
+- **[The checkup](docs/pages/ontology.html#the-checkup)** finds where the ontology does not fit your facts, and brings the change that settles it.
+- **[Alerts](https://argus-docs.argus-wiki.workers.dev/docs/review/#alerts)** tell you when something you watch changes or is contradicted, and [automations](https://argus-docs.argus-wiki.workers.dev/docs/automations/) act on it.
+- **[Answer tests](docs/pages/answer-tests.html)** ask your own questions again after every change.
+- **[Progress, trust and history](docs/pages/quality-and-history.html)** show how much is checked and how far to trust the rest, with an undo for what was done.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/workbench/ontology-map.png" alt="The ontology as a map"><br><b>Ontology</b>: the map you edit</td>
+<td width="50%"><img src="docs/img/workbench/entity.png" alt="Entity page"><br><b>Entity page</b>: every fact with its quote and review status</td>
+</tr>
+</table>
+
+### Put agents to work
+
+**Give your agents a memory they can trust.** Whatever a person can do, [an agent can do over MCP](docs/pages/agents.html), as far as its role allows, and it never overrides [what a person confirmed](docs/pages/agents.html#whose-work-it-is). An agent can see what a change would do before it makes it, and you can take it back.
+
+![Connecting an agent: where it runs, what it may do, and the lines to paste](docs/img/workbench/connect-agent.png)
+
+The screen **Connect an agent** gives you the lines to paste into Claude, Cursor or Codex.
+
+### Tune it
+
+**Find out what works on your own questions.** Keep settings as [a preset](docs/pages/pipeline.html#presets), try two of them on the same questions, and load the one that finds more. It asks no model.
+
+![Two presets compared: a line for each question, from the place of its source with A to its place with B](docs/img/pipeline/09-compare.png)
+
+- **[Guidance](docs/pages/guidance.html)** tells the models in your own words what matters to you, and shows the whole prompt.
+- **[A model for each step](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/)**: Claude, OpenAI, OpenRouter, any server that speaks the OpenAI API, or your own, under a budget that holds.
+- **[Algorithms by name](docs/pages/algorithms.html#swap-one)**: swap one, and see what that does to the scores.
+
+### Run it your way
+
+- **One program** on your laptop or your server, with the workbench and the guides inside.
+- **[No model needed](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/)**, from a file to an answer. No key, no cost, and no text leaves your machine.
+- **[People and access](docs/pages/people-and-access.html)**: workspaces, teams, roles, and [the sign-in you have already](docs/pages/people-and-access.html#your-own-sign-in).
+- **[Take everything with you](docs/pages/query-and-export.html)** as OWL, SHACL, JSON-LD or CSV, its history included, or ask with SPARQL.
+- **[Clones](docs/pages/workbench.html#clone-a-namespace)**: copy a whole namespace to try an idea, as it is now or as it was on an earlier day.
+- **[Upgrades in one step](docs/pages/upgrades.html)**, and [telemetry](docs/pages/telemetry.html) over OpenTelemetry when you ask for it.
+- **Apache 2.0.**
+
+There is more: [every feature on one page](docs/pages/features.html).
 
 ## Try it in two minutes
 
-You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. [Everything else works without a model too](https://argus-docs.argus-wiki.workers.dev/docs/without-a-model/).
+You need Docker. No API key is required: the demo reads its sample calls and pages with rules, offline. Everything else works without a model too.
 
 ```bash
 git clone https://github.com/gstamatakis95/argus-knowledge-base && cd argus-knowledge-base
@@ -111,12 +186,30 @@ Then drag your own files onto the window: calls, PDF, Word, slides, spreadsheets
 
 To extract with a model, add a provider with its key on the screen Models and start with `--set settings.extraction.backend=model`. Any server that speaks the OpenAI API and your own provider also work. Spend is capped by `models.budget_usd`. See [the LLM Gateway](https://argus-docs.argus-wiki.workers.dev/docs/llm-gateway/).
 
+## The algorithms
+
+Nearly everything Argus does is a well-known algorithm that runs without a language model. A model can help with most of it, and it never has the last word. [The guide](docs/pages/algorithms.html) explains each one step by step, with its numbers and the reasons for them.
+
+| What | How |
+| --- | --- |
+| [Fact extraction](docs/pages/algorithms.html#fact-extraction) | Hearst patterns and open relation extraction, or a model that reads three times. Each quote is aligned with its source. Logistic regression turns your reviews into confidence |
+| [The ontology](docs/pages/algorithms.html#building-the-ontology) | Extract, define, canonicalize: support counts, union-find for synonyms, weighted parents without circles, a majority over three readings |
+| [Entity resolution](docs/pages/algorithms.html#entity-resolution) | Blocking, Ratcliff and Obershelp similarity of names, Adamic-Adar weights for shared neighbours, vetoes |
+| [Repeats, contradictions, time](docs/pages/algorithms.html#facts-that-repeat-or-change) | Edit distance, timelines of single values, interval union, bitemporal versions |
+| [Search](docs/pages/algorithms.html#search-and-ranking) | Full text search of Postgres with BM25, cosine of vectors with pgvector (HNSW), and distance in the graph, joined with Reciprocal Rank Fusion, then reranked |
+| [Graph traversal](docs/pages/algorithms.html#graph-traversal) | Breadth-first search from what the question names, as a recursive query in Postgres, at any point in time |
+| [Themes](docs/pages/algorithms.html#themes) | The Leiden method level by level, with modularity, and answers in two stages as in GraphRAG |
+| [Clusters: patterns](docs/pages/algorithms.html#patterns) | MinHash with locality-sensitive hashing, weighted Jaccard distance, average linkage |
+| [Clusters: topics](docs/pages/algorithms.html#topics) | Spherical k-means with k-means++, merged by Ward's criterion, a silhouette to find their number |
+| [Taxonomies](docs/pages/algorithms.html#taxonomies) | The same grouping level by level, then a nearest centroid classifier over TF-IDF that walks down the tree |
+| [Review order](docs/pages/algorithms.html#what-to-review-first) | Active learning with Bayesian logistic regression, and random spot checks |
+| [The reasoner](docs/pages/algorithms.html#the-reasoner) | OWL 2 EL saturation, OWL 2 RL forward chaining, hitting set trees for the smallest proofs, SHACL |
+
+Each step can be [swapped or tuned by name](docs/pages/algorithms.html#swap-one).
+
 ## How good is it
 
 On our own test sets every hard quality gate passes. On public benchmarks Argus is ahead of the best comparable published result on two of six comparisons and behind on four. No real customer data has been measured yet. See [quality](https://argus-docs.argus-wiki.workers.dev/docs/quality/).
-
-<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/published-phone.svg">
-<img src="docs/diagrams/published.svg" alt="Argus is ahead on two of six comparisons and behind on four."></picture>
 
 ## Use it as a library
 
@@ -128,9 +221,6 @@ err = srv.Serve(ctx, ":8080")
 ```
 
 It works like this with nothing else set, and lets in whoever can reach it until you add a `Token` or a sign-in. From there you can replace the parts around it, and tune the steps inside it, without a fork.
-
-<picture><source media="(max-width: 1199px)" srcset="docs/diagrams/extending-phone.svg">
-<img src="docs/diagrams/extending.svg" alt="Three ways to make Argus your own: write a part in Go, run a service beside it, or choose in the settings. All of them lead into the same core."></picture>
 
 ### Plug in your own
 
@@ -192,7 +282,7 @@ See [architecture](https://argus-docs.argus-wiki.workers.dev/docs/architecture/)
 
 | | |
 | --- | --- |
-| [How it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) | From a sentence to a fact, in pictures |
+| [How it works](https://argus-docs.argus-wiki.workers.dev/docs/how-it-works/) | From a sentence to a fact, step by step |
 | [Every feature](docs/pages/features.html) | All that Argus can do, and the guide for each |
 | [Usage](https://argus-docs.argus-wiki.workers.dev/docs/usage/) | Commands, the API, running with a model |
 | [All docs](https://argus-docs.argus-wiki.workers.dev/docs/) | Time, review, search, the reasoner, architecture and more |
