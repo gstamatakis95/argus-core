@@ -8,7 +8,11 @@
 const person = require("./lib/person.js")
 const calls = require("./lib/calls.js")
 
-person(async ({ page, open, press, check, says, here, links, snap, base, pane, dialog, closes, saved, field }) => {
+person(async ({ page, open, press, check, says, here, links, snap, base, pane, dialog, closes, saved, field, calm }) => {
+  const still = async view => {
+    await open(view)
+    await calm()
+  }
   const list = await calls(base)("NamespacesService/List"), sample = list.namespaces.find(n => n.name.startsWith("artemis")).name
   const rpc = calls(base, () => ({ "x-argus-namespace": sample, "x-argus-actor": "Maria%20Keller" }))
   const enter = ns => page.context().addCookies([{ name: "argus_ns", value: ns, url: base }])
@@ -30,7 +34,7 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await check("a group says what is in it", () => page.locator(".pl-of").getByText("from the nearest group").isVisible())
   await snap("01-groups")
   const at = here()
-  await links(() => open(at.replace(/^#\//, "")))
+  await links(() => still(at.replace(/^#\//, "")))
   await open("grouping")
   await page.locator(".pic-point").nth(2).click()
   await check("fewer groups", async () => /topics=4/.test(here()) && await groups.count() === 4, here())
@@ -52,7 +56,7 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await check("another number is picked", () => /topics=/.test(here()))
   await page.locator(".pic-heads button").nth(3).click()
   await check("from the picture too", () => pane.getByRole("radio").nth(3).isChecked())
-  await links(() => open("levels"))
+  await links(() => still("levels"))
   await shuts("levels?on=1.0")
 
   // ---- inside a group
@@ -63,14 +67,14 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await snap("03-wording")
   await page.locator("[name=wording]").selectOption({ index: 1 })
   await check("another wording", () => /wording\/pattern/.test(decodeURIComponent(here())), here())
-  await links(() => open("wording"))
+  await links(() => still("wording"))
 
   // ---- subjects
   await rpc("TaxonomiesService/CreateTaxonomy", { name: "A second tree", empty: true, depth: 2, author: { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" } })
   await open("subjects")
   await check("the tree and its years", async () => await page.locator(".pl-subjects tbody tr").count() > 6)
   await snap("04-subjects")
-  await links(() => open("subjects"))
+  await links(() => still("subjects"))
   await page.locator("[name=taxonomy]").selectOption({ label: "A second tree" })
   await check("another tree", () => /subjects\/./.test(here()))
 
@@ -87,7 +91,7 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await pane.getByRole("button", { name: "80%" }).click()
   await check("a lower limit would join", () => page.getByText("0 to decide", { exact: true }).first().isVisible())
   await press("Forget")
-  await links(() => open("same"))
+  await links(() => still("same"))
   await open("same")
   await pairs.nth(1).click()
   await press("Keep apart")
@@ -127,7 +131,7 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await press("Load it", dialog)
   await says("“Close by” is loaded")
   await check("the namespace has it", async () => (await rpc("SettingsService/Get")).settings.search?.max_hops === 1)
-  await links(() => open("presets?on=Close%20by"))
+  await links(() => still("presets?on=Close%20by"))
   await shuts("presets?on=Wide")
 
   // ---- two presets
@@ -144,7 +148,7 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await press("Run again")
   await knob("set").selectOption({ index: 0 })
   await check("with a set of questions", () => /set=/.test(here()))
-  await links(() => open("compare"))
+  await links(() => still("compare"))
   await shuts(`compare?on=${(await rpc("AnswerTestsService/ListQuestions", { dataset_id: (await rpc("AnswerTestsService/ListDatasets")).datasets[0].id })).questions[0].id}`)
   await open("compare?b=Wide")
   await press("Use B", pane)
@@ -155,7 +159,7 @@ person(async ({ page, open, press, check, says, here, links, snap, base, pane, d
   await calls(base)("NamespacesService/Create", { name: "nothing" })
   await enter("nothing")
   await page.reload()
-  for (const view of ["subjects", "wording"]) await links(() => open(view))
+  for (const view of ["subjects", "wording", "presets", "compare"]) await links(() => still(view))
   await open("same")
   await check("no two names are close", () => page.getByText("No two names are close").isVisible())
 }, { fine: /status of [45]/ })

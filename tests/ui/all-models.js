@@ -134,6 +134,14 @@ person(async ({ page, open, check, snap, press, field, dialog, says, calm, unfol
   await plain.locator("textarea").fill("rename client to customer")
   await check("a change in plain words goes to the chosen model", async () => (await asked("CreateDraft", () => press("Draft the change", plain))).curate.model === "medium")
 
+  // ---- the steps of the pipeline ----
+  await open("steps?step=answer")
+  await page.locator('[name="ask.writer"]').first().selectOption("model")
+  await choose("large", "", page.locator(".pane").first())
+  await press("Save for this namespace")
+  await check("a step gets its model in the pipeline", async () => (await rpc("SettingsService/Get", {})).settings.llm?.models?.steps?.answer?.model === "large")
+  await snap("07-steps")
+
   // ---- answer tests ----
   const author = { kind: "AUTHOR_KIND_HUMAN", id: "Maria Keller" }, plans = await rpc("AnswerTestsService/PutDataset", { name: "Plans", author })
   await rpc("AnswerTestsService/PutQuestions", { dataset_id: plans.id, author, questions: [{ text: "What does Lumen Freight subscribe to?", checks: { answer: "Summit" } }] })

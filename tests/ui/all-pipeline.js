@@ -9,7 +9,11 @@
 const person = require("./lib/person.js")
 const calls = require("./lib/calls.js")
 
-person(async ({ page, open, press, check, says, here, links, snap, calm, base, pane }) => {
+person(async ({ page, open, press, check, says, here, links, snap, calm, base, pane, pretend }) => {
+  const still = async view => {
+    await open(view)
+    await calm()
+  }
   const list = await calls(base)("NamespacesService/List"), sample = list.namespaces.find(n => n.name.startsWith("artemis")).name
   const rpc = calls(base, () => ({ "x-argus-namespace": sample, "x-argus-actor": "Maria%20Keller" }))
   const enter = ns => page.context().addCookies([{ name: "argus_ns", value: ns, url: base }])
@@ -50,7 +54,7 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
   await last("search.reranker").selectOption("near")
   await check("who does a stage can be changed", () => bar.isVisible())
   await press("Forget")
-  await links(() => open("pipeline?stage=rerank"))
+  await links(() => still("pipeline?stage=rerank"))
   await page.setViewportSize({ width: 390, height: 800 })
   await open("pipeline")
   await page.locator(".pl-open").click()
@@ -73,7 +77,7 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
   await check("all models can be switched", async () => await off() !== before)
   await press(before ? "Switch all models off" : "Let models work again")
   await check("and back", async () => await off() === before)
-  await links(() => open("steps"))
+  await links(() => still("steps"))
 
   // ---- a question
   await open("explain")
@@ -106,7 +110,7 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
   await page.getByLabel("Question", { exact: true }).fill("What does AstroRad protect against?")
   await press("Explain")
   await check("a question of one's own", () => here().includes("AstroRad"))
-  await links(() => open("explain"))
+  await links(() => still("explain"))
 
   // ---- the walk
   await open("walk")
@@ -116,7 +120,7 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
   await check("fewer links reach less", async () => await page.locator(".pl-node").count() < nodes && await shown("search.max_hops") === "1")
   await press("Forget")
   await snap("03-walk")
-  await links(() => open("walk"))
+  await links(() => still("walk"))
 
   // ---- a document
   await open("reading")
@@ -130,7 +134,13 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
     const r = await rpc("ExtractionService/GetReading", { document_id: d.id }).catch(() => ({}))
     for (const k of ["no_place", "flagged"]) if (r[k]) read[k] = read[k] || d.id
   }
-  for (const id of new Set(Object.values(read))) await links(() => open(`reading/${id}`))
+  for (const id of new Set(Object.values(read))) await links(() => still(`reading/${id}`))
+  const back = await pretend("**/*.ExtractionService/GetReading", d => ({ ...d, no_place: 2 }))
+  await open("reading")
+  await check("facts that fit no class are counted", () => page.getByText("have no class or property").isVisible())
+  await links(() => still("reading"))
+  await back()
+  await open("reading")
   await page.locator("[name=document]").selectOption({ index: 3 })
   await check("another document", () => /reading\/./.test(here()))
 
@@ -146,7 +156,8 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
   await pane.getByRole("button", { name: "3 or more" }).click()
   await check("the count behind a class moves", async () => await shown("algorithms.discovery.params.min_instances") === "3")
   await press("Forget")
-  await links(() => open(`formed?on=${encodeURIComponent(here().split("on=")[1] || "")}`))
+  const picked = here().replace(/^#\//, "")
+  await links(() => still(picked))
 
   // ---- where there is nothing yet
   await calls(base)("NamespacesService/Create", { name: "nothing" })
@@ -154,7 +165,7 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
   await page.reload()
   await open("reading")
   await check("a namespace with no documents says so", () => page.getByText("Nothing was read yet").isVisible())
-  await links(() => open("reading"))
+  await links(() => still("reading"))
   await open("explain")
   await check("and asks for a question", () => page.getByText("Ask something").isVisible())
 }, { fine: /status of [45]/ })
