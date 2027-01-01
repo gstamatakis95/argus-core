@@ -316,7 +316,7 @@ function Picked({ it, list }) {
 
 // How many classes have as many things behind them as the limit asks for. A class that is there is never taken away.
 function Behind({ s, classes }) {
-  const path = "algorithms.discovery.params.min_instances", now = s.get(path), counts = [1, 2, 3, 5, 10].concat(now).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b)
+  const path = "evidence.examples", now = s.get(path), counts = [1, 2, 3, 5, 10].concat(now).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b)
   return html`<table class="pl-table"><tbody>${counts.map(n => html`<tr class=${n === now ? "on" : ""}><th scope="row"><button type="button" class="link" onClick=${() => s.put(path, n)}>${n} or more</button>${n === now ? ", as it is" : ""}</th><td>${plural(classes.filter(c => c.instances >= n).length, "class", "classes")}</td></tr>`)}</tbody></table>
     <p class="small dim">So many of today's classes have that much behind them. A class that is there stays, whatever you set.</p>`
 }

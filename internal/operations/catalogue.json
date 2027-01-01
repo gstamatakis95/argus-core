@@ -132,6 +132,12 @@
      "reads": true
     },
     {
+     "name": "preview_evidence",
+     "at": "argus.extraction.v1.ExtractionService/PreviewEvidence",
+     "does": "How much speaks for each class and property, and for the words that have no place in the ontology yet, and which of them have enough. With evidence (examples, documents, pairs, link_pairs, document_share) it shows what those limits would mean, and saves nothing. Save them under evidence with change_settings.",
+     "reads": true
+    },
+    {
      "name": "list_extraction_runs",
      "at": "argus.extraction.v1.ExtractionService/ListRuns",
      "does": "The runs of discovery and population, newest first.",

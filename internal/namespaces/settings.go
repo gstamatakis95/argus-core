@@ -545,7 +545,7 @@ func partOf(path string) string {
 		return ""
 	case group == "search", group == "ask", group == "algorithms" && stage == "reranker":
 		return PartAsking
-	case group == "extraction", group == "knowledge", group == "review":
+	case group == "extraction", group == "evidence", group == "knowledge", group == "review":
 		return PartReading
 	case group != "algorithms":
 		return ""

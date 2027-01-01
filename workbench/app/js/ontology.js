@@ -1,7 +1,7 @@
 // The ontology: an outline of the class hierarchy, a map of classes and the relations between them,
 // and an inspector where a class or property is read and edited in place. The checkup, which compares it with the facts,
 // is at the end.
-import { doer, opInWords, useBusy, html, useState, useEffect, useRef, useMemo, act, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can, factHref, ontologyCall, reviewCall, rows } from "./ui.js"
+import { doer, opInWords, useBusy, html, useState, useEffect, useRef, useMemo, act, useData, Loading, StatusPicker, Status, Glyph, Lock, Conf, Quote, Menu, ClassSelect, Modal, Editable, Aliases, href, go, plural, when, toast, af, download, Empty, can, factHref, ontologyCall, reviewCall, rows, Slider, extract, settingsCall, bus } from "./ui.js"
 import { PageHead, KeysButton, Pane, useCursor, useKeys } from "./parts.js"
 import { OwnerControl, Discussion } from "./team.js"
 import { mergeLink } from "./merge.js"
@@ -402,7 +402,7 @@ export function OntologyView({ id, query, graph }) {
         <option value="">${graph.version} (latest)</option>${(versions.data || []).filter(v => v.version !== graph.version).map(v => html`<option value=${v.version}>${v.version}</option>`)}</select></label>
       <${Menu} button=${(o, t) => html`<button class="btn" aria-expanded=${o} onClick=${t}>Export</button>`}>
         ${[["owl", "OWL (Turtle)"], ["shacl", "SHACL shapes"], ["linkml", "LinkML"], ["jsonschema", "JSON Schema"], ["json", "JSON"], ["instances", "Entities and facts (Turtle)"], ["instances-jsonld", "Entities and facts (JSON-LD)"]].map(([f, l]) => html`<button class="plain" onClick=${() => download("/ontology/export", { format: f, version })}>${l}</button>`)}<//>
-      <${GuideButton} parts=${["ontology", "entities"]}/>
+      <${GuideButton} parts=${["ontology", "entities"]}/>${!version && html`<${EvidenceButton}/>`}
       ${!version && can("steward") && html`<button class="btn primary" onClick=${() => setAdding(true)}>Add class</button>`}<//>
     ${version && html`<p class="panel notice">You are looking at version ${version}. Editing is off here. <a class="link" href=${href("ontology", id)}>Go to the latest version</a></p>`}
     ${live.length === 0 ? html`<${Empty} title="The ontology is empty">Ingest some transcripts or pages, then run discovery from the overview. Or add the first class yourself.<//>` : html`<div class="onto">
@@ -419,6 +419,60 @@ export function OntologyView({ id, query, graph }) {
     </div>`}
     ${adding && html`<${AddClass} g=${g} onClose=${() => setAdding(false)}/>`}
   </div>`
+}
+
+// ---- how much has to speak for a class or property before a search for new ones adds it --------------------------------
+const LIMITS = [
+  ["examples", "Examples of a class", "Different things of that kind, such as two customers"],
+  ["documents", "Documents that say so", "For classes and properties. One document is often a slip"],
+  ["pairs", "Pairs of a property", "Such as Acme and its plan, and Globex and its plan"],
+  ["link_pairs", "Pairs of an only link", "For a relation that is the only one between two classes"],
+]
+const percent = v => v ? `${Math.round(v * 100)}%` : "off"
+
+// What the limits would mean for what was read so far: the words that would have enough, or what is here with less.
+function Supported({ list, title, none, note, total }) {
+  return html`<details class="ev-list"><summary>${title}</summary>${list.length ? html`${note && html`<p class="help">${note}</p>`}<table class="list"><tbody>${list.slice(0, 50).map(x => html`<tr key=${x.kind + (x.id || x.label)}>
+      <td class="name" title=${x.example}>${x.id ? html`<a href=${href("ontology", x.id)} onClick=${() => bus.emit("evidence", false)}>${x.label}</a>` : x.label}</td><td class="dim">${x.kind}</td>
+      <td class="r num">${x.kind === "class" ? plural(x.examples, "example") : plural(x.examples, "pair")} in ${plural(x.documents, "document")}</td></tr>`)}</tbody></table>
+    ${total > Math.min(list.length, 50) && html`<p class="help">And ${total - Math.min(list.length, 50)} more.</p>`}` : html`<p class="help">${none}</p>`}</details>`
+}
+
+function EvidenceLimits({ onClose }) {
+  const [tried, setTried] = useState({}), change = Object.keys(tried).length > 0
+  const saved = useData(() => Promise.all([extract("PreviewEvidence", {}), settingsCall("Get")]), []), state = useData(() => extract("PreviewEvidence", { evidence: tried }), [tried])
+  if (!saved.data || !state.data) return html`<${Loading} state=${saved.error ? saved : state}>${() => null}<//>`
+  const [{ evidence: now }, { settings }] = saved.data, d = state.data, may = can("settings.manage")
+  const put = (k, v) => setTried(({ [k]: _, ...rest }) => v === now[k] ? rest : { ...rest, [k]: v })
+  const save = () => act(() => settingsCall("Put", { merge: true, settings: { evidence: tried } }), "Saved. It counts from the next look for new classes on.").then(r => r && setTried({}))
+  const standard = () => act(async () => {
+    const { settings } = await settingsCall("Get")
+    delete settings.evidence
+    return settingsCall("Put", { settings })
+  }, "The standard of Argus counts again").then(r => r && setTried({}))
+  const value = k => tried[k] ?? now[k], short = d.present_total - d.present_enough
+  return html`<div class="stack evidence">
+    <p class="help">How often something has to come up before Argus adds it to the ontology. What is there already stays.</p>
+    ${d.by_algorithm && html`<p class="panel notice">Parameters of the algorithm <b>discovery</b> set some of these, and they win over what you save here. Remove them from the settings first.</p>`}
+    ${LIMITS.map(([k, label, hint]) => html`<div title=${hint}><${Slider} label=${label} name=${k} min="1" max=${Math.max(20, now[k])} step="1" value=${value(k)} show=${n => n} ends=${["More is found, slips too", "Only what is certain"]} onSet=${v => put(k, v)}/></div>`)}
+    <${Slider} label="Grow with your documents" name="document_share" min="0" max=${Math.max(0.2, now.document_share)} step="0.01" value=${value("document_share")} show=${percent} ends=${["Off", "A fifth of all"]} onSet=${v => put("document_share", v)}>
+      <p class="help">${value("document_share") ? `Of your ${plural(d.documents, "document")}, ${d.documents_needed} have to say so.` : "When on, this share of the documents has to say so, if that is more than the number above."}</p><//>
+    <div role="status"><b>With what was read so far</b>
+      <${Supported} title=${`${plural(d.missing_enough, "word")} without a place would have enough`} none="None. What is not in the ontology came up less often than this." total=${d.missing_enough} list=${d.missing.filter(x => x.enough)}/>
+      <${Supported} title=${`${short} of ${d.present_total} classes and properties have less, and stay`} none="None. Everything here has enough." note="A definition or a table is enough by itself, so some were added with less." total=${short} list=${d.present.filter(x => !x.enough)}/></div>
+    <div class="row">${may && html`<button class="btn primary" disabled=${!change} onClick=${save}>Save for this namespace</button>`}
+      ${change && html`<button class="btn" onClick=${() => setTried({})}>Discard</button>`}
+      ${may && !change && settings?.evidence && html`<button class="btn" title="This namespace has limits of its own" onClick=${standard}>Use the standard of Argus</button>`}
+      ${!may && html`<span class="help">You can try it. Saving needs the right to manage settings.</span>`}
+      <span class="grow"></span><button class="btn quiet" onClick=${onClose}>Close</button></div></div>`
+}
+
+// The button that opens the limits, and the dialog, which hangs at the top of the page.
+export const EvidenceButton = () => html`<button type="button" class="btn" title="How often something has to come up before it is added" onClick=${() => bus.emit("evidence", true)}>Evidence needed</button>`
+export function EvidenceDialog() {
+  const [open, setOpen] = useState(false), close = () => setOpen(false)
+  useEffect(() => bus.on("evidence", setOpen), [])
+  return open && html`<${Modal} title="Evidence needed" onClose=${close}><${EvidenceLimits} onClose=${close}/><//>`
 }
 
 // ---- the checkup: where the facts do not fit the ontology ---------------------------------------------------------------

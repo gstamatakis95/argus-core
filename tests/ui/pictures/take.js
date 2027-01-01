@@ -179,6 +179,14 @@ const SCENES = {
     await page.getByPlaceholder("for example: Product usage").fill("Spacecraft")
     await calm()
   },
+  "workbench/evidence-needed": async ({ page, open, calm }) => {
+    await open("ontology")
+    await page.getByRole("button", { name: "Evidence needed" }).click()
+    await page.locator(".evidence [name=document_share]").fill("0.05")
+    await page.locator(".evidence", { hasText: "have to say so." }).waitFor()
+    await calm()
+    return page.locator(".modal")
+  },
   "workbench/checkup": async ({ open }) => open("checkup"),
   "workbench/phase-out": async ({ page, open, call }) => {
     await open("ontology/" + (await call("OntologyService/GetGraph")).properties.find(p => p.phase_out).id)

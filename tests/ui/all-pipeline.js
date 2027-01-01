@@ -154,7 +154,7 @@ person(async ({ page, open, press, check, says, here, links, snap, calm, base, p
   await check("a property is open", () => pane.getByText("Takes").isVisible())
   await snap("05-formed")
   await pane.getByRole("button", { name: "3 or more" }).click()
-  await check("the count behind a class moves", async () => await shown("algorithms.discovery.params.min_instances") === "3")
+  await check("the count behind a class moves", async () => await shown("evidence.examples") === "3")
   await press("Forget")
   const picked = here().replace(/^#\//, "")
   await links(() => still(picked))

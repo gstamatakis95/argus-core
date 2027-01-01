@@ -395,6 +395,8 @@ func Defaults() *settingsv1.Settings {
 			Passages: proto.Int32(10), TimeoutMs: proto.Int32(120_000)},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
 		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(50)},
+		Evidence: &settingsv1.Evidence{Examples: proto.Int32(2), Documents: proto.Int32(2), Pairs: proto.Int32(3),
+			LinkPairs: proto.Int32(2), DocumentShare: proto.Float64(0)},
 	}
 }
 
@@ -725,6 +727,7 @@ func Validate(st *settingsv1.Settings) error {
 	errs = append(errs, validateRest(st)...)
 	errs = append(errs, validateKnowledge(st.GetKnowledge())...)
 	errs = append(errs, validateGuidance(st.GetGuidance())...)
+	errs = append(errs, validateEvidence(st.GetEvidence())...)
 	if err := choicesOf(st.GetAlgorithms()).Check(); err != nil {
 		errs = append(errs, fmt.Errorf("algorithms: %w", err))
 	}
@@ -749,6 +752,22 @@ func oneOf(name string, v *string, known []string) []error {
 		return nil
 	}
 	return []error{fmt.Errorf("%s must be one of %v", name, known)}
+}
+
+// validateEvidence checks how much has to speak for a class or property.
+func validateEvidence(e *settingsv1.Evidence) []error {
+	if e == nil {
+		return nil
+	}
+	var errs []error
+	errs = append(errs, inRange("evidence.examples", e.Examples, 1, 1000)...)
+	errs = append(errs, inRange("evidence.documents", e.Documents, 1, 1000)...)
+	errs = append(errs, inRange("evidence.pairs", e.Pairs, 1, 1000)...)
+	errs = append(errs, inRange("evidence.link_pairs", e.LinkPairs, 1, 1000)...)
+	if s := e.GetDocumentShare(); !(s >= 0 && s <= 0.5) {
+		errs = append(errs, errors.New("evidence.document_share must be between 0 and 0.5"))
+	}
+	return errs
 }
 
 // validateLLM checks the step names and the budget.

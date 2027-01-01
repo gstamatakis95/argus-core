@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -2904,5 +2905,155 @@ func TestManyWordingsAreComparedInTime(t *testing.T) {
 	}
 	if took := time.Since(start); took > 20*time.Second {
 		t.Fatalf("%d wordings took %s", many, took)
+	}
+}
+
+// How much has to speak for a class or property.
+
+// limitsOf gives a context whose settings ask for this evidence.
+func limitsOf(e *settingsv1.Evidence) context.Context {
+	return kset.WithOverrides(context.Background(), &settingsv1.Settings{Evidence: e})
+}
+
+// TestEvidenceStandard keeps the settings and the parameters of discovery at the same standard.
+func TestEvidenceStandard(t *testing.T) {
+	got, byAlgorithm := needed(context.Background())
+	d := DefaultParams()
+	want := Params{MinInstances: d.MinInstances, MinDocs: d.MinDocs, MinPairs: d.MinPairs, LinkPairs: d.LinkPairs,
+		MinShare: d.MinShare}
+	if got != want || byAlgorithm {
+		t.Errorf("the settings ask for %+v, discovery for %+v", got, want)
+	}
+	if n := Window(context.Background()); n != compareWith {
+		t.Errorf("%d documents are compared, want %d", n, compareWith)
+	}
+}
+
+// TestDocumentsNeeded counts the documents that a share asks for, and how many have to be looked at for it.
+func TestDocumentsNeeded(t *testing.T) {
+	for _, c := range []struct {
+		least         int
+		share         float64
+		docs          int
+		needs, window int
+	}{{2, 0, 1000, 2, 10}, {8, 0, 1000, 8, 16}, {2, 0.05, 10, 2, 80}, {2, 0.05, 40, 2, 80}, {2, 0.05, 41, 3, 80},
+		{2, 0.05, 1000, 50, 80}, {2, 0.1, 30, 3, 40}, {2, 0.001, 100, 2, mostCompared}} {
+		p := DefaultParams()
+		p.MinDocs, p.MinShare = c.least, c.share
+		if n, w := p.docsOf(c.docs), p.window(); n != c.needs || w != c.window {
+			t.Errorf("%+v: needs %d, window %d", c, n, w)
+		}
+	}
+}
+
+// TestEvidenceRefused refuses support that everything or nothing has, as parameters of the algorithm.
+func TestEvidenceRefused(t *testing.T) {
+	for _, change := range []func(*Params){func(p *Params) { p.MinDocs = 0 }, func(p *Params) { p.LinkPairs = -1 },
+		func(p *Params) { p.MinShare = 0.6 }, func(p *Params) { p.MinShare = math.NaN() }} {
+		p := DefaultParams()
+		if change(&p); p.Check() == nil {
+			t.Errorf("%+v passed", p)
+		}
+	}
+	if err := DefaultParams().Check(); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestEvidenceSettings finds less with higher limits in the settings, and lets the algorithm's own parameters win. The
+// texts define their classes, which is enough for those, so mostly properties go.
+func TestEvidenceSettings(t *testing.T) {
+	found := func(set *settingsv1.Settings) int {
+		s, fx := openService(t)
+		ctx := kset.WithOverrides(context.Background(), set)
+		if _, err := s.StartDiscovery(ctx, &extractionv1.StartDiscoveryRequest{DocumentIds: fx.Train}); err != nil {
+			t.Fatal(err)
+		}
+		o, err := s.Reg.Ontology(ctx, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(o.ActiveClasses()) + len(o.ActiveProperties(""))
+	}
+	standard := found(nil)
+	for name, e := range map[string]*settingsv1.Evidence{"documents": {Documents: new(int32(40))},
+		"share": {DocumentShare: new(0.5)}, "pairs": {Pairs: new(int32(30))}} {
+		if n := found(&settingsv1.Settings{Evidence: e}); n >= standard {
+			t.Errorf("%s: %d found, the standard finds %d", name, n, standard)
+		}
+	}
+	own, err := structpb.NewStruct(map[string]any{"min_docs": 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := &settingsv1.Settings{Evidence: &settingsv1.Evidence{Documents: new(int32(40))},
+		Algorithms: map[string]*settingsv1.Algorithm{"discovery": {Params: own}}}
+	if n := found(set); n != standard {
+		t.Errorf("with the algorithm's own parameter %d were found, want %d", n, standard)
+	}
+	if p, by := needed(kset.WithOverrides(context.Background(), set)); p.MinDocs != 2 || !by {
+		t.Errorf("needed %+v, by the algorithm %v", p, by)
+	}
+}
+
+// TestPreviewEvidence says what other limits mean for what was read, and changes nothing.
+func TestPreviewEvidence(t *testing.T) {
+	s, fx := openService(t)
+	discover(t, s, fx)
+	populate(t, s, fx)
+	ask := func(ctx context.Context, e *settingsv1.Evidence) *extractionv1.PreviewEvidenceResponse {
+		t.Helper()
+		out, err := s.PreviewEvidence(ctx, &extractionv1.PreviewEvidenceRequest{Evidence: e})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	ctx := context.Background()
+	now, more := ask(ctx, nil), ask(ctx, &settingsv1.Evidence{DocumentShare: new(0.5)})
+	if now.GetPresentTotal() == 0 || now.GetPresentEnough() == 0 || now.GetDocumentsNeeded() != 2 {
+		t.Errorf("as it is: %v", now)
+	}
+	if more.GetPresentTotal() != now.GetPresentTotal() || more.GetPresentEnough() >= now.GetPresentEnough() ||
+		more.GetDocumentsNeeded() != (now.GetDocuments()+1)/2 {
+		t.Errorf("with half of the documents: %d of %d have enough, %d of %d documents needed",
+			more.GetPresentEnough(), more.GetPresentTotal(), more.GetDocumentsNeeded(), more.GetDocuments())
+	}
+	if first := more.GetPresent()[0]; first.GetEnough() || first.GetId() == "" {
+		t.Errorf("the least supported is not first: %v", first)
+	}
+	saved := ask(limitsOf(&settingsv1.Evidence{Examples: new(int32(9))}), nil)
+	if saved.GetEvidence().GetExamples() != 9 {
+		t.Errorf("the saved limits are not used: %v", saved.GetEvidence())
+	}
+	if _, err := s.PreviewEvidence(ctx, &extractionv1.PreviewEvidenceRequest{
+		Evidence: &settingsv1.Evidence{Documents: new(int32(0))}}); rpc.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("no documents at all: %v", err)
+	}
+}
+
+// TestMissingWords counts a word without a place once for each thing it was said about, and leaves out what is known.
+func TestMissingWords(t *testing.T) {
+	s, fx := openService(t)
+	discover(t, s, fx)
+	ctx := context.Background()
+	o, err := s.Reg.Ontology(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range [][3]string{{"Warehouse", "Lyon", "d1"}, {"warehouse", "Lyon", "d2"}, {"warehouse", "Gent", "d3"},
+		{o.ActiveClasses()[0].Label, "Lyon", "d1"}} {
+		if _, err := s.St.Insert(ctx, Unmapped, store.Row{"id": fmt.Sprint(i), "kind": "class", "label": r[0],
+			"context": r[1], "doc_id": r[2]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := s.PreviewEvidence(ctx, &extractionv1.PreviewEvidenceRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := out.GetMissing(); len(m) != 1 || m[0].GetLabel() != "warehouse" || m[0].GetExamples() != 2 ||
+		m[0].GetDocuments() != 3 || !m[0].GetEnough() {
+		t.Errorf("missing words: %v", m)
 	}
 }

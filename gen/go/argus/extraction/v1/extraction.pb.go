@@ -12,6 +12,7 @@ package extractionv1
 
 import (
 	v1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
+	v11 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -1219,11 +1220,273 @@ func (x *StepTime) GetTookMs() float64 {
 	return 0
 }
 
+// PreviewEvidence counts with the evidence that is set, and with what the request says in its place. Nothing is saved.
+type PreviewEvidenceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Evidence      *v11.Evidence          `protobuf:"bytes,2,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PreviewEvidenceRequest) Reset() {
+	*x = PreviewEvidenceRequest{}
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewEvidenceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewEvidenceRequest) ProtoMessage() {}
+
+func (x *PreviewEvidenceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewEvidenceRequest.ProtoReflect.Descriptor instead.
+func (*PreviewEvidenceRequest) Descriptor() ([]byte, []int) {
+	return file_argus_extraction_v1_extraction_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PreviewEvidenceRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *PreviewEvidenceRequest) GetEvidence() *v11.Evidence {
+	if x != nil {
+		return x.Evidence
+	}
+	return nil
+}
+
+// Supported is a class or property with what speaks for it.
+type Supported struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"` // class or property
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`     // empty for a word that the ontology does not have
+	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	Examples      int32                  `protobuf:"varint,4,opt,name=examples,proto3" json:"examples,omitempty"` // the things of a class, or the pairs of a property
+	Documents     int32                  `protobuf:"varint,5,opt,name=documents,proto3" json:"documents,omitempty"`
+	Enough        bool                   `protobuf:"varint,6,opt,name=enough,proto3" json:"enough,omitempty"`
+	Example       string                 `protobuf:"bytes,7,opt,name=example,proto3" json:"example,omitempty"` // one of the things, or a sentence that says it
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Supported) Reset() {
+	*x = Supported{}
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Supported) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Supported) ProtoMessage() {}
+
+func (x *Supported) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Supported.ProtoReflect.Descriptor instead.
+func (*Supported) Descriptor() ([]byte, []int) {
+	return file_argus_extraction_v1_extraction_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *Supported) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Supported) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Supported) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *Supported) GetExamples() int32 {
+	if x != nil {
+		return x.Examples
+	}
+	return 0
+}
+
+func (x *Supported) GetDocuments() int32 {
+	if x != nil {
+		return x.Documents
+	}
+	return 0
+}
+
+func (x *Supported) GetEnough() bool {
+	if x != nil {
+		return x.Enough
+	}
+	return false
+}
+
+func (x *Supported) GetExample() string {
+	if x != nil {
+		return x.Example
+	}
+	return ""
+}
+
+type PreviewEvidenceResponse struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Evidence        *v11.Evidence          `protobuf:"bytes,1,opt,name=evidence,proto3" json:"evidence,omitempty"`                                       // what was counted with
+	ByAlgorithm     bool                   `protobuf:"varint,2,opt,name=by_algorithm,json=byAlgorithm,proto3" json:"by_algorithm,omitempty"`             // the parameters of the algorithm set some of it, and win over the settings of this name
+	Documents       int32                  `protobuf:"varint,3,opt,name=documents,proto3" json:"documents,omitempty"`                                    // how many documents there are
+	DocumentsNeeded int32                  `protobuf:"varint,4,opt,name=documents_needed,json=documentsNeeded,proto3" json:"documents_needed,omitempty"` // how many of them a class or property needs when all are looked at
+	Present         []*Supported           `protobuf:"bytes,5,rep,name=present,proto3" json:"present,omitempty"`                                         // what the ontology has, the least supported first, 200 at most
+	Missing         []*Supported           `protobuf:"bytes,6,rep,name=missing,proto3" json:"missing,omitempty"`                                         // words without a place in it, the most supported first, 200 at most
+	PresentTotal    int32                  `protobuf:"varint,7,opt,name=present_total,json=presentTotal,proto3" json:"present_total,omitempty"`
+	PresentEnough   int32                  `protobuf:"varint,8,opt,name=present_enough,json=presentEnough,proto3" json:"present_enough,omitempty"`
+	MissingTotal    int32                  `protobuf:"varint,9,opt,name=missing_total,json=missingTotal,proto3" json:"missing_total,omitempty"`
+	MissingEnough   int32                  `protobuf:"varint,10,opt,name=missing_enough,json=missingEnough,proto3" json:"missing_enough,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *PreviewEvidenceResponse) Reset() {
+	*x = PreviewEvidenceResponse{}
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewEvidenceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewEvidenceResponse) ProtoMessage() {}
+
+func (x *PreviewEvidenceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_extraction_v1_extraction_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewEvidenceResponse.ProtoReflect.Descriptor instead.
+func (*PreviewEvidenceResponse) Descriptor() ([]byte, []int) {
+	return file_argus_extraction_v1_extraction_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *PreviewEvidenceResponse) GetEvidence() *v11.Evidence {
+	if x != nil {
+		return x.Evidence
+	}
+	return nil
+}
+
+func (x *PreviewEvidenceResponse) GetByAlgorithm() bool {
+	if x != nil {
+		return x.ByAlgorithm
+	}
+	return false
+}
+
+func (x *PreviewEvidenceResponse) GetDocuments() int32 {
+	if x != nil {
+		return x.Documents
+	}
+	return 0
+}
+
+func (x *PreviewEvidenceResponse) GetDocumentsNeeded() int32 {
+	if x != nil {
+		return x.DocumentsNeeded
+	}
+	return 0
+}
+
+func (x *PreviewEvidenceResponse) GetPresent() []*Supported {
+	if x != nil {
+		return x.Present
+	}
+	return nil
+}
+
+func (x *PreviewEvidenceResponse) GetMissing() []*Supported {
+	if x != nil {
+		return x.Missing
+	}
+	return nil
+}
+
+func (x *PreviewEvidenceResponse) GetPresentTotal() int32 {
+	if x != nil {
+		return x.PresentTotal
+	}
+	return 0
+}
+
+func (x *PreviewEvidenceResponse) GetPresentEnough() int32 {
+	if x != nil {
+		return x.PresentEnough
+	}
+	return 0
+}
+
+func (x *PreviewEvidenceResponse) GetMissingTotal() int32 {
+	if x != nil {
+		return x.MissingTotal
+	}
+	return 0
+}
+
+func (x *PreviewEvidenceResponse) GetMissingEnough() int32 {
+	if x != nil {
+		return x.MissingEnough
+	}
+	return 0
+}
+
 var File_argus_extraction_v1_extraction_proto protoreflect.FileDescriptor
 
 const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\n" +
-	"$argus/extraction/v1/extraction.proto\x12\x13argus.extraction.v1\x1a\x1cargus/common/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x01\n" +
+	"$argus/extraction/v1/extraction.proto\x12\x13argus.extraction.v1\x1a\x1cargus/common/v1/common.proto\x1a argus/settings/v1/settings.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x01\n" +
 	"\n" +
 	"RunOptions\x126\n" +
 	"\abackend\x18\x01 \x01(\x0e2\x1c.argus.extraction.v1.BackendR\abackend\x12\x1a\n" +
@@ -1325,11 +1588,34 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\x05steps\x18\f \x03(\v2\x1d.argus.extraction.v1.StepTimeR\x05steps\"7\n" +
 	"\bStepTime\x12\x12\n" +
 	"\x04step\x18\x01 \x01(\tR\x04step\x12\x17\n" +
-	"\atook_ms\x18\x02 \x01(\x01R\x06tookMs*M\n" +
+	"\atook_ms\x18\x02 \x01(\x01R\x06tookMs\"\x7f\n" +
+	"\x16PreviewEvidenceRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x127\n" +
+	"\bevidence\x18\x02 \x01(\v2\x1b.argus.settings.v1.EvidenceR\bevidence\"\xb1\x01\n" +
+	"\tSupported\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x14\n" +
+	"\x05label\x18\x03 \x01(\tR\x05label\x12\x1a\n" +
+	"\bexamples\x18\x04 \x01(\x05R\bexamples\x12\x1c\n" +
+	"\tdocuments\x18\x05 \x01(\x05R\tdocuments\x12\x16\n" +
+	"\x06enough\x18\x06 \x01(\bR\x06enough\x12\x18\n" +
+	"\aexample\x18\a \x01(\tR\aexample\"\xca\x03\n" +
+	"\x17PreviewEvidenceResponse\x127\n" +
+	"\bevidence\x18\x01 \x01(\v2\x1b.argus.settings.v1.EvidenceR\bevidence\x12!\n" +
+	"\fby_algorithm\x18\x02 \x01(\bR\vbyAlgorithm\x12\x1c\n" +
+	"\tdocuments\x18\x03 \x01(\x05R\tdocuments\x12)\n" +
+	"\x10documents_needed\x18\x04 \x01(\x05R\x0fdocumentsNeeded\x128\n" +
+	"\apresent\x18\x05 \x03(\v2\x1e.argus.extraction.v1.SupportedR\apresent\x128\n" +
+	"\amissing\x18\x06 \x03(\v2\x1e.argus.extraction.v1.SupportedR\amissing\x12#\n" +
+	"\rpresent_total\x18\a \x01(\x05R\fpresentTotal\x12%\n" +
+	"\x0epresent_enough\x18\b \x01(\x05R\rpresentEnough\x12#\n" +
+	"\rmissing_total\x18\t \x01(\x05R\fmissingTotal\x12%\n" +
+	"\x0emissing_enough\x18\n" +
+	" \x01(\x05R\rmissingEnough*M\n" +
 	"\aBackend\x12\x17\n" +
 	"\x13BACKEND_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11BACKEND_HEURISTIC\x10\x01\x12\x12\n" +
-	"\x0eBACKEND_CLAUDE\x10\x022\xac\x05\n" +
+	"\x0eBACKEND_CLAUDE\x10\x022\x9a\x06\n" +
 	"\x11ExtractionService\x12V\n" +
 	"\x0eStartDiscovery\x12*.argus.extraction.v1.StartDiscoveryRequest\x1a\x18.argus.extraction.v1.Run\x12X\n" +
 	"\x0fStartPopulation\x12+.argus.extraction.v1.StartPopulationRequest\x1a\x18.argus.extraction.v1.Run\x12F\n" +
@@ -1339,7 +1625,8 @@ const file_argus_extraction_v1_extraction_proto_rawDesc = "" +
 	"\bWatchRun\x12\".argus.extraction.v1.GetRunRequest\x1a\x1d.argus.extraction.v1.RunEvent0\x01\x12T\n" +
 	"\aPreview\x12#.argus.extraction.v1.PreviewRequest\x1a$.argus.extraction.v1.PreviewResponse\x12R\n" +
 	"\n" +
-	"GetReading\x12&.argus.extraction.v1.GetReadingRequest\x1a\x1c.argus.extraction.v1.ReadingBWZUgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1;extractionv1b\x06proto3"
+	"GetReading\x12&.argus.extraction.v1.GetReadingRequest\x1a\x1c.argus.extraction.v1.Reading\x12l\n" +
+	"\x0fPreviewEvidence\x12+.argus.extraction.v1.PreviewEvidenceRequest\x1a,.argus.extraction.v1.PreviewEvidenceResponseBWZUgithub.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1;extractionv1b\x06proto3"
 
 var (
 	file_argus_extraction_v1_extraction_proto_rawDescOnce sync.Once
@@ -1354,80 +1641,91 @@ func file_argus_extraction_v1_extraction_proto_rawDescGZIP() []byte {
 }
 
 var file_argus_extraction_v1_extraction_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_argus_extraction_v1_extraction_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_argus_extraction_v1_extraction_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_argus_extraction_v1_extraction_proto_goTypes = []any{
-	(Backend)(0),                   // 0: argus.extraction.v1.Backend
-	(*RunOptions)(nil),             // 1: argus.extraction.v1.RunOptions
-	(*StartDiscoveryRequest)(nil),  // 2: argus.extraction.v1.StartDiscoveryRequest
-	(*StartPopulationRequest)(nil), // 3: argus.extraction.v1.StartPopulationRequest
-	(*Run)(nil),                    // 4: argus.extraction.v1.Run
-	(*GetRunRequest)(nil),          // 5: argus.extraction.v1.GetRunRequest
-	(*ListRunsRequest)(nil),        // 6: argus.extraction.v1.ListRunsRequest
-	(*ListRunsResponse)(nil),       // 7: argus.extraction.v1.ListRunsResponse
-	(*RunEvent)(nil),               // 8: argus.extraction.v1.RunEvent
-	(*PreviewRequest)(nil),         // 9: argus.extraction.v1.PreviewRequest
-	(*Mention)(nil),                // 10: argus.extraction.v1.Mention
-	(*Triple)(nil),                 // 11: argus.extraction.v1.Triple
-	(*PreviewResponse)(nil),        // 12: argus.extraction.v1.PreviewResponse
-	(*GetReadingRequest)(nil),      // 13: argus.extraction.v1.GetReadingRequest
-	(*Reading)(nil),                // 14: argus.extraction.v1.Reading
-	(*StepTime)(nil),               // 15: argus.extraction.v1.StepTime
-	(*v1.Models)(nil),              // 16: argus.common.v1.Models
-	(*v1.Scope)(nil),               // 17: argus.common.v1.Scope
-	(*v1.Author)(nil),              // 18: argus.common.v1.Author
-	(*timestamppb.Timestamp)(nil),  // 19: google.protobuf.Timestamp
-	(*v1.PageRequest)(nil),         // 20: argus.common.v1.PageRequest
-	(*v1.PageResponse)(nil),        // 21: argus.common.v1.PageResponse
-	(*v1.Span)(nil),                // 22: argus.common.v1.Span
-	(*v1.Validity)(nil),            // 23: argus.common.v1.Validity
+	(Backend)(0),                    // 0: argus.extraction.v1.Backend
+	(*RunOptions)(nil),              // 1: argus.extraction.v1.RunOptions
+	(*StartDiscoveryRequest)(nil),   // 2: argus.extraction.v1.StartDiscoveryRequest
+	(*StartPopulationRequest)(nil),  // 3: argus.extraction.v1.StartPopulationRequest
+	(*Run)(nil),                     // 4: argus.extraction.v1.Run
+	(*GetRunRequest)(nil),           // 5: argus.extraction.v1.GetRunRequest
+	(*ListRunsRequest)(nil),         // 6: argus.extraction.v1.ListRunsRequest
+	(*ListRunsResponse)(nil),        // 7: argus.extraction.v1.ListRunsResponse
+	(*RunEvent)(nil),                // 8: argus.extraction.v1.RunEvent
+	(*PreviewRequest)(nil),          // 9: argus.extraction.v1.PreviewRequest
+	(*Mention)(nil),                 // 10: argus.extraction.v1.Mention
+	(*Triple)(nil),                  // 11: argus.extraction.v1.Triple
+	(*PreviewResponse)(nil),         // 12: argus.extraction.v1.PreviewResponse
+	(*GetReadingRequest)(nil),       // 13: argus.extraction.v1.GetReadingRequest
+	(*Reading)(nil),                 // 14: argus.extraction.v1.Reading
+	(*StepTime)(nil),                // 15: argus.extraction.v1.StepTime
+	(*PreviewEvidenceRequest)(nil),  // 16: argus.extraction.v1.PreviewEvidenceRequest
+	(*Supported)(nil),               // 17: argus.extraction.v1.Supported
+	(*PreviewEvidenceResponse)(nil), // 18: argus.extraction.v1.PreviewEvidenceResponse
+	(*v1.Models)(nil),               // 19: argus.common.v1.Models
+	(*v1.Scope)(nil),                // 20: argus.common.v1.Scope
+	(*v1.Author)(nil),               // 21: argus.common.v1.Author
+	(*timestamppb.Timestamp)(nil),   // 22: google.protobuf.Timestamp
+	(*v1.PageRequest)(nil),          // 23: argus.common.v1.PageRequest
+	(*v1.PageResponse)(nil),         // 24: argus.common.v1.PageResponse
+	(*v1.Span)(nil),                 // 25: argus.common.v1.Span
+	(*v1.Validity)(nil),             // 26: argus.common.v1.Validity
+	(*v11.Evidence)(nil),            // 27: argus.settings.v1.Evidence
 }
 var file_argus_extraction_v1_extraction_proto_depIdxs = []int32{
 	0,  // 0: argus.extraction.v1.RunOptions.backend:type_name -> argus.extraction.v1.Backend
-	16, // 1: argus.extraction.v1.RunOptions.models:type_name -> argus.common.v1.Models
-	17, // 2: argus.extraction.v1.StartDiscoveryRequest.scope:type_name -> argus.common.v1.Scope
+	19, // 1: argus.extraction.v1.RunOptions.models:type_name -> argus.common.v1.Models
+	20, // 2: argus.extraction.v1.StartDiscoveryRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 3: argus.extraction.v1.StartDiscoveryRequest.options:type_name -> argus.extraction.v1.RunOptions
-	18, // 4: argus.extraction.v1.StartDiscoveryRequest.author:type_name -> argus.common.v1.Author
-	17, // 5: argus.extraction.v1.StartPopulationRequest.scope:type_name -> argus.common.v1.Scope
+	21, // 4: argus.extraction.v1.StartDiscoveryRequest.author:type_name -> argus.common.v1.Author
+	20, // 5: argus.extraction.v1.StartPopulationRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 6: argus.extraction.v1.StartPopulationRequest.options:type_name -> argus.extraction.v1.RunOptions
-	18, // 7: argus.extraction.v1.StartPopulationRequest.author:type_name -> argus.common.v1.Author
-	19, // 8: argus.extraction.v1.Run.started_at:type_name -> google.protobuf.Timestamp
-	19, // 9: argus.extraction.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
-	17, // 10: argus.extraction.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
-	17, // 11: argus.extraction.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
-	20, // 12: argus.extraction.v1.ListRunsRequest.page:type_name -> argus.common.v1.PageRequest
+	21, // 7: argus.extraction.v1.StartPopulationRequest.author:type_name -> argus.common.v1.Author
+	22, // 8: argus.extraction.v1.Run.started_at:type_name -> google.protobuf.Timestamp
+	22, // 9: argus.extraction.v1.Run.finished_at:type_name -> google.protobuf.Timestamp
+	20, // 10: argus.extraction.v1.GetRunRequest.scope:type_name -> argus.common.v1.Scope
+	20, // 11: argus.extraction.v1.ListRunsRequest.scope:type_name -> argus.common.v1.Scope
+	23, // 12: argus.extraction.v1.ListRunsRequest.page:type_name -> argus.common.v1.PageRequest
 	4,  // 13: argus.extraction.v1.ListRunsResponse.runs:type_name -> argus.extraction.v1.Run
-	21, // 14: argus.extraction.v1.ListRunsResponse.page:type_name -> argus.common.v1.PageResponse
+	24, // 14: argus.extraction.v1.ListRunsResponse.page:type_name -> argus.common.v1.PageResponse
 	4,  // 15: argus.extraction.v1.RunEvent.run:type_name -> argus.extraction.v1.Run
-	17, // 16: argus.extraction.v1.PreviewRequest.scope:type_name -> argus.common.v1.Scope
+	20, // 16: argus.extraction.v1.PreviewRequest.scope:type_name -> argus.common.v1.Scope
 	1,  // 17: argus.extraction.v1.PreviewRequest.options:type_name -> argus.extraction.v1.RunOptions
-	22, // 18: argus.extraction.v1.Mention.span:type_name -> argus.common.v1.Span
-	22, // 19: argus.extraction.v1.Triple.span:type_name -> argus.common.v1.Span
-	23, // 20: argus.extraction.v1.Triple.validity:type_name -> argus.common.v1.Validity
+	25, // 18: argus.extraction.v1.Mention.span:type_name -> argus.common.v1.Span
+	25, // 19: argus.extraction.v1.Triple.span:type_name -> argus.common.v1.Span
+	26, // 20: argus.extraction.v1.Triple.validity:type_name -> argus.common.v1.Validity
 	10, // 21: argus.extraction.v1.PreviewResponse.mentions:type_name -> argus.extraction.v1.Mention
 	11, // 22: argus.extraction.v1.PreviewResponse.triples:type_name -> argus.extraction.v1.Triple
-	17, // 23: argus.extraction.v1.GetReadingRequest.scope:type_name -> argus.common.v1.Scope
+	20, // 23: argus.extraction.v1.GetReadingRequest.scope:type_name -> argus.common.v1.Scope
 	15, // 24: argus.extraction.v1.Reading.steps:type_name -> argus.extraction.v1.StepTime
-	2,  // 25: argus.extraction.v1.ExtractionService.StartDiscovery:input_type -> argus.extraction.v1.StartDiscoveryRequest
-	3,  // 26: argus.extraction.v1.ExtractionService.StartPopulation:input_type -> argus.extraction.v1.StartPopulationRequest
-	5,  // 27: argus.extraction.v1.ExtractionService.GetRun:input_type -> argus.extraction.v1.GetRunRequest
-	6,  // 28: argus.extraction.v1.ExtractionService.ListRuns:input_type -> argus.extraction.v1.ListRunsRequest
-	5,  // 29: argus.extraction.v1.ExtractionService.CancelRun:input_type -> argus.extraction.v1.GetRunRequest
-	5,  // 30: argus.extraction.v1.ExtractionService.WatchRun:input_type -> argus.extraction.v1.GetRunRequest
-	9,  // 31: argus.extraction.v1.ExtractionService.Preview:input_type -> argus.extraction.v1.PreviewRequest
-	13, // 32: argus.extraction.v1.ExtractionService.GetReading:input_type -> argus.extraction.v1.GetReadingRequest
-	4,  // 33: argus.extraction.v1.ExtractionService.StartDiscovery:output_type -> argus.extraction.v1.Run
-	4,  // 34: argus.extraction.v1.ExtractionService.StartPopulation:output_type -> argus.extraction.v1.Run
-	4,  // 35: argus.extraction.v1.ExtractionService.GetRun:output_type -> argus.extraction.v1.Run
-	7,  // 36: argus.extraction.v1.ExtractionService.ListRuns:output_type -> argus.extraction.v1.ListRunsResponse
-	4,  // 37: argus.extraction.v1.ExtractionService.CancelRun:output_type -> argus.extraction.v1.Run
-	8,  // 38: argus.extraction.v1.ExtractionService.WatchRun:output_type -> argus.extraction.v1.RunEvent
-	12, // 39: argus.extraction.v1.ExtractionService.Preview:output_type -> argus.extraction.v1.PreviewResponse
-	14, // 40: argus.extraction.v1.ExtractionService.GetReading:output_type -> argus.extraction.v1.Reading
-	33, // [33:41] is the sub-list for method output_type
-	25, // [25:33] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	20, // 25: argus.extraction.v1.PreviewEvidenceRequest.scope:type_name -> argus.common.v1.Scope
+	27, // 26: argus.extraction.v1.PreviewEvidenceRequest.evidence:type_name -> argus.settings.v1.Evidence
+	27, // 27: argus.extraction.v1.PreviewEvidenceResponse.evidence:type_name -> argus.settings.v1.Evidence
+	17, // 28: argus.extraction.v1.PreviewEvidenceResponse.present:type_name -> argus.extraction.v1.Supported
+	17, // 29: argus.extraction.v1.PreviewEvidenceResponse.missing:type_name -> argus.extraction.v1.Supported
+	2,  // 30: argus.extraction.v1.ExtractionService.StartDiscovery:input_type -> argus.extraction.v1.StartDiscoveryRequest
+	3,  // 31: argus.extraction.v1.ExtractionService.StartPopulation:input_type -> argus.extraction.v1.StartPopulationRequest
+	5,  // 32: argus.extraction.v1.ExtractionService.GetRun:input_type -> argus.extraction.v1.GetRunRequest
+	6,  // 33: argus.extraction.v1.ExtractionService.ListRuns:input_type -> argus.extraction.v1.ListRunsRequest
+	5,  // 34: argus.extraction.v1.ExtractionService.CancelRun:input_type -> argus.extraction.v1.GetRunRequest
+	5,  // 35: argus.extraction.v1.ExtractionService.WatchRun:input_type -> argus.extraction.v1.GetRunRequest
+	9,  // 36: argus.extraction.v1.ExtractionService.Preview:input_type -> argus.extraction.v1.PreviewRequest
+	13, // 37: argus.extraction.v1.ExtractionService.GetReading:input_type -> argus.extraction.v1.GetReadingRequest
+	16, // 38: argus.extraction.v1.ExtractionService.PreviewEvidence:input_type -> argus.extraction.v1.PreviewEvidenceRequest
+	4,  // 39: argus.extraction.v1.ExtractionService.StartDiscovery:output_type -> argus.extraction.v1.Run
+	4,  // 40: argus.extraction.v1.ExtractionService.StartPopulation:output_type -> argus.extraction.v1.Run
+	4,  // 41: argus.extraction.v1.ExtractionService.GetRun:output_type -> argus.extraction.v1.Run
+	7,  // 42: argus.extraction.v1.ExtractionService.ListRuns:output_type -> argus.extraction.v1.ListRunsResponse
+	4,  // 43: argus.extraction.v1.ExtractionService.CancelRun:output_type -> argus.extraction.v1.Run
+	8,  // 44: argus.extraction.v1.ExtractionService.WatchRun:output_type -> argus.extraction.v1.RunEvent
+	12, // 45: argus.extraction.v1.ExtractionService.Preview:output_type -> argus.extraction.v1.PreviewResponse
+	14, // 46: argus.extraction.v1.ExtractionService.GetReading:output_type -> argus.extraction.v1.Reading
+	18, // 47: argus.extraction.v1.ExtractionService.PreviewEvidence:output_type -> argus.extraction.v1.PreviewEvidenceResponse
+	39, // [39:48] is the sub-list for method output_type
+	30, // [30:39] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_argus_extraction_v1_extraction_proto_init() }
@@ -1441,7 +1739,7 @@ func file_argus_extraction_v1_extraction_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_extraction_v1_extraction_proto_rawDesc), len(file_argus_extraction_v1_extraction_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   15,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

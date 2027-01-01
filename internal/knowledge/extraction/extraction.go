@@ -15,6 +15,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	commonv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/common/v1"
 	extractionv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/extraction/v1/extractionv1connect"
+	settingsv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/settings/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/algo"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/basic"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
@@ -38,6 +40,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/scope"
 	kset "github.com/gstamatakis95/argus-knowledge-base/internal/kit/settings"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/store"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/textutil"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/access"
@@ -1162,6 +1165,232 @@ func previewOf(dx *DocExtraction, be Backend) *extractionv1.PreviewResponse {
 	return out
 }
 
+// How much has to speak for a class or property: what the settings say, and what that means for what was read so far.
+
+// evidenceParams are the settings about evidence as parameters of discovery. Those that the settings of the algorithm
+// name win over them.
+func evidenceParams(ctx context.Context) map[string]any {
+	e := kset.Effective(ctx).GetEvidence()
+	return map[string]any{"min_instances": int(e.GetExamples()), "min_docs": int(e.GetDocuments()),
+		"min_pairs": int(e.GetPairs()), "link_pairs": int(e.GetLinkPairs()), "min_share": e.GetDocumentShare()}
+}
+
+// needed is the support that discovery asks for in the context's scope, and whether parameters of its algorithm say so.
+func needed(ctx context.Context) (Params, bool) {
+	all, own := evidenceParams(ctx), kset.Algorithm(ctx, Discoveries.Name()).Params
+	byAlgorithm := false
+	for k := range all {
+		if v, ok := own[k]; ok {
+			all[k], byAlgorithm = v, true
+		}
+	}
+	n := func(k string) int { return int(basic.Number(all, k, 0)) }
+	return Params{MinInstances: n("min_instances"), MinDocs: n("min_docs"), MinPairs: n("min_pairs"),
+		LinkPairs: n("link_pairs"), MinShare: basic.Number(all, "min_share", 0)}, byAlgorithm
+}
+
+// Window is how many documents discovery has to look at together so that the support it asks for can be found.
+func Window(ctx context.Context) int {
+	p, _ := needed(ctx)
+	return p.window()
+}
+
+// support is what speaks for a class or property.
+type support struct {
+	*extractionv1.Supported
+	examples, docs strset
+}
+
+// newSupport starts to count for one.
+func newSupport(kind, id, label string) *support {
+	return &support{Supported: &extractionv1.Supported{Kind: kind, Id: id, Label: label}, examples: strset{},
+		docs: strset{}}
+}
+
+// mostSupported is how many classes and properties of each list a preview shows.
+const mostSupported = 200
+
+// PreviewEvidence says what the settings about evidence, with those of the request on top, mean for what was read.
+func (s *Service) PreviewEvidence(ctx context.Context, m *extractionv1.PreviewEvidenceRequest) (
+	_ *extractionv1.PreviewEvidenceResponse, err error) {
+	ctx, done := telemetry.Work(ctx, "extraction", "evidence")
+	defer func() { done(err) }()
+	b, err := s.bind(ctx, m.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	if sp, err := rpc.ScopeOf(ctx, m.GetScope()); err == nil {
+		ctx = scope.With(ctx, sp)
+	}
+	tried := &settingsv1.Settings{Evidence: m.GetEvidence()}
+	if err := kset.Validate(tried); err != nil {
+		return nil, fault.Invalid("%s", err)
+	}
+	p, byAlgorithm := needed(kset.WithOverrides(ctx, tried))
+	docs, err := b.docs.LatestDocs(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	o, err := b.reg.Ontology(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	present, err := b.present(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	missing, err := b.missing(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	out := &extractionv1.PreviewEvidenceResponse{ByAlgorithm: byAlgorithm, Documents: int32(len(docs)),
+		DocumentsNeeded: int32(p.docsOf(len(docs))), Evidence: &settingsv1.Evidence{
+			Examples:  new(int32(p.MinInstances)),
+			Documents: new(int32(p.MinDocs)), Pairs: new(int32(p.MinPairs)), LinkPairs: new(int32(p.LinkPairs)),
+			DocumentShare: new(p.MinShare)}}
+	out.Present, out.PresentTotal, out.PresentEnough = judged(present, p, len(docs), 1)
+	out.Missing, out.MissingTotal, out.MissingEnough = judged(missing, p, len(docs), -1)
+	return out, nil
+}
+
+// judged says which have enough, and lists the least supported first, or the most with -1.
+func judged(all []*support, p Params, docs, order int) (_ []*extractionv1.Supported, total, enough int32) {
+	need := p.docsOf(docs)
+	out := make([]*extractionv1.Supported, len(all))
+	for i, x := range all {
+		x.Examples, x.Documents, out[i] = int32(len(x.examples)), int32(len(x.docs)), x.Supported
+		least := p.MinPairs
+		if x.Kind == "class" {
+			least = p.MinInstances
+		}
+		if x.Enough = len(x.examples) >= least && len(x.docs) >= need; x.Enough {
+			enough++
+		}
+	}
+	slices.SortFunc(out, func(a, b *extractionv1.Supported) int {
+		return cmp.Or(order*cmp.Compare(a.Documents, b.Documents), order*cmp.Compare(a.Examples, b.Examples),
+			cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Id, b.Id))
+	})
+	return out[:min(len(out), mostSupported)], int32(len(all)), enough
+}
+
+// present counts what speaks for each class and property of the ontology: the entities of a class and of those below
+// it, and the facts of a property. A document that states a fact also speaks for the class of what the fact is about.
+func (b *bound) present(ctx context.Context, o *registry.Ontology) ([]*support, error) {
+	by := map[string]*support{}
+	var out []*support
+	add := func(kind, id, label string) {
+		by[id] = newSupport(kind, id, label)
+		out = append(out, by[id])
+	}
+	for _, c := range o.ActiveClasses() {
+		add("class", c.ID, c.Label)
+	}
+	for _, p := range o.ActiveProperties("") {
+		add("property", p.ID, p.Label)
+	}
+	st := b.k.Store()
+	of := map[string][]*support{}
+	entities, err := st.Rows(ctx, knowledge.Entities, store.Query{Where: expr.Eq("status", "active")})
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entities {
+		id := store.Str(e, "id")
+		for c := o.Classes[store.Str(e, "class_id")]; c != nil && !slices.Contains(of[id], by[c.ID]); {
+			if x := by[c.ID]; x != nil {
+				x.examples[id], x.Example, of[id] = true, store.Str(e, "name"), append(of[id], x)
+			}
+			if c.Parent == nil {
+				break
+			}
+			c = o.Classes[*c.Parent]
+		}
+	}
+	facts, err := st.Rows(ctx, knowledge.Assertions, store.Query{Where: expr.And(
+		expr.In("status", "committed", "pending"), expr.Eq("assertion_status", "asserted"))})
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range facts {
+		of[store.Str(a, "id")] = slices.Clone(of[store.Str(a, "subject_id")])
+		if x := by[store.Str(a, "property_id")]; x != nil {
+			x.examples[strings.Join([]string{store.Str(a, "subject_id"), store.Str(a, "object_id"),
+				store.Str(a, "value_norm")}, "\x00")] = true
+			of[store.Str(a, "id")] = append(of[store.Str(a, "id")], x)
+		}
+	}
+	return out, b.sources(ctx, of)
+}
+
+// sources adds the documents that name each entity and state each fact to what they speak for.
+func (b *bound) sources(ctx context.Context, of map[string][]*support) error {
+	for t, col := range map[*store.Table]string{knowledge.Mentions: "entity_id", knowledge.Evidence: "target_id"} {
+		groups, err := b.k.Store().GroupBy(ctx, t, nil, col, "doc_id")
+		if err != nil {
+			return err
+		}
+		for _, g := range groups {
+			id, _ := g.Keys[0].(string)
+			doc, _ := g.Keys[1].(string)
+			for _, x := range of[id] {
+				if doc != "" {
+					x.docs[doc] = true
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// missing counts the words that were read and have no place in the ontology, but for those that people do not want.
+func (b *bound) missing(ctx context.Context, o *registry.Ontology) ([]*support, error) {
+	d := newDiscovery(b.docs, b.reg, b.k.Review(), nil, Params{})
+	if err := d.loadRules(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := b.st.Rows(ctx, Unmapped, store.Query{})
+	if err != nil {
+		return nil, err
+	}
+	known := placesOf(o)
+	by := map[string]*support{}
+	var out []*support
+	for _, r := range rows {
+		kind, label, said := store.Str(r, "kind"), store.Str(r, "label"), store.Str(r, "context")
+		word, no := textutil.NormLabel(label), d.forbidType
+		if kind == "property" {
+			word, no = knowledge.PredKey(label), d.forbidProp
+		}
+		key := kind + " " + word
+		if word == "" || no[word] || known[key] {
+			continue
+		}
+		x := by[key]
+		if x == nil {
+			x = newSupport(kind, "", strings.ToLower(label))
+			x.Example = said
+			by[key], out = x, append(out, x)
+		}
+		x.examples[textutil.EntityKey(said)], x.docs[store.Str(r, "doc_id")] = true, true
+	}
+	return out, nil
+}
+
+// placesOf are the words that the ontology has for its classes and properties, each with its kind in front.
+func placesOf(o *registry.Ontology) strset {
+	out := strset{}
+	for w := range classNames(o) {
+		out["class "+w] = true
+	}
+	for _, p := range o.ActiveProperties("") {
+		for _, w := range append([]string{p.Label}, p.Aliases...) {
+			out["property "+knowledge.PredKey(strings.TrimLeft(w, "~"))] = true
+		}
+	}
+	return out
+}
+
 // Learning from one document: what the workbench starts for a dropped file. Discovery looks for new classes and
 // properties in it first, when the settings say so, and population then reads its facts together with those of every
 // document still unread. With no ontology and too little text to propose one, the document is held until there is.
@@ -1181,12 +1410,21 @@ const discoveryNote = "The ontology could not be updated from this file. Facts w
 const unreadNote = "The model gave no usable answer for a part of this file. What it did answer is stored, and the " +
 	"file is read again with the next one."
 
-// Every compareEvery-th document is compared with the ones read before it, compareWith in all, when discovery looks for
-// new classes. So a document is read for this about three times.
-const (
-	compareEvery = 5
-	compareWith  = 10
-)
+// compareWith is how many documents discovery looks at together, at least, when files arrive one by one.
+const compareWith = 10
+
+// mostCompared is the most documents that are looked at together then.
+const mostCompared = 500
+
+// window is how many documents are looked at together when files arrive one by one: twice as many as a class or
+// property needs, or with a share as many as it takes for the share to ask for more than the plain number does.
+func (p Params) window() int {
+	n := max(compareWith, 2*p.MinDocs)
+	if p.MinShare > 0 {
+		n = max(n, int(math.Ceil(2*float64(p.MinDocs)/p.MinShare)))
+	}
+	return min(n, mostCompared)
+}
 
 // lesson is what the job carries.
 type lesson struct {
@@ -1351,17 +1589,21 @@ func (l *learner) finish(ctx context.Context, read []string, run store.Row, note
 	return nil
 }
 
-// compared adds to the documents to read, each time their number passes a multiple of compareEvery, the last ones that
-// were read before, up to compareWith in all. A class needs two documents that speak of it, so files that arrive one by
-// one would otherwise add none.
+// compared adds to the documents to read, now and then, the last ones that were read before, as many as the window has.
+// A class needs several documents that speak of it, so files that arrive one by one would otherwise add none. It does
+// so each time half a window of new ones is in, or half of what there is while that is less. So a document is
+// read for this about three times, however large the window is.
 func (l *learner) compared(ctx context.Context, todo []string) ([]string, error) {
 	where := expr.And(expr.NotNull("extracted"), expr.Ne("state", stateGone), expr.Not(expr.In("id", todo...)))
 	n, err := l.b.st.Count(ctx, docReads, where)
-	if err != nil || len(todo) >= compareWith || (n+len(todo))/compareEvery == n/compareEvery {
+	p, _ := needed(ctx)
+	with := p.window()
+	every := max(compareWith, min(with, n)) / 2
+	if err != nil || len(todo) >= with || (n+len(todo))/every == n/every {
 		return todo, err
 	}
 	rows, err := l.b.st.Rows(ctx, docReads, store.Query{Where: where,
-		Order: []expr.Order{expr.Desc("updated_at"), expr.Desc("id")}, Limit: compareWith - len(todo)})
+		Order: []expr.Order{expr.Desc("updated_at"), expr.Desc("id")}, Limit: with - len(todo)})
 	if err != nil {
 		return nil, err
 	}
@@ -1560,6 +1802,7 @@ func (s *Service) Calls() []rpc.Mount {
 		rpc.Stream(extractionv1connect.ExtractionServiceWatchRunProcedure, read, s.WatchRun),
 		rpc.Call(extractionv1connect.ExtractionServicePreviewProcedure, read, s.Preview),
 		rpc.Call(extractionv1connect.ExtractionServiceGetReadingProcedure, read, s.GetReading),
+		rpc.Call(extractionv1connect.ExtractionServicePreviewEvidenceProcedure, read, s.PreviewEvidence),
 		rpc.Call(extractionv1connect.ExtractionServiceStartDiscoveryProcedure, edit, s.StartDiscovery),
 		rpc.Call(extractionv1connect.ExtractionServiceStartPopulationProcedure, edit, s.StartPopulation),
 		rpc.Call(extractionv1connect.ExtractionServiceCancelRunProcedure, upload, s.CancelRun),
@@ -1774,7 +2017,7 @@ func (s *Service) execute(ctx context.Context, b *bound, kind string, docIDs []s
 func (s *Service) discover(ctx context.Context, b *bound, be Backend, docIDs []string, runID string, p *RunParams,
 	gated bool) (map[string]any, error) {
 	disc, err := Discoveries.Build(DiscoveryInput{Docs: b.docs, Registry: b.reg, Review: b.k.Review(), Reader: be,
-		AutoApply: !gated}, kset.Algorithm(ctx, Discoveries.Name()), nil)
+		AutoApply: !gated}, kset.Algorithm(ctx, Discoveries.Name()), evidenceParams(ctx))
 	if err != nil {
 		return nil, err
 	}
