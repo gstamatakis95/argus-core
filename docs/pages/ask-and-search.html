@@ -23,6 +23,17 @@
 <li><strong>Names and phrases.</strong> Of the best documents, those with the words in their name or title move up, and so do those with the words in a row.</li>
 <li><strong>Meaning.</strong> The extension pgvector finds the nearest vectors with an index of the kind <strong>HNSW</strong>. When a filter leaves 2,000 documents or fewer, all of them are compared and no index is needed, so a narrow question still gets a full list.</li>
 </ol>
+<p>Each step reads an index of Postgres, and none reads a whole table to find a few rows:</p>
+<table>
+<thead><tr><th>Index</th><th>On</th><th>What reads it</th></tr></thead>
+<tbody>
+<tr><td><code>terms_terms</code> (GIN)</td><td>words and filter values of every live document</td><td>the word search, and filters by class, property, entity, document or review state</td></tr>
+<tr><td><code>terms_valid</code>, <code>terms_tx</code></td><td>the start of both time axes, per namespace</td><td>questions about a past day</td></tr>
+<tr><td><code>facts_vec_256</code> and so on (HNSW)</td><td>vectors, one index per kind and vector length</td><td>the search by meaning</td></tr>
+<tr><td><code>words_pkey</code></td><td>in how many documents a word is</td><td>BM25, misspelt words and beginnings of words</td></tr>
+<tr><td><code>terms_pkey</code>, <code>facts_pkey</code> and so on</td><td>namespace and id</td><td>fetching what was found, and saving changes</td></tr>
+</tbody>
+</table>
 <p>The index helps to find and order. It never supplies the facts, so an answer is exact even when the index is a second behind.</p>
 <p>Vectors of two models cannot be compared, so the index of a scope is built again when its embedding model changes. After the upgrade that made the model part of the embedder's name, a deployment that embeds with a model builds each scope's index again once, in the first search of that scope.</p>
 

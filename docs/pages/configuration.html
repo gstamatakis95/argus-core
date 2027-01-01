@@ -176,7 +176,7 @@ streams:                    # queues whose messages come in as entries, see stre
 <h3 id="where-search-lives">Where search lives</h3>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/search-lives-phone.svg">
 <img src="../diagrams/search-lives.svg" alt="Three places for the search index: in the database of Argus, in another Postgres, or in the memory of the process."></picture>
-<p>Search needs two extensions of Postgres: <code>vector</code> (<a href="https://github.com/pgvector/pgvector">pgvector</a>, 0.8 or later) and <code>fuzzystrmatch</code>, which comes with Postgres. Amazon RDS and most other rented databases have both, and so does the image in <code>docker-compose.yml</code>. Argus turns them on at its first start, when its user may do that. Otherwise let somebody who may run this once:</p>
+<p>Search needs two extensions of Postgres: <code>vector</code> (<a href="https://github.com/pgvector/pgvector">pgvector</a>, 0.8 or later) and <code>fuzzystrmatch</code>, which comes with Postgres. Amazon RDS and most other rented databases have both, and so does the image in <code>docker-compose.yml</code>. Argus turns them on at its first start when its user is an administrator of Postgres, as in <code>docker-compose.yml</code>. Otherwise let an administrator run this once:</p>
 <pre><code class="language-sql">CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;
 </code></pre>

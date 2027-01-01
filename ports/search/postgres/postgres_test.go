@@ -327,6 +327,38 @@ func TestVersions(t *testing.T) {
 	}
 }
 
+// TestPlainUser opens the index as a user who may make schemas and nothing else. The extensions have to be there, and
+// one in an older version is left to whoever made it.
+func TestPlainUser(t *testing.T) {
+	x, url := opened(t)
+	run := func(sql string) {
+		t.Helper()
+		if _, err := x.db.Pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(`DO $$ BEGIN CREATE ROLE argus_search_test LOGIN PASSWORD 'argus'; EXCEPTION
+		WHEN duplicate_object OR unique_violation THEN NULL; END $$`)
+	run("DO $$ BEGIN EXECUTE format('GRANT CREATE ON DATABASE %I TO argus_search_test', current_database()); END $$")
+	run("UPDATE pg_extension SET extversion = '0.8.0' WHERE extname = 'vector'")
+	plain := strings.Replace(url, "argus:argus@", "argus_search_test:argus@", 1)
+	y, err := Open(t.Context(), plain, "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, y, "facts", search.Doc{"id": "f", "text": "red", "live": true, "vector": []float32{1, 0}})
+	got := find(t, y, search.Query{Kind: "facts", Text: "red", Vec: []float32{1, 0}, Size: 5})
+	if len(got.Lists["lexical"]) != 1 || len(got.Lists["vector"]) != 1 {
+		t.Error(got.Lists)
+	}
+	y.Close()
+	run("DROP EXTENSION vector CASCADE")
+	if _, err = Open(t.Context(), plain, "other"); err == nil || !strings.Contains(err.Error(), "administrator") {
+		t.Errorf("without the extension: %v", err)
+	}
+	run("DROP OWNED BY argus_search_test CASCADE")
+}
+
 // TestTogether starts several processes on an empty database, which then bring the first vectors at the same time.
 func TestTogether(t *testing.T) {
 	dbtest.Server(t)

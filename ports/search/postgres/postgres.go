@@ -110,9 +110,10 @@ func away(err error) error {
 var extensions = []string{"vector", "fuzzystrmatch"}
 
 // noExtensions says what to do about a Postgres that lacks one.
-const noExtensions = "search needs the extension %s in this Postgres, and it is not there: %w. Use an image that has " +
-	"it, such as pgvector/pgvector, or install its package. search_url can also name another Postgres for search " +
-	"alone, or be memory:// to search in this process"
+const noExtensions = "search needs the extension %[1]s in this Postgres: %[2]w. Have an administrator of it run " +
+	"CREATE EXTENSION %[1]s once. Where its files are missing, install the package pgvector or use the image " +
+	"pgvector/pgvector. search_url can also name another Postgres for search alone, or be memory:// to search in " +
+	"this process"
 
 // tables makes everything but the indexes of the vectors, which depend on their size. terms has the live documents,
 // each with its words and the values that filters ask for. It has no wall, since Postgres reads no index for a text
@@ -179,19 +180,21 @@ func (x *Index) setup(ctx context.Context, name string) error {
 	})
 }
 
-// extension installs one extension where it is missing, brings it to the version of its files, and notes its schema.
+// extension installs one extension where it is missing and notes its schema. It brings it to the version of its files
+// when it may, which is when the same user made it.
 func (x *Index) extension(ctx context.Context, tx pgx.Tx, name string) error {
 	if _, err := tx.Exec(ctx, "CREATE EXTENSION IF NOT EXISTS "+name+" SCHEMA public"); err != nil {
 		return fmt.Errorf(noExtensions, name, err)
 	}
-	var schema, has, files string
-	if err := tx.QueryRow(ctx, `SELECT nspname, extversion, default_version FROM pg_extension
-		JOIN pg_namespace n ON n.oid = extnamespace JOIN pg_available_extensions ON name = extname
-		WHERE extname = $1`, name).Scan(&schema, &has, &files); err != nil {
+	var schema string
+	var old bool
+	if err := tx.QueryRow(ctx, `SELECT nspname, extversion <> default_version AND pg_has_role(extowner, 'USAGE')
+		FROM pg_extension JOIN pg_namespace n ON n.oid = extnamespace JOIN pg_available_extensions ON name = extname
+		WHERE extname = $1`, name).Scan(&schema, &old); err != nil {
 		return err
 	}
 	x.ext[name] = quote(schema)
-	if has == files {
+	if !old {
 		return nil
 	}
 	_, err := tx.Exec(ctx, "ALTER EXTENSION "+name+" UPDATE")
@@ -1061,7 +1064,8 @@ func (x *Index) fewOf(ctx context.Context, tx pgx.Tx, s search.Scope, q search.Q
 	}
 	ids := []string{}
 	err := tx.QueryRow(ctx, fmt.Sprintf("SELECT ARRAY (SELECT id FROM terms WHERE %s LIMIT %d)",
-		strings.Join(st.where, " AND "), few+1), append([]any{pgx.QueryExecModeCacheDescribe}, st.args...)...).Scan(&ids)
+		strings.Join(st.where, " AND "), few+1), append([]any{pgx.QueryExecModeCacheDescribe}, st.args...)...).
+		Scan(&ids)
 	if len(ids) > few {
 		return nil, err
 	}
