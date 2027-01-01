@@ -5244,6 +5244,24 @@ const (
 	groupSnippet     = 200
 )
 
+// plainWords ask for an overview and say nothing of what it is about. A search for them finds the wrong sources, such as
+// museums for "what does the collection say about each kind of politician".
+var plainWords = wordSet(`different various main major common often general overall whole kind kinds type types sort sorts
+say says said saying tell tells told talk talks talking mention mentions mentioned describe explain summarise summarize
+summary overview topic topics theme themes collection corpus source sources document documents`)
+
+// subject are the words of the question that say what an overview is about, or all of it when it has none.
+func (r *run) subject() string {
+	var out []string
+	for _, w := range strings.Fields(r.q) {
+		k := key(w)
+		if len(k) > 1 || len(k) == 1 && !stopWords[k[0]] && !fillers[k[0]] && !plainWords[k[0]] {
+			out = append(out, strings.Trim(w, "?!.,:;"))
+		}
+	}
+	return orStr(strings.Join(out, " "), r.q)
+}
+
 // Grouper puts what was read for one question into groups. Groups of an index that is kept can take its place.
 type Grouper interface {
 	// Group gives every hit a group, and words that tell each group from the others. Groups count from 0 and none is
@@ -5329,13 +5347,20 @@ func (r *run) overviewOf() (*Answer, error) {
 	o.Facts, o.Passages, o.Documents = tally(found)
 	r.overview = o
 	r.readWords(o, len(words), found)
-	parts := make([][]finding, len(words))
+	parts, place := make([][]finding, len(words)), make([]float64, len(words))
 	for i, f := range found {
 		parts[of[i]] = append(parts[of[i]], f)
+		place[of[i]] += float64(i)
 	}
 	names := namesOf(parts, r.u.Entities)
-	for g, part := range parts {
-		r.overviewGroup(part, names[g], words[g])
+	order := make([]int, len(parts))
+	for g := range parts {
+		order[g] = g
+		place[g] /= float64(max(1, len(parts[g])))
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(place[a], place[b]) })
+	for _, g := range order {
+		r.overviewGroup(parts[g], names[g], words[g])
 	}
 	r.notes = append(r.notes, "No model judged these sources. They are the closest to the words and the meaning of "+
 		"the question, in the order of the search.")
@@ -5346,10 +5371,10 @@ func (r *run) overviewOf() (*Answer, error) {
 // be more.
 func (r *run) survey() ([]finding, bool, error) {
 	var facts, passages []finding
-	more := false
+	more, about := false, r.subject()
 	if yes(r.req.Facts, true) {
 		n := basic.LimitOr(r.req.MaxFacts, overviewFacts)
-		fs, err := r.foundFacts(r.q, n, nil, r.when())
+		fs, err := r.foundFacts(about, n, nil, r.when())
 		if err != nil {
 			return nil, false, err
 		}
@@ -5361,7 +5386,7 @@ func (r *run) survey() ([]finding, bool, error) {
 	}
 	if yes(r.req.Passages, true) {
 		n := basic.LimitOr(r.req.MaxPassages, overviewPassages)
-		rows, _, err := r.foundPassages(r.q, n, r.when())
+		rows, _, err := r.foundPassages(about, n, r.when())
 		if err != nil {
 			return nil, false, err
 		}
@@ -5400,8 +5425,9 @@ func (r *run) grouped(found []finding) ([]int, [][]string, error) {
 func (r *run) readWords(o *Overview, groups int, found []finding) {
 	line := fmt.Sprintf("Read %s from %s%s, in %s.", kinds(o.Facts, o.Passages, "**"),
 		several(o.Documents, "document"), r.scope, several(groups, "group"))
+	about := basic.SetOf(stems(r.subject(), nil))
 	if !slices.ContainsFunc(found, func(f finding) bool {
-		return slices.ContainsFunc(stems(f.Text, nil), func(w string) bool { return r.kw[w] })
+		return basic.Overlap(about, basic.SetOf(stems(f.Text, nil)))
 	}) {
 		r.status = statusPartial
 		line = "No source has the words of the question, so it may not be covered. These are the closest. " + line

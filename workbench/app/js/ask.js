@@ -31,10 +31,19 @@ const setTurns = fn => {
 // Whoever signs in next may be another person, also when an answer still arrives after the session has ended.
 bus.on("auth", () => setTurns(() => []))
 const patch = (id, p) => setTurns(ts => ts.map(t => (t.id === id ? { ...t, ...p } : t)))
-const writerPref = { get: () => ["model", "reflect"].find(w => w === localStorage.getItem("argus.ask.writer")) || "rules", set: v => localStorage.setItem("argus.ask.writer", v) }
+const writerPref = { get: () => ["model", "reflect", "overview"].find(w => w === localStorage.getItem("argus.ask.writer")) || "rules", set: v => localStorage.setItem("argus.ask.writer", v) }
 
 // ---- answer text: **bold**, [n] citations, "- " lists ------------------------------------------------------
-function Inline({ text, turn, hot, setHot }) {
+// flash takes a person to the card of a source.
+const flash = (turn, n) => {
+  const el = document.getElementById(`ev-${turn}-${n}`)
+  if (!el) return
+  el.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  el.classList.remove("flash")
+  void el.offsetWidth
+  el.classList.add("flash")
+}
+function Inline({ text, turn, hot, setHot, show }) {
   return text.split(/(\*\*[^*]+\*\*|\[\d+\])/).filter(Boolean).map(part => {
     if (part.startsWith("**")) return html`<b>${part.slice(2, -2)}</b>`
     const m = /^\[(\d+)\]$/.exec(part)
@@ -43,13 +52,9 @@ function Inline({ text, turn, hot, setHot }) {
     return html`<button class="cite ${hot === n ? "hot" : ""}" aria-label="Source ${n}" title="Show the fact and its quotes"
       onMouseEnter=${() => setHot(n)} onMouseLeave=${() => setHot(null)} onFocus=${() => setHot(n)} onBlur=${() => setHot(null)}
       onClick=${() => {
-        const el = document.getElementById(`ev-${turn}-${n}`)
-        if (el) {
-          el.scrollIntoView({ block: "nearest", behavior: "smooth" })
-          el.classList.remove("flash")
-          void el.offsetWidth
-          el.classList.add("flash")
-        }
+        if (!show) return flash(turn, n)
+        show(n)
+        setTimeout(() => flash(turn, n))   // once its group is on the page
       }}>${n}</button>`
   })
 }
@@ -65,6 +70,20 @@ function Prose({ text, ...rest }) {
     else blocks.push({ p: line })
   }
   return blocks.map(b => b.list ? html`<ul>${b.list.map(x => html`<li><${Inline} text=${x} ...${rest}/></li>`)}</ul>` : html`<p><${Inline} text=${b.p} ...${rest}/></p>`)
+}
+
+// An overview: what was read, then one part for each group. The sources of the group that is picked stand beside it, since
+// all of them together can be hundreds.
+function Overview({ a, picked, pick, ...rest }) {
+  const [head, ...parts] = a.answer.split("\n\n")
+  const lines = k => (parts[k] || "").split("\n").filter(x => x.startsWith("- ") && !/^- And \d+ more\.$/.test(x))
+  const of = (n, one) => n ? `${n} ${one}${n === 1 ? "" : "s"}` : ""
+  return html`<${Prose} text=${head} ...${rest}/>
+    <ol class="ak-groups">${a.overview.groups.map((g, k) => html`<li key=${k} class=${picked === k ? "on" : ""}>
+      <h3>${g.entities.length ? g.entities.map((e, i) => html`${i ? ", " : ""}<a class="name" href=${href("entities", e.id)}>${e.name}</a>`) : g.name}</h3>
+      <span class="faint small">${[of(g.facts, "fact"), of(g.passages, "passage")].filter(Boolean).join(" and ")} from ${of(g.documents, "document")}</span>
+      <${Prose} text=${lines(k).join("\n")} ...${rest}/>
+      <button class="btn sm" aria-pressed=${picked === k} onClick=${() => pick(k)}>${g.citations.length === 1 ? "Show the source" : `Show all ${g.citations.length} sources`}</button></li>`)}</ol>`
 }
 
 // The statements of Reflect. What a source says stands plain. What the model concluded, and what nothing on record says,
@@ -244,10 +263,13 @@ function Step({ r }) {
 
 // ---- one question and its answer ---------------------------------------------------------------------------------
 function Turn({ t, onAsk, last }) {
-  const [hot, setHot] = useState(null), [trace, setTrace] = useState(false), [keep, setKeep] = useState(false)
+  const [hot, setHot] = useState(null), [part, setPart] = useState(0), [trace, setTrace] = useState(false), [keep, setKeep] = useState(false)
   const ref = useRef()
   useEffect(() => { if (last && ref.current) ref.current.scrollIntoView({ block: t.a ? "nearest" : "end", behavior: "smooth" }) }, [last, !!t.a])
-  const a = t.a
+  const a = t.a, groups = a && a.overview ? a.overview.groups : []
+  const cited = groups.length ? a.citations.filter(c => groups[part].citations.includes(c.n)) : a ? a.citations : []
+  // The card of a source may be in another group, which has to be on the page before somebody can be taken to it.
+  const show = groups.length ? n => setPart(Math.max(0, groups.findIndex(g => g.citations.includes(n)))) : null
   const rescope = (axis, v) => {
     const i = a.interpretation
     const next = { world: i.valid.at || "now", known_at: i.known.at || "now" }
@@ -256,7 +278,7 @@ function Turn({ t, onAsk, last }) {
       next.known_at = v || "now"
       if (String(i.valid.source).startsWith("same day") || !i.valid.at) next.world = v || "now"
     }   // the world on the day of the knowledge
-    onAsk(t.q, next)
+    onAsk(t.q, a.overview ? { ...next, mode: "overview" } : next)
   }
   const moveAll = () => {
     const i = a.interpretation
@@ -275,7 +297,9 @@ function Turn({ t, onAsk, last }) {
     ${a && html`<div class="ak-cols ${a.citations.length ? "" : "solo"}">
       <section class="panel ans ${a.status}">
         <${Reading} a=${a} onRescope=${rescope}/>
-        <div class="prose">${a.statements.length ? html`<${Statements} list=${a.statements} turn=${t.id} hot=${hot} setHot=${setHot}/>` : html`<${Prose} text=${a.answer} turn=${t.id} hot=${hot} setHot=${setHot}/>`}</div>
+        <div class="prose">${groups.length ? html`<${Overview} a=${a} picked=${part} pick=${setPart} turn=${t.id} hot=${hot} setHot=${setHot} show=${show}/>` : a.statements.length ? html`<${Statements} list=${a.statements} turn=${t.id} hot=${hot} setHot=${setHot}/>` : html`<${Prose} text=${a.answer} turn=${t.id} hot=${hot} setHot=${setHot}/>`}</div>
+        ${a.broad && !t.rewriting && html`<div class="ak-broad"><span>This question names nothing on record. An overview reads many more sources and shows them in groups, at no cost.</span>
+          <button class="btn" onClick=${() => onAsk(t.q, { mode: "overview" })}>See an overview</button></div>`}
         ${a.ambiguous.length > 0 && html`<div class="pick">${a.ambiguous[0].options.map(o => html`<button class="btn" onClick=${() => onAsk(t.q.replace(a.ambiguous[0].text, o.name))}>
           <b>${o.name}</b><span class="faint small">${o.class || ""}</span></button>`)}</div>`}
         ${a.interpretation.entity_list.length > 0 && html`<div class="pick">${a.interpretation.entity_list.map(e => html`<a class="btn sm" href=${href("entities", e.id)}>${e.name}</a>`)}</div>`}
@@ -293,7 +317,7 @@ function Turn({ t, onAsk, last }) {
           ${(a.interpretation.valid.at || a.interpretation.known.at) && html`<button class="link" onClick=${moveAll} title="Move every screen of the workbench to this point in time">Open the workbench at this point</button>`}
           <button class="link" aria-expanded=${trace} onClick=${() => setTrace(!trace)}>How this was found</button>
           <button class="link" onClick=${copy}>Copy</button>
-          ${can("curate") && html`<button class="link" onClick=${() => setKeep(true)} title="Ask this again after changes and see if the answer is still right">Save as test</button>`}
+          ${can("curate") && !a.overview && html`<button class="link" onClick=${() => setKeep(true)} title="Ask this again after changes and see if the answer is still right">Save as test</button>`}
         </footer>
         ${keep && html`<${SaveAsTest} question=${t.q} answer=${a.answer} right unknown=${a.status === "none"} asOf=${(a.interpretation.valid.at || "").slice(0, 10)} onClose=${() => setKeep(false)}
           facts=${a.citations.filter(c => c.kind === "fact" && !ROLE[c.role] && c.stance === "asserted").slice(0, 20).map(c => ({ subject: c.subject?.name, property: c.property.label, value: c.object ? c.object.name : String(c.value ?? "") }))}/>`}
@@ -303,8 +327,8 @@ function Turn({ t, onAsk, last }) {
           ${a.stats.reads.map(r => html`<${Step} r=${r}/>`)}
           <li><b>Answered from</b> the graph, ${a.citations.length} cited</li></ol>`}
       </section>
-      ${a.citations.length > 0 && html`<aside class="evs" aria-label="The facts this answer rests on"><h3>Rests on</h3>
-        <ol>${a.citations.map(c => html`<${Evidence} c=${c} turn=${t.id} hot=${hot} setHot=${setHot} key=${c.n}/>`)}</ol></aside>`}
+      ${a.citations.length > 0 && html`<aside class="evs" aria-label="The facts this answer rests on"><h3>${groups.length ? `Sources of ${groups[part].name}` : "Rests on"}</h3>
+        <ol>${cited.map(c => html`<${Evidence} c=${c} turn=${t.id} hot=${hot} setHot=${setHot} key=${c.n}/>`)}</ol></aside>`}
     </div>`}
     ${a && last && a.followups.length > 0 && html`<div class="follow"><span class="faint small">Ask next</span>${a.followups.map(f => html`<button class="btn sm" onClick=${() => onAsk(f)}>${f}</button>`)}</div>`}
   </article>`
@@ -330,7 +354,7 @@ function Starters({ onAsk, s }) {
 // Nobody has to set any. Only what differs from the standard is sent, and it holds until the page is left.
 const SOURCES = [["facts", "Facts", "What is on record, each with its quotes"], ["passages", "Source passages", "Text that nobody made a fact of"], ["summaries", "Summaries", "What is known about each entity, in sentences"],
   ["inferred", "What follows by logic", "Worked out by the reasoner, no source says it"], ["documents", "Live documents", "Sections that are up to date"], ["pending", "Facts held for review", "The agents were not sure of them"]]
-const LIMITS = [["max_tokens", "Token budget of the question", 1, null], ["max_facts", "Most facts", 1, 200], ["max_passages", "Most passages", 1, 100], ["evidence_tokens", "Most tokens of sources", 1, null]]
+const LIMITS = [["max_tokens", "Token budget of the question", 1, null], ["max_facts", "Most facts", 1, 500], ["max_passages", "Most passages", 1, 500], ["groups", "Groups of an overview", 1, 24], ["evidence_tokens", "Most tokens of sources", 1, null]]
 const REFLECT = [["rounds", "Most rounds of searching", 1, 20], ["budget_usd", "Most dollars", 0, null]]
 const optionsOf = o => {
   const include = {}, limits = {}
@@ -392,10 +416,10 @@ export function AskView({ query }) {
     setOpenOpts(false)   // the options stay as they are, only their panel makes room for the answer
     const asked = { question: q, ...ctx && { ctx_entities: ctx.entity_ids, ctx_properties: ctx.property_ids }, ...optionsOf(how.current.opts), ...scope }
     const { writer, noModel } = how.current
-    if (writer === "reflect" && noModel) asked.mode = "reflect"   // costs nothing, so there is no need to show the rules first
+    if (writer === "overview" || writer === "reflect" && noModel) asked.mode = asked.mode || writer   // costs nothing, so there is no need to show the rules first
     try {
       const a = await askCall("Ask", asked)
-      const useModel = writer !== "rules" && !noModel && a.status !== "ambiguous"
+      const useModel = ["model", "reflect"].includes(writer) && asked.mode !== "overview" && !noModel && a.status !== "ambiguous"
       patch(id, { a, rewriting: useModel && writer })
       if (useModel) {
         try { patch(id, { a: await askCall("Ask", { ...asked, mode: writer }), rewriting: false }) }
@@ -408,7 +432,7 @@ export function AskView({ query }) {
   }, [])
   useEffect(() => {
     if (query && query.q) {
-      ask(query.q)
+      ask(query.q, query.mode === "overview" ? { mode: query.mode } : undefined)
       history.replaceState(null, "", href("ask"))
     }
   }, [query && query.q])
@@ -454,8 +478,10 @@ export function AskView({ query }) {
           <button type="button" aria-pressed=${writer === "model"} class=${noModel ? "off" : ""} onClick=${() => pickWriter("model")}
             title=${llm && llm.available ? `${llm.model} answers from the facts and passages on record.` : (llm && llm.why) || "A model answers from the facts and passages on record."}>Model</button>
           <button type="button" aria-pressed=${writer === "reflect"} onClick=${() => pickWriter("reflect")}
-            title=${noModel ? "One look at every kind of source: facts, passages, summaries and what follows by logic. With a model it would search several times." : "A model searches several times, puts together what it finds, and marks what it concluded and what is missing. Slower, and it costs more."}>Reflect</button></div>
-        ${!noModel && writer !== "rules" && html`<${ModelPick} bare key=${writer} steps=${[writer === "reflect" ? "reflect" : "answer"]}/>`}
+            title=${noModel ? "One look at every kind of source: facts, passages, summaries and what follows by logic. With a model it would search several times." : "A model searches several times, puts together what it finds, and marks what it concluded and what is missing. Slower, and it costs more."}>Reflect</button>
+          <button type="button" aria-pressed=${writer === "overview"} onClick=${() => pickWriter("overview")}
+            title="For a question about everything, such as what customers complain about. Reads many sources and shows them in groups. No model, no cost.">Overview, free</button></div>
+        ${!noModel && ["model", "reflect"].includes(writer) && html`<${ModelPick} bare key=${writer} steps=${[writer === "reflect" ? "reflect" : "answer"]}/>`}
         <button type="button" class="btn sm" aria-expanded=${openOpts} aria-controls="ask-options" onClick=${() => setOpenOpts(!openOpts)}>Options${count(opts) ? ` (${count(opts)})` : ""}</button>
         <span class="faint small ak-hint">${timeView.active() ? "Following the time bar unless your question names a time. " : ""}Enter to ask, Shift+Enter for a new line</span>
         <span class="grow"></span>

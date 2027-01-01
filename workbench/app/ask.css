@@ -49,6 +49,11 @@
 .ask .ans.none .prose, .ask .ans.ambiguous .prose { color: var(--ink-2); }
 .ask .cite { font: 600 var(--t-xs)/1 var(--ui); min-width: 1.125rem; height: 1.125rem; padding: 0 .25rem; border-radius: var(--r); border: 0; background: var(--blue-wash); color: var(--blue); cursor: pointer; vertical-align: 2px; margin: 0 1px 0 3px; font-variant-numeric: tabular-nums; transition: background .1s, color .1s; }
 .ask .cite:hover, .ask .cite.hot { background: var(--blue); color: var(--on-blue); }
+/* an overview: one part for each group, and the offer of one */
+.ask .ak-groups { list-style: none; margin: .5rem 0 .75rem; padding: 0; display: grid; gap: .75rem; }
+.ask .ak-groups > li { padding: .625rem .75rem .75rem; border: 1px solid var(--line-2); border-radius: var(--r); } .ask .ak-groups > li.on { border-color: var(--blue); }
+.ask .ak-groups h3 { font-size: var(--t-md); margin: 0; } .ask .ak-groups ul { margin: .5rem 0; }
+.ask .ak-broad { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .25rem 1.125rem .75rem; padding: .625rem .75rem; border-radius: var(--r); background: var(--blue-wash); font-size: var(--t-base); } .ask .ak-broad span { flex: 1 1 16rem; }
 .ask .pick { display: flex; flex-wrap: wrap; gap: .5rem; padding: 2px 1.125rem .75rem; } .ask .pick .btn { gap: .5rem; }
 .ask .ans > p.small { padding: 0 1.125rem .5rem; }
 .ask .ak-today { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; align-items: baseline; margin: .25rem 1.125rem .75rem; padding: .625rem .75rem; border-radius: var(--r); background: var(--green-wash); font-size: var(--t-base); }

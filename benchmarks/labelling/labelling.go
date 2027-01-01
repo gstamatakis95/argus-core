@@ -485,7 +485,7 @@ func (p *place) ask(ctx context.Context, how asking, kinds map[string]map[string
 	if err != nil {
 		return nil, err
 	}
-	var found, right, read, took float64
+	var found, right, read, took, first, grouped float64
 	for _, thing := range basic.SortedKeys(kinds) {
 		q := ask.Request{Question: fmt.Sprintf("What does the collection say about each kind of %s?", spaced(thing)),
 			Options: ask.Options{MaxPassages: how.passages}}
@@ -507,10 +507,24 @@ func (p *place) ask(ctx context.Context, how asking, kinds map[string]map[string
 		right += float64(hits) / float64(max(1, len(out.Citations)))
 		read += float64(len(out.Citations))
 		took += out.Stats.TookMS
+		if o := out.Overview; o != nil {
+			grouped++
+			hits := 0
+			for _, c := range o.Groups[0].Citations {
+				if p.right[out.Citations[c-1].Evidence[0].DocID].Narrow == thing {
+					hits++
+				}
+			}
+			first += float64(hits) / float64(len(o.Groups[0].Citations))
+		}
 	}
 	n := float64(len(kinds))
-	return M{"kinds": basic.Round(found/n, 3), "right": basic.Round(right/n, 3), "read": basic.Round(read/n, 1),
-		"ms": math.Round(took / n)}, nil
+	out := M{"kinds": basic.Round(found/n, 3), "right": basic.Round(right/n, 3), "read": basic.Round(read/n, 1),
+		"ms": math.Round(took / n)}
+	if grouped > 0 {
+		out["first_group_right"] = basic.Round(first/grouped, 3)
+	}
+	return out, nil
 }
 
 // spaced writes a name such as SportsTeam as words.

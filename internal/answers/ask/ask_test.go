@@ -859,7 +859,7 @@ func TestOverview(t *testing.T) {
 		}
 		return out
 	}
-	const q = "What is going on with subscribes?"
+	const q = "What do the sources say about seats?"
 	if plain := get(q, "", ask.Options{}); !plain.Broad || plain.Overview != nil {
 		t.Errorf("a question about everything gets no offer of an overview: %+v", plain)
 	}
@@ -870,6 +870,11 @@ func TestOverview(t *testing.T) {
 	o := out.Overview
 	if o == nil || out.Broad || g.asked != 2 || len(o.Groups) != 2 || o.Facts == 0 || o.Passages == 0 {
 		t.Fatalf("the overview is %+v, asked for %d groups", o, g.asked)
+	}
+	for _, x := range out.Stats.Reads {
+		if x["step"] == "hybrid search" && x["query"] != "seats" {
+			t.Errorf("it searched for %q, and only one word says what the question is about", x["query"])
+		}
 	}
 	at := 0
 	for _, x := range o.Groups {
@@ -912,7 +917,7 @@ func TestOverviewOfTheUnknown(t *testing.T) {
 func TestOverviewOfThePast(t *testing.T) {
 	env, a := open(t)
 	const then = "2026-04-15"
-	out, err := a.Ask(env.Ctx, ask.Request{Question: "What is going on with subscribes?", Today: today, Mode: "overview",
+	out, err := a.Ask(env.Ctx, ask.Request{Question: "What do the sources say about seats?", Today: today, Mode: "overview",
 		KnownAt: then})
 	if err != nil {
 		t.Fatal(err)
