@@ -112,6 +112,20 @@ func TestMoved(t *testing.T) {
 	}
 }
 
+// TestUnread names the keys of models that an earlier version took from the environment, and only those that are set.
+func TestUnread(t *testing.T) {
+	for _, name := range unread {
+		t.Setenv(name, "")
+	}
+	if got := Unread(); len(got) != 0 {
+		t.Errorf("nothing is set: %v", got)
+	}
+	t.Setenv("OPENAI_API_KEY", "k")
+	if got := Unread(); !slices.Equal(got, []string{"OPENAI_API_KEY"}) {
+		t.Errorf("one is set: %v", got)
+	}
+}
+
 // guide reads docs/pages/configuration.html.
 func guide(t *testing.T) string {
 	t.Helper()

@@ -761,16 +761,16 @@ func (r *run) entityList() (*Answer, error) {
 	if undated == total {
 		r.scope = scopeWords(nil, r.known)
 	}
-	is, pl := "are", "s"
+	is := "are"
 	if total == 1 {
-		is, pl = "is", ""
+		is = "is"
 	}
 	more := ""
 	if total > len(names) {
 		more = " and more"
 	}
-	r.lines = append(r.lines, fmt.Sprintf("There %s **%d** %s%s on record%s: %s%s.", is, total, label, pl, r.scope,
-		strings.Join(names, ", "), more))
+	r.lines = append(r.lines, fmt.Sprintf("There %s **%d** %s on record%s: %s%s.", is, total,
+		severalOf(label, total), r.scope, strings.Join(names, ", "), more))
 	if undated > 0 && (r.vAt != "" || r.period) {
 		r.notes = append(r.notes, fmt.Sprintf("Listed for any time, because nothing on record dates them: %d.",
 			undated))
@@ -5682,13 +5682,13 @@ func (r *run) listed(part []finding) (lines []string, cited []int) {
 	return lines, cited
 }
 
-// broad tells whether a question asks about everything: it names nothing on record and no number or date to look up, so
-// an overview may serve it better than the few facts that are closest to its words.
+// broad tells whether a question asks about everything: it names nothing on record, no number or date to look up and
+// no order to put things in, so an overview may serve it better than the few facts that are closest to its words.
 func (r *run) broad() bool {
 	u := r.u
 	return !r.surveys() && !r.req.Reflect && r.intent == "lookup" && r.due == nil && !u.Count &&
-		u.Filter == nil && len(u.Entities) == 0 && len(u.Ambiguous) == 0 && len(u.missing) == 0 && !r.tooEarly() &&
-		(r.status == statusNone || !r.lists())
+		u.standing == nil && u.Filter == nil && len(u.Entities) == 0 && len(u.Ambiguous) == 0 && len(u.missing) == 0 &&
+		!r.tooEarly() && (r.status == statusNone || !r.lists())
 }
 
 // surveys tells whether the question asks for an overview, by what is alike or by themes.

@@ -439,7 +439,7 @@ export function StepsView({ query }) {
         <h3>Without a model</h3><p>${w.without}</p><h3>When the provider refuses</h3><p>Calls wait for as long as the provider asks. Argus does not switch to another model by itself.</p>
         <h3>Where the model comes from</h3><div class="pl-ladder" role="list">${LAYERS.map(([id, name]) => html`<div role="listitem" class=${id === (s.from(path) || "default") ? "on" : ""}><b>${name}</b><span class="dim">${id === "default" ? s.data.models[w.steps[0]]?.standard?.model || "none set up" : at(s.data.layers[id], path)?.model || "not set"}</span></div>`)}</div>
         <div class="row pl-do"><${ToStandard} s=${s} paths=${[path, ...w.by ? [w.by.path] : [], ...w.knobs]}/></div>`}>
-      <${Says} n=${used ? short(used) : ""} of="tokens this month">${off ? "All models are off here. Rules do every step." : asked ? `${plural(asked, "step")} ask a model, ${WHO.length - asked} work by rules. All of it runs without a model too.` : "No model is set up, so rules do every step. Everything works, with less understanding of what is said between the lines."}<//>
+      <${Says} n=${used ? short(used) : ""} of="tokens this month">${off ? "All models are off here. Rules do every step." : asked ? `${plural(asked, "step")} ${asked === 1 ? "asks" : "ask"} a model, ${WHO.length - asked} ${WHO.length - asked === 1 ? "works" : "work"} by rules. All of it runs without a model too.` : "No model is set up, so rules do every step. Everything works, with less understanding of what is said between the lines."}<//>
       <${Ropes} s=${s} on=${w.id} onPick=${id => location.replace(href("steps", null, { step: id }))}/><//>`
   }}<//>`
 }

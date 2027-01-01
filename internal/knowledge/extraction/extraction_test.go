@@ -40,6 +40,7 @@ import (
 	"github.com/gstamatakis95/argus-knowledge-base/internal/knowledge"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/ontology/registry"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/documents"
+	"github.com/gstamatakis95/argus-knowledge-base/ports/llmgateway"
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
 
@@ -1287,6 +1288,19 @@ func TestAgainSharesAnswersUntilSalted(t *testing.T) {
 	}
 	if u := ask(b.Again("seed1")); u.Calls != 1 || len(g.calls) != 2 || b.Usage().Calls != 1 {
 		t.Errorf("a new salt did not ask again: %+v", u)
+	}
+}
+
+// TestAReaderIsNamedByItsModel names the model that reads for whoever asks, not the one that everybody else has. The
+// settings come through the context, so they are also read inside the write that is open when a document is marked.
+func TestAReaderIsNamedByItsModel(t *testing.T) {
+	kset.InstallLLM(nil)
+	defer llmgateway.SetScopeModels(nil, nil)
+	ctx := kset.WithOverrides(t.Context(), &settingsv1.Settings{Llm: &settingsv1.LLM{Models: &commonv1.Models{
+		Steps: map[string]*commonv1.ModelSpec{"extract": {Model: "own"}}}}})
+	b := newModel(&fakeGen{}, defaultModelConfig())
+	if got := b.Name(ctx); !strings.HasPrefix(got, "model:own+") {
+		t.Errorf("the reader is named %s", got)
 	}
 }
 

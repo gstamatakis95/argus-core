@@ -538,6 +538,10 @@ func count(ctx context.Context, srv *server.Server) {
 func welcome(ctx context.Context, srv *server.Server, o server.Options, addr string) error {
 	ui := "http://" + strings.TrimPrefix(addr, "http://")
 	slog.InfoContext(ctx, "argus serving", "addr", addr, "version", version, "ui", ui)
+	if names := config.Unread(); len(names) > 0 {
+		slog.WarnContext(ctx, "a key in the environment is not read any more: enter it on the screen Models",
+			"variables", strings.Join(names, ", "), "models", ui+"/#models")
+	}
 	if !o.Passwords {
 		if len(o.Providers) == 0 && o.Token == "" && !local(addr) {
 			slog.WarnContext(ctx,

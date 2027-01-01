@@ -220,7 +220,7 @@ type Segment struct {
 
 // Backend is the contract between the pipeline and a reader: the same narrow steps for rules or a model.
 type Backend interface {
-	Name() string
+	Name(ctx context.Context) string
 	Prepare(ctx context.Context, chunks []Chunk) map[string]any
 	Extract(ctx context.Context, ch Chunk, schema *SchemaView, docCtx map[string]any) (*Extraction, error)
 	Define(ctx context.Context, card ConceptCard, usages []string) (string, error)
@@ -400,8 +400,7 @@ func (b *Model) forget() {
 }
 
 // Name names the backend by its extraction and judgement models.
-func (b *Model) Name() string {
-	ctx := context.Background()
+func (b *Model) Name(ctx context.Context) string {
 	return "model:" + llmgateway.Settled(ctx, "extract", b.cfg.Models).GetModel() + "+" +
 		llmgateway.Settled(ctx, "same_concept", b.cfg.Models).GetModel()
 }
@@ -2073,7 +2072,7 @@ type keptReader struct {
 }
 
 // Name is the name of the backend.
-func (r *keptReader) Name() string { return "kept" }
+func (r *keptReader) Name(context.Context) string { return "kept" }
 
 // Extract hands out the facts whose quote is in the chunk, and marks every place where it says a known name.
 func (r *keptReader) Extract(_ context.Context, ch Chunk, _ *SchemaView, _ map[string]any) (*Extraction, error) {

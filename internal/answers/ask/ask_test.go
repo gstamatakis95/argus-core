@@ -1252,6 +1252,9 @@ func TestStandings(t *testing.T) {
 		if out.Status != c.status || rows != c.rows {
 			t.Errorf("%s: %s with %d rows, %s", c.q, out.Status, rows, out.Answer)
 		}
+		if out.Broad {
+			t.Errorf("%s: an overview is offered, which counts nothing better", c.q)
+		}
 		for _, says := range c.says {
 			if !strings.Contains(out.Answer+strings.Join(out.Notes, " "), says) {
 				t.Errorf("%s: no %q in %s %q", c.q, says, out.Answer, out.Notes)

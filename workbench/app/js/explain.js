@@ -61,13 +61,14 @@ function Question({ view, q, tests, main }) {
 // ---- the funnel -----------------------------------------------------------------------------------------------------
 // Rows of { id, name, sub, a, b, at, labels, time, more }: `a` and `b` are amounts of two kinds, drawn side by side as
 // wide as their root, and `at` is how far into its part the source stands, from 0 to 1. `labels` are [side, words].
-// `inA` says that the source is of the first kind.
+// `inA` says that the source is of the first kind. The widest row leaves room at its right for what is said there.
+const WIDEST = 78
 export function Funnel({ rows, inA, label, heads }) {
   const top = Math.max(1, ...rows.map(r => Math.sqrt(r.a + r.b))), all = rows.map(r => {
-    const w = Math.max(5, Math.sqrt(r.a + r.b) / top * 100), x = (100 - w) / 2, m = x + w * (r.a + r.b ? r.a / (r.a + r.b) : 0)
+    const w = Math.max(5, Math.sqrt(r.a + r.b) / top * WIDEST), x = (WIDEST - w) / 2, m = x + w * (r.a + r.b ? r.a / (r.a + r.b) : 0)
     return { x, m, e: x + w, dot: r.at == null ? null : inA ? x + (m - x) * r.at : m + (x + w - m) * r.at }
   })
-  const slowest = Math.max(1, ...rows.map(r => r.time || 0)), side = { l: g => ({ left: `${g.x + 1.5}%` }), m: g => g.dot != null && g.dot > g.m && g.dot < (g.m + g.e) / 2 ? { right: `${100 - g.e + 1.5}%` } : { left: `${g.m + 1.5}%` }, out: g => ({ left: `${g.e + 2}%` }), before: g => ({ right: `${100 - g.x + 2}%` }), dot: g => ({ left: `${g.dot + 3}%` }) }
+  const slowest = Math.max(1, ...rows.map(r => r.time || 0)), side = { l: g => ({ left: `${g.x + 1.5}%` }), m: g => g.dot != null && g.dot > g.m && g.dot < (g.m + g.e) / 2 ? { right: `${100 - g.e + 1.5}%` } : { left: `${g.m + 1.5}%` }, out: g => ({ left: `${g.e + 2}%`, maxWidth: `${98 - g.e}%`, whiteSpace: "normal" }), before: g => ({ right: `${100 - g.x + 2}%` }), dot: g => ({ left: `${g.dot + 3}%` }) }
   return html`<div class="pl-scroll"><div class="pl-funnel" role="table" aria-label=${label}><div class="pl-level pl-heads" role="row">${heads.map(h => html`<div role="columnheader">${h}</div>`)}</div>
     ${rows.map((r, i) => {
       const g = all[i], n = all[i + 1], p = all[i - 1]
@@ -89,7 +90,7 @@ const hitsOf = (d, kind, way) => d.trace.retrievers.find(r => r.kind === kind &&
 // How much each way of finding brought, in the colours of the three ways.
 const Ways = ({ d }) => {
   const rows = [["lexical", "Words", "words"], ["vector", "Meaning", "meaning"], ["graph", "Graph", "graph"]].map(([way, name, tone]) => ({ name, tone, n: hitsOf(d, "facts", way), p: hitsOf(d, "chunks", way) })), most = Math.max(1, ...rows.map(r => r.n + r.p))
-  return html`<dl class="pl-ways small">${rows.map(r => html`<dt>${r.name}</dt><dd><i class=${r.tone} style=${{ width: `${(r.n + r.p) / most * 30}%` }}></i>${plural(r.n, "fact")}, ${r.p || "no"} passages</dd>`)}</dl>`
+  return html`<dl class="pl-ways small">${rows.map(r => html`<dt>${r.name}</dt><dd><i class=${r.tone} style=${{ width: `${(r.n + r.p) / most * 18}%` }}></i>${plural(r.n, "fact")}, ${r.p || "no"} passages</dd>`)}</dl>`
 }
 
 // Where the source stands after each stage, for its own kind.

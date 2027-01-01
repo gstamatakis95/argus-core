@@ -261,7 +261,7 @@ func RunAll(h *pipeline.Harness, g *pipeline.Gold, opt Options) (M, error) {
 	if err := runParts(g.Data.Domain+"/"+cfg.Split, opt.Log, parts); err != nil {
 		return nil, err
 	}
-	out := M{"pins": Pins(g, cfg, h.Backend().Name()), "domain": g.Data.Domain, "split": cfg.Split,
+	out := M{"pins": Pins(g, cfg, h.Backend().Name(context.Background())), "domain": g.Data.Domain, "split": cfg.Split,
 		"end_to_end": StripPrivate(e), "gold_schema": StripPrivate(gs), "stability": st, "review_sim": r}
 	in := GateInputs(out)
 	out["gate_inputs"], out["gates"] = in, EvaluateGates(in, opt.Quick)
@@ -413,7 +413,7 @@ func NewNoisy(seed int) *Noisy {
 }
 
 // Name names the backend.
-func (n *Noisy) Name() string { return "heuristic+noise" }
+func (n *Noisy) Name(context.Context) string { return "heuristic+noise" }
 
 // hard tells whether a predicate's first word is one the seed made hard.
 func (n *Noisy) hard(pred string) bool {
@@ -3145,7 +3145,7 @@ type slipping struct {
 }
 
 // Name names the reader.
-func (slipping) Name() string { return "slipping" }
+func (slipping) Name(context.Context) string { return "slipping" }
 
 // NeedsLexiconPasses is false: it knows the kinds from the start.
 func (slipping) NeedsLexiconPasses() bool { return false }
