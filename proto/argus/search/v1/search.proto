@@ -41,6 +41,7 @@ message SearchRequest {
   string valid_to = 20;  // only facts that held at some time before
   bool trace = 21;  // say how each result was found
   argus.settings.v1.Ranking ranking = 22;  // how far to walk the graph, what counts how much, and the order
+  int32 timeout_ms = 23;  // the most milliseconds it may take, up to 600000. The setting search.timeout_ms when it is 0
 }
 
 message SearchResponse {
@@ -63,9 +64,17 @@ message RankingsResponse {
   repeated string rerankers = 2;
   string search = 3;  // the recipe of a search that names none
   string ask = 4;     // the recipe of a question that names none
+  int32 search_timeout_ms = 5;  // the time limit of a search that names none
+  int32 ask_timeout_ms = 6;     // the same of a question
 }
 
-message SimilarRequest { argus.common.v1.Scope scope = 1; string entity_id = 2; int32 limit = 3; argus.common.v1.Models models = 4; }
+message SimilarRequest {
+  argus.common.v1.Scope scope = 1;
+  string entity_id = 2;
+  int32 limit = 3;
+  argus.common.v1.Models models = 4;
+  int32 timeout_ms = 5;  // as in SearchRequest
+}
 message StatusRequest { argus.common.v1.Scope scope = 1; }
 message StatusResponse {
   string engine = 1;

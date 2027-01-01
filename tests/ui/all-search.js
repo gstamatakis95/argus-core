@@ -16,6 +16,11 @@ person(async ({ page, open, press, check, rpc, snap }) => {
     }, String(value))
     return (await asked).ranking
   }
+  const limit = async i => {
+    const asked = page.waitForRequest(r => /SearchService\/Search$/.test(r.url()))
+    await page.locator(".tune [name=timeout_ms]").fill(String(i))
+    return (await asked).postDataJSON().timeout_ms
+  }
   const choose = async (knob, value) => {
     const asked = sent(k => k[knob] === value)
     await page.locator(`.tune [name=${knob}]`).selectOption(value)
@@ -49,6 +54,7 @@ person(async ({ page, open, press, check, rpc, snap }) => {
   await check("results of each method", (await slide("candidates", 100)).candidates === 100)
   await check("what is left out", (await choose("keep_near", "none")).keep_near === "none")
   await check("the last order", (await choose("reranker", "near")).reranker === "near")
+  await check("the most time it may take stands beside the ranking", await limit(1) === 2000)
   await snap("01-tuned")
   await press("Back to the standard")
   await check("nothing is changed any more", () => page.getByRole("button", { name: "Options", exact: true }).isVisible())
@@ -64,6 +70,33 @@ person(async ({ page, open, press, check, rpc, snap }) => {
   await check("the standard of Argus is back", async () => (await rpc("SettingsService/Get")).settings.search?.max_hops == null)
   await check("in the controls too", async () => await page.locator(".tune [name=max_hops]").inputValue() === "2")
   await press(/^Options/)
+
+  // a search that takes too long, or longer than somebody wants to wait
+  const address = "**/*.SearchService/Search"
+  await press(/^Options/)
+  await limit(0)
+  await press("Make this the standard here")
+  await check("the time is the standard of searches", async () => (await rpc("SettingsService/Get")).settings.search.timeout_ms === 1000)
+  await press("Use the standard of Argus")
+  await check("and the standard of Argus again", async () => (await rpc("SettingsService/Get")).settings.search?.timeout_ms == null)
+  await page.route(address, route => route.fulfill({ status: 504, json: { code: "deadline_exceeded", message: "The search was stopped, because it took longer than 10 seconds." } }))
+  await page.reload()
+  await check("the end of the time is said", () => page.getByText("Time ran out").isVisible())
+  const longer = page.waitForResponse(r => /SearchService\/Search$/.test(r.url()) && r.request().postDataJSON().timeout_ms === 20000)
+  await press("Give it 20 seconds")
+  await check("the next one gets more time", !!await longer)
+  await page.unroute(address)
+  await press("Try again")
+  await hits.first().waitFor()
+  await page.route(address, () => {})
+  await page.reload()
+  const left = page.waitForEvent("requestfailed", r => /SearchService\/Search$/.test(r.url()))
+  await press("Stop")
+  await check("a search that is stopped is called off", !!await left)
+  await check("and says so", () => page.getByText("Stopped", { exact: true }).isVisible())
+  await page.unroute(address)
+  await press("Try again")
+  await hits.first().waitFor()
 
   // where each kind of result leads
   for (const [kind, address] of [["entity", /^#\/entities\//], ["fact", /^#\/item\/fact\//], ["term", /^#\/ontology\//], ["document", /^#\/sources\//]]) {
@@ -81,4 +114,4 @@ person(async ({ page, open, press, check, rpc, snap }) => {
   await page.getByLabel("What to look for").fill("zzqx")
   await page.keyboard.press("Enter")
   await check("the address follows", () => page.evaluate(() => location.hash.includes("zzqx")))
-})
+}, { fine: /status of (4|504)/ })

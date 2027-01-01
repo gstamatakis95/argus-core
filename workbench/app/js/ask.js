@@ -1,12 +1,12 @@
 // Ask the graph: a question in plain words, an answer whose every sentence points at numbered facts, and beside
 // it those facts with the words of their sources. The answer also says how the question was read (which
 // entities, which property, which day in the world, which moment of our knowledge) and lets a person change it.
-import { cost, html, useState, useEffect, useRef, useCallback, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can, askCall, ModelPick } from "./ui.js"
+import { cost, html, useState, useEffect, useRef, useCallback, bus, useData, useOutside, href, timeView, Status, Conf, Quote, toast, Empty, factHref, can, askCall, endOf, ModelPick, Waiting } from "./ui.js"
 import { PageHead } from "./parts.js"
 import { FactHistory } from "./changelog.js"
 import { SaveAsTest } from "./tests.js"
 import { GuideButton } from "./guidance.js"
-import { Tune } from "./search.js"
+import { patience, Tune } from "./search.js"
 
 const DAY = 86400000
 const ms = v => (v ? new Date(v.length === 10 ? v + "T00:00:00Z" : v).getTime() : null)
@@ -30,6 +30,9 @@ const setTurns = fn => {
 }
 // Whoever signs in next may be another person, also when an answer still arrives after the session has ended.
 bus.on("auth", () => setTurns(() => []))
+// What stops the call that a question waits for, by the id of the question.
+const stops = new Map()
+const stop = id => stops.get(id)?.abort()
 const patch = (id, p) => setTurns(ts => ts.map(t => (t.id === id ? { ...t, ...p } : t)))
 const writerPref = { get: () => ["model", "reflect"].find(w => w === localStorage.getItem("argus.ask.writer")) || "rules", set: v => localStorage.setItem("argus.ask.writer", v) }
 
@@ -270,8 +273,8 @@ function Turn({ t, onAsk, last }) {
   }
   return html`<article class="ak-turn" ref=${ref}>
     <h2 class="q">${t.q}</h2>
-    ${t.error && html`<${Empty} title="That did not work" bad>${t.error}<//>`}
-    ${!a && !t.error && html`<div class="panel ans loading" aria-busy="true"><div class="sk w60"></div><div class="sk w90"></div><div class="sk w40"></div><span class="faint small">Reading the graph</span></div>`}
+    ${t.error && html`<${Empty} title=${endOf(t, "That did not work")} bad>${t.error}<//>`}
+    ${!a && !t.error && html`<div class="panel ans loading" aria-busy="true"><div class="sk w60"></div><div class="sk w90"></div><div class="sk w40"></div><span class="faint small">Reading the graph</span><${Waiting} what="Looking for an answer" onStop=${() => stop(t.id)}/></div>`}
     ${a && html`<div class="ak-cols ${a.citations.length ? "" : "solo"}">
       <section class="panel ans ${a.status}">
         <${Reading} a=${a} onRescope=${rescope}/>
@@ -284,7 +287,7 @@ function Turn({ t, onAsk, last }) {
         ${a.timeline && html`<${Strip} tl=${a.timeline} hot=${hot} setHot=${setHot}/>`}
         ${a.notes.map(n => html`<p class="note small">${n}</p>`)}
         ${a.writer_note && html`<p class="note small">${a.writer_note}</p>`}
-        ${t.rewriting && html`<p class="note small rewriting" aria-busy="true">${t.rewriting === "reflect" ? "A model is searching further for this question" : "A model is reading the facts and passages for this question"}</p>`}
+        ${t.rewriting && html`<p class="note small rewriting" aria-busy="true">${t.rewriting === "reflect" ? "A model is searching further for this question" : "A model is reading the facts and passages for this question"}</p><${Waiting} what="The answer above is by rules" onStop=${() => stop(t.id)}/>`}
         <footer class="small">
           <span class="grounded" title="Every statement above carries the number of a fact on record">${a.stats.facts ? html`<svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.4l3 3 6-6.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
             ${a.stats.facts} ${a.stats.facts === 1 ? "fact" : "facts"}, ${a.stats.quotes} ${a.stats.quotes === 1 ? "quote" : "quotes"} from ${a.stats.sources} ${a.stats.sources === 1 ? "source" : "sources"}` : "No fact cited"}</span>
@@ -338,7 +341,9 @@ const optionsOf = o => {
   if (o.reviewed_only) include.reviewed_only = true
   if (o.min_confidence) include.min_confidence = +o.min_confidence
   for (const [k] of [...LIMITS, ...REFLECT]) if (o[k]) limits[k.replace("max_", "")] = +o[k]
-  return { include, limits, ranking: o.ranking || {}, ...o.guidance && { guidance: { text: o.guidance } } }
+  const { timeout_ms, ...ranking } = o.ranking || {}
+  if (timeout_ms) limits.timeout_ms = timeout_ms
+  return { include, limits, ranking, ...o.guidance && { guidance: { text: o.guidance } } }
 }
 const count = ({ ranking = {}, ...o }) => Object.keys(o).length + Object.keys(ranking).length
 function Options({ o, set }) {
@@ -391,20 +396,23 @@ export function AskView({ query }) {
     setText("")
     setOpenOpts(false)   // the options stay as they are, only their panel makes room for the answer
     const asked = { question: q, ...ctx && { ctx_entities: ctx.entity_ids, ctx_properties: ctx.property_ids }, ...optionsOf(how.current.opts), ...scope }
-    const { writer, noModel } = how.current
+    const { writer, noModel, opts } = how.current
+    stops.set(id, new AbortController())
+    const wait = { signal: stops.get(id).signal, most: patience(opts.ranking || {}, "ask") }
     if (writer === "reflect" && noModel) asked.mode = "reflect"   // costs nothing, so there is no need to show the rules first
     try {
-      const a = await askCall("Ask", asked)
+      const a = await askCall("Ask", asked, null, wait)
       const useModel = writer !== "rules" && !noModel && a.status !== "ambiguous"
       patch(id, { a, rewriting: useModel && writer })
       if (useModel) {
-        try { patch(id, { a: await askCall("Ask", { ...asked, mode: writer }), rewriting: false }) }
+        try { patch(id, { a: await askCall("Ask", { ...asked, mode: writer }, null, wait), rewriting: false }) }
         catch (e) {
           patch(id, { rewriting: false })
-          toast(e.message, true)
+          if (e.code !== "canceled") toast(e.message, true)
         }
       }
-    } catch (e) { patch(id, { error: e.message || "The service did not answer." }) }
+    } catch (e) { patch(id, { error: e.message || "The service did not answer.", code: e.code }) }
+    stops.delete(id)
   }, [])
   useEffect(() => {
     if (query && query.q) {

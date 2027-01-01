@@ -79,6 +79,7 @@ message Search {
   optional double graph_weight = 10;
   optional string keep_near = 11;
   optional int32 candidates = 12;
+  optional int32 timeout_ms = 13;  // the most milliseconds a search may take that says nothing itself, 1 to 600000
 }
 
 // Ranking says how one search finds things and puts them in order. What is not set keeps the settings of the
@@ -101,6 +102,7 @@ message Ask {
   optional string writer = 1;
   optional string recipe = 2;
   optional int32 passages = 3;
+  optional int32 timeout_ms = 4;  // the same for a question, with everything a model does for it
 }
 
 // Review: mode is incremental (agents' output applies at once) or gated.
