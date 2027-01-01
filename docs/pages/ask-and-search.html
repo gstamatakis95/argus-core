@@ -122,7 +122,7 @@
 <h2 id="overview">Overview</h2>
 <p>Some questions are about all of your sources and not about one thing: "what do customers complain about?", "what do the releases say about companies?". The best few facts cannot answer that. An <strong>overview</strong> reads many facts and passages, puts what is alike into groups, and shows each group with its name, its size and its best sources.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/ask-overview-phone.svg">
-<img src="../diagrams/ask-overview.svg" alt="A broad question. Argus reads up to 100 facts and 100 passages, puts what is alike into groups on the spot, and answers with the groups and how much it read."></picture>
+<img src="../diagrams/ask-overview.svg" alt="A broad question. 12 facts and 51 passages from 40 documents become three groups, and each group has its share of both."></picture>
 <p>Press <strong>Overview</strong> under the box before you ask. When a plain question names nothing on record, its answer offers an overview with one click. In a group, <strong>Show all sources</strong> lists every fact and passage in it.</p>
 <img src="../img/ask/overview.png" alt="The Ask screen with an overview: how much was read, then one box for each group with its best sources. The sources of the picked group are at the right.">
 <ul>
@@ -218,7 +218,7 @@
 <tr><td>Words or meaning</td><td><code>vector_weight</code></td><td>0 is words alone, 1 is meaning alone</td><td>0.5</td><td>0.5</td></tr>
 <tr><td>Things to start from</td><td><code>anchors</code></td><td>0 (no walk) to 20</td><td>5</td><td>5</td></tr>
 <tr><td>Links out of each thing</td><td><code>fan_out</code></td><td>1 to 1,000</td><td>50</td><td>50</td></tr>
-<tr><td>Results of each method</td><td><code>candidates</code></td><td>1 to 200 of each kind</td><td>50</td><td>50, and three times as many facts</td></tr>
+<tr><td>Results of each method</td><td><code>candidates</code></td><td>1 to 200 of each kind. Without it, a request with a high <code>limit</code> brings more</td><td>50</td><td>50, and three times as many facts</td></tr>
 <tr><td>Leave out when far</td><td><code>keep_near</code></td><td><code>none</code>, <code>entities</code> or <code>all</code>, which is facts too</td><td><code>all</code></td><td><code>entities</code></td></tr>
 <tr><td>Last order by</td><td><code>reranker</code></td><td>see <a href="#the-reranker">the reranker</a></td><td><code>words</code></td><td><code>words</code></td></tr>
 </tbody>

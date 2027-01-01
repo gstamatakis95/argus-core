@@ -1,7 +1,7 @@
 <h1>Usage</h1>
 <p>The binary is <code>argus</code>. It needs a Postgres database (<code>ARGUS_DATABASE_URL</code>) with the extension <a href="configuration.html#where-search-lives">pgvector</a>, and <code>docker compose</code> starts one. For a quick try, <code>memory://</code> in place of the database keeps everything in the process, search too.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/on-one-machine-phone.svg">
-<img src="../diagrams/on-one-machine.svg" alt="Argus keeps everything in Postgres, with a search index beside the data that can be built again."></picture>
+<img src="../diagrams/on-one-machine.svg" alt="You, Argus and Postgres, one after the other"></picture>
 <p>Every setting is in <a href="configuration.html">the configuration guide</a>. The hosted, multi-tenant service built on this module is <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>.</p>
 
 <h2 id="commands">Commands</h2>
@@ -24,7 +24,8 @@ argus version                     # print the version
 
 <h2 id="ways-in">Ways in</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/ways-in-phone.svg">
-<img src="../diagrams/ways-in.svg" alt="A person uses the workbench, an agent MCP, a program calls, a queue sends its messages, an exact question uses SPARQL, another system the exports. All see the same live data."></picture>
+<img src="../diagrams/ways-in.svg" alt="A person uses the workbench, an agent MCP, a program calls, a queue sends its messages, an exact question uses SPARQL, another system the exports."></picture>
+<p>All of them see the same facts with the same history.</p>
 
 <h2 id="the-api-by-task">The API by task</h2>
 <table>

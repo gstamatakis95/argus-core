@@ -673,7 +673,7 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 // far from the anchors is left out only when the request names no filter: whoever asks for the facts of one property or
 // entity means all of those, and the anchors may be a guess from the words.
 func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []map[string]any, error) {
-	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.pool(kind), p.req.Limit),
+	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: p.size(kind),
 		Filters: p.req.Filters[kind], When: p.req.When.Valid(), Methods: p.r.Methods,
 		Vectors: p.req.Vectors || p.order.Info().Vectors}
 	if p.near != nil && p.r.confines(kind) && len(q.Filters) == 0 {
@@ -3177,6 +3177,15 @@ func (r recipe) pool(kind string) int {
 		return r.Pool * max(r.FactTimes, 1)
 	}
 	return r.Pool
+}
+
+// size is how many candidates each method brings in this search: enough to fill its limit, unless the request itself
+// says a number. So a caller can ask for everything that a search looked at without making it look at more.
+func (p *plan) size(kind string) int {
+	if k := p.req.Ranking; k != nil && k.Candidates != nil {
+		return p.r.pool(kind)
+	}
+	return max(p.r.pool(kind), p.req.Limit)
 }
 
 // confines tells whether what the walk did not reach is left out of a kind.
