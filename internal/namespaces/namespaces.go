@@ -24,6 +24,7 @@ import (
 	namespacesv1 "github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1"
 	"github.com/gstamatakis95/argus-knowledge-base/gen/go/argus/namespaces/v1/namespacesv1connect"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/bitemporal"
+	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/db"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/fault"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/jobs"
 	"github.com/gstamatakis95/argus-knowledge-base/internal/kit/rpc"
@@ -215,6 +216,7 @@ func (s *Service) Listed(ctx context.Context, sc scope.Scope) (bool, error) {
 	if sc.Namespace == scope.DefaultNamespace {
 		return true, nil
 	}
+	ctx = db.Looking(ctx)
 	st, err := s.home(ctx, sc.Tenant)
 	if err != nil {
 		return false, err
@@ -288,6 +290,7 @@ func (s *Service) written(ctx context.Context, tenant string, all map[string]Nam
 // List lists a tenant's namespaces, the default one always among them, oldest first. Those that were made by writing
 // into them are there too.
 func (s *Service) List(ctx context.Context, tenant string) ([]Namespace, error) {
+	ctx = db.Looking(ctx)
 	st, err := s.home(ctx, tenant)
 	if err != nil {
 		return nil, err

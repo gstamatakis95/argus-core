@@ -76,11 +76,15 @@ import (
 
 // graphState is every open version of what people see, as JSON by kind and id. Notes to people, the feed and the
 // numbers of change sets stay when a change is undone.
-func graphState(t *testing.T, d *core.Domains) map[string]string {
+func graphState(t *testing.T, d *core.Domains, namespace string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, st := range []*store.Store{d.RegStore, d.Knowledge.Store(), d.Review.Store()} {
-		rows, err := st.RawRows(t.Context(), store.Versions, store.Query{Where: expr.And(expr.IsNull("tx_to"),
+		at, err := st.For(t.Context(), scope.Scope{Tenant: scope.Default.Tenant, Namespace: namespace})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := at.RawRows(t.Context(), store.Versions, store.Query{Where: expr.And(expr.IsNull("tx_to"),
 			expr.Not(expr.In("kind", "team_notifications", "team_events", "change_sets", "change_ops")))})
 		if err != nil {
 			t.Fatal(err)
@@ -119,10 +123,28 @@ type undoing struct {
 	ids  map[string]string
 	seen map[string]bool
 	told bool // a person told the agent what to do
+	ns   string
 }
 
-// newUndoing makes the graph through the operations themselves.
+// call runs an agent tool in the namespace of the graph. The default one needs no naming, and some tools take none.
+func (u *undoing) call(name string, args map[string]any) (map[string]any, bool) {
+	u.t.Helper()
+	if u.ns == scope.Default.Namespace {
+		return u.agent.call(name, args)
+	}
+	in := maps.Clone(args)
+	in["namespace"] = u.ns
+	return u.agent.call(name, in)
+}
+
+// newUndoing makes the graph in the default namespace.
 func newUndoing(t *testing.T) *undoing {
+	t.Helper()
+	return undoingIn(t, scope.Default.Namespace)
+}
+
+// undoingIn makes the graph in a namespace, through the operations themselves.
+func undoingIn(t *testing.T, namespace string) *undoing {
 	t.Helper()
 	d, err := core.Open(t.Context(), core.Options{URL: dbtest.Database(t)})
 	if err != nil {
@@ -132,16 +154,17 @@ func newUndoing(t *testing.T) *undoing {
 	t.Cleanup(s.Close)
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
-	u := &undoing{agent: connect(t, ts.URL, nil), d: d, ids: map[string]string{}, seen: map[string]bool{}}
+	u := &undoing{agent: connect(t, ts.URL, nil), d: d, ids: map[string]string{}, seen: map[string]bool{},
+		ns: namespace}
 	add := func(name, operation, key string, args map[string]any) {
-		out, _ := u.does(changes, operation, "default", args).(map[string]any)
+		out, _ := u.does(changes, operation, u.ns, args).(map[string]any)
 		id, _ := out[key].(string)
 		if id == "" {
 			t.Fatalf("%s gave no %s: %v", operation, key, out)
 		}
 		u.ids[name] = id
 	}
-	u.does(changes, "edit_ontology", "default", map[string]any{"ops": []any{
+	u.does(changes, "edit_ontology", u.ns, map[string]any{"ops": []any{
 		map[string]any{"op": "add_class", "id": "cls_company", "label": "Company", "definition": "A firm."},
 		map[string]any{"op": "add_class", "id": "cls_client", "label": "Client", "definition": "A firm that buys."},
 		map[string]any{"op": "add_property", "id": "prp_seats", "label": "seats", "definition": "How many seats.",
@@ -163,7 +186,7 @@ func newUndoing(t *testing.T) *undoing {
 func (u *undoing) roundTrip(operation string, args map[string]any) {
 	u.t.Helper()
 	u.seen[operation] = true
-	before := graphState(u.t, u.d)
+	before := graphState(u.t, u.d, u.ns)
 	in := map[string]any{"operation": operation, "arguments": args, "agent": "Hermes", "preview": true,
 		"decided_by_person": u.told}
 	tried, bad := u.call(changes, in)
@@ -175,7 +198,7 @@ func (u *undoing) roundTrip(operation string, args map[string]any) {
 	if things, _ := would["things"].([]any); len(things) == 0 {
 		u.t.Errorf("trying %s shows nothing: %v", operation, tried)
 	}
-	if ds := differs(before, graphState(u.t, u.d)); len(ds) > 0 {
+	if ds := differs(before, graphState(u.t, u.d, u.ns)); len(ds) > 0 {
 		u.t.Fatalf("trying %s changed\n%s", operation, strings.Join(ds, "\n"))
 	}
 	delete(in, "preview")
@@ -184,7 +207,7 @@ func (u *undoing) roundTrip(operation string, args map[string]any) {
 		u.t.Errorf("%s: %v", operation, done)
 		return
 	}
-	if len(differs(before, graphState(u.t, u.d))) == 0 {
+	if len(differs(before, graphState(u.t, u.d, u.ns))) == 0 {
 		u.t.Errorf("%s changed nothing", operation)
 	}
 	undo, _ := done["undo"].(map[string]any)
@@ -196,7 +219,7 @@ func (u *undoing) roundTrip(operation string, args map[string]any) {
 	if out, bad := u.call(changes, undo); bad {
 		u.t.Errorf("undoing %s: %v", operation, out)
 	}
-	if ds := differs(before, graphState(u.t, u.d)); len(ds) > 0 {
+	if ds := differs(before, graphState(u.t, u.d, u.ns)); len(ds) > 0 {
 		u.t.Errorf("undoing %s left\n%s", operation, strings.Join(ds, "\n"))
 	}
 }
@@ -211,9 +234,16 @@ func (u *undoing) lastChange() string {
 	return field(args, "id")
 }
 
-// TestEveryChangeCanBeUndone tries, does and undoes the operations that say so.
+// TestEveryChangeCanBeUndone tries, does and undoes the operations that say so, in the default namespace and in another
+// one, whose place on the list of namespaces is kept in the default one.
 func TestEveryChangeCanBeUndone(t *testing.T) {
-	u := newUndoing(t)
+	for _, namespace := range []string{scope.Default.Namespace, "lab"} {
+		t.Run(namespace, func(t *testing.T) { everyChange(undoingIn(t, namespace)) })
+	}
+}
+
+// everyChange takes each operation there and back.
+func everyChange(u *undoing) {
 	acme, twin, globex, seats := u.ids["Acme"], u.ids["Acme Inc"], u.ids["Globex"], u.ids["seats"]
 	op := func(m map[string]any) map[string]any { return map[string]any{"ops": []any{m}} }
 	u.roundTrip("edit_ontology", addClass("Renewal"))
@@ -244,6 +274,61 @@ func TestEveryChangeCanBeUndone(t *testing.T) {
 	u.roundTrip("add_comment", map[string]any{"target_kind": "entity", "target_id": acme, "body": "Is this right?"})
 	u.roundTrip("undo_change", map[string]any{"id": u.lastChange()})
 	u.roundTrip("propose_change", map[string]any{"title": "Add it", "ops": addClass("Offer")["ops"]})
+	u.told = true
+	u.roundTrip("keep_ontology_elements_apart", map[string]any{"a": "cls_company", "b": "cls_client"})
+	u.told = false
+	u.roundTrip("write_facts", map[string]any{"entities": []any{map[string]any{"id": "x1", "name": "Vandelay",
+		"class_iri": "cls_company"}}})
+	u.roundTrip("save_view", map[string]any{"name": "Mine", "view": "facts", "query": map[string]any{"q": "Acme"}})
+	u.roundTrip("remove_guidance", u.made("add_guidance", map[string]any{"kind": "forbid_entity",
+		"payload": map[string]any{"name": "Somebody"}}))
+	u.roundTrip("resolve_discussion", u.made("add_comment", map[string]any{"target_kind": "entity", "target_id": acme,
+		"body": "And this?"}))
+	u.told = true
+	u.roundTrip("decide_proposal", map[string]any{"action": "apply", "id": u.made("propose_change", map[string]any{
+		"title": "Add that", "ops": addClass("Quote")["ops"]})["id"]})
+	u.told = false
+	u.does(changes, "edit_ontology", "elsewhere", map[string]any{"ops": []any{map[string]any{"op": "add_class",
+		"id": "cls_planet", "label": "Planet", "definition": "It goes round a star."}}})
+	u.does(changes, "add_entity", "elsewhere", map[string]any{"name": "Mars", "class_id": "cls_planet"})
+	u.roundTrip("merge_ontology", map[string]any{"from": map[string]any{"namespace": "elsewhere"}})
+	u.triesAll()
+}
+
+// made runs an operation and is the id of what it made.
+func (u *undoing) made(operation string, args map[string]any) map[string]any {
+	u.t.Helper()
+	out := u.does(changes, operation, u.ns, args)
+	id := field(out, "id")
+	if id == "" {
+		u.t.Fatalf("%s gave no id: %v", operation, out)
+	}
+	return map[string]any{"id": id}
+}
+
+// triesAll tries every other operation that says it can be tried, with an id that is none. Each says what is wrong
+// with that, and none fails for a reason of its own.
+func (u *undoing) triesAll() {
+	u.t.Helper()
+	var all []*opsport.Operation
+	for _, a := range operations.Core().Areas {
+		all = append(all, a.Operations...)
+	}
+	for _, o := range all {
+		if !o.Tries || u.seen[o.Name] {
+			continue
+		}
+		args := map[string]any{}
+		required, _ := o.Input["required"].([]any)
+		for _, k := range required {
+			args[k.(string)] = "none"
+		}
+		out, _ := u.call(changes, map[string]any{"operation": o.Name, "arguments": args, "agent": "Hermes",
+			"preview": true, "decided_by_person": true})
+		if code, _ := out["status"].(float64); code >= http.StatusInternalServerError {
+			u.t.Errorf("trying %s: %v", o.Name, out)
+		}
+	}
 }
 
 // TestUndoAsksBeforeItGoesOverALaterChange refuses to undo what somebody changed since, unless it is forced.
@@ -488,7 +573,7 @@ func TestAddFacts(t *testing.T) {
 	}
 	made := fact("Globex", "owns", "Umbrella", "Umbrella is owned by Globex")
 	made["object_class"] = "Company"
-	before := graphState(t, u.d)
+	before := graphState(t, u.d, u.ns)
 	in := map[string]any{"agent": "Hermes", "facts": []any{fact("Globex", "seats", 40, "Globex has 40 seats"), made,
 		fact("Umbrella", "owns", "Acme", "Umbrella is owned"), fact("Acme", "seats", 10, "Acme has 10 seats"),
 		fact("Initech", "seats", 7, "Initech has seven"), fact("Initech", "colour", 7, "Initech has 7"),
@@ -525,7 +610,7 @@ func TestAddFacts(t *testing.T) {
 	if back, bad := u.call(changes, undo); bad {
 		t.Fatal(back)
 	}
-	if ds := differs(before, graphState(t, u.d)); len(ds) > 0 {
+	if ds := differs(before, graphState(t, u.d, u.ns)); len(ds) > 0 {
 		t.Errorf("undoing left\n%s", strings.Join(ds, "\n"))
 	}
 }

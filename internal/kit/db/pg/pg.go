@@ -136,10 +136,13 @@ type open struct {
 // trigrams). It joins the transaction the context carries. Code outside an adapter package uses InTx.
 func (d *DB) Raw(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx pgx.Tx) error) error {
 	if o, ok := ctx.Value(txKey{d}).(open); ok {
-		if o.scope != s {
-			return db.ErrOtherScope
+		switch {
+		case o.scope == s:
+			return fn(ctx, o.tx)
+		case db.Looks(ctx):
+			return d.look(ctx, o.tx, s, fn)
 		}
-		return fn(ctx, o.tx)
+		return db.ErrOtherScope
 	}
 	tx, err := d.Pool.Begin(ctx)
 	if err != nil {
@@ -154,6 +157,27 @@ func (d *DB) Raw(ctx context.Context, s scope.Scope, fn func(ctx context.Context
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// look reads another scope inside an open transaction. It does so behind a savepoint that is always rolled back, which
+// also brings back the scope of the transaction and its right to write. It takes no second connection, for which
+// callers that each hold one could wait for each other.
+func (d *DB) look(ctx context.Context, outer pgx.Tx, s scope.Scope, fn func(ctx context.Context, tx pgx.Tx) error) (
+	err error) {
+	tx, err := outer.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if back := tx.Rollback(context.WithoutCancel(ctx)); err == nil {
+			err = back
+		}
+	}()
+	if _, err := tx.Exec(ctx, "SELECT set_config('argus.tenant', $1, true), set_config('argus.namespace', $2, true), "+
+		"set_config('transaction_read_only', 'on', true)", s.Tenant, s.Namespace); err != nil {
+		return err
+	}
+	return fn(context.WithValue(ctx, txKey{d}, open{tx, s}), tx)
 }
 
 // InTx runs fn in a transaction confined to a scope.

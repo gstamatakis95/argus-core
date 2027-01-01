@@ -150,7 +150,8 @@ type DB interface {
 	Migrate(ctx context.Context, fsys ...fs.FS) error
 	// InTx runs fn in a transaction confined to a scope, committed when fn returns nil. Inside fn the context
 	// carries the transaction, so a nested InTx on the same schema joins it. It must be for the same scope, else it
-	// fails with ErrOtherScope. After a write that broke a key the transaction can only end, and is undone.
+	// fails with ErrOtherScope, unless the context is Looking. After a write that broke a key the transaction can
+	// only end, and is undone.
 	InTx(ctx context.Context, s scope.Scope, fn func(ctx context.Context, tx Tx) error) error
 	// Explain shows, for people to read, the statement a query would run.
 	Explain(s scope.Scope, t *Table, q Query) string
@@ -160,6 +161,19 @@ type DB interface {
 	Drop(ctx context.Context) error
 	// Close releases the connections.
 	Close()
+}
+
+// lookingKey is the context key of Looking.
+type lookingKey struct{}
+
+// Looking is a context that may read another scope inside a transaction, such as the list of namespaces, which is in
+// the default one. The transaction goes on in its own scope afterwards, and what it reads there it cannot change.
+func Looking(ctx context.Context) context.Context { return context.WithValue(ctx, lookingKey{}, true) }
+
+// Looks tells whether a context is Looking.
+func Looks(ctx context.Context) bool {
+	on, _ := ctx.Value(lookingKey{}).(bool)
+	return on
 }
 
 // Opener opens one schema of the database a URL names, creating the schema when it is missing.
@@ -172,6 +186,8 @@ var (
 	ErrDuplicate = errors.New("duplicate row")
 	// ErrOtherScope is returned for a transaction of one scope inside a transaction of another.
 	ErrOtherScope = errors.New("a transaction cannot change its tenant or namespace")
+	// ErrLooking is returned for a write to another scope by a context that only looks there.
+	ErrLooking = errors.New("another tenant or namespace can only be read here")
 
 	openersMu sync.RWMutex
 	openers   = map[string]Opener{}
