@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/gstamatakis95/argus-knowledge-base/ports/telemetry"
 )
@@ -54,9 +55,37 @@ func TestAs(t *testing.T) {
 // TestRefusalsAreNoFailures checks how telemetry counts errors.
 func TestRefusalsAreNoFailures(t *testing.T) {
 	for want, err := range map[string]error{"refused": fmt.Errorf("x: %w", Missing("a")), "ok": nil,
-		"failed": Unavailable("no answer"), "stopped": context.Canceled} {
+		"failed": Of(ErrTimeout, "no answer in time"), "stopped": context.Canceled} {
 		if got := telemetry.OutcomeOf(err); got != want {
 			t.Errorf("%v is %s, want %s", err, got, want)
 		}
+	}
+}
+
+// TestInTime tells an end of the time from any other error, also when the limit is of the work around it.
+func TestInTime(t *testing.T) {
+	outer, stop := Within(t.Context(), time.Millisecond, "The question")
+	defer stop()
+	ctx, stopInner := Within(outer, time.Hour, "The search")
+	defer stopInner()
+	bad, odd := Invalid("no such day"), errors.New("odd")
+	if Late(ctx) || !errors.Is(InTime(ctx, odd), odd) {
+		t.Error("late before its time")
+	}
+	<-ctx.Done()
+	for _, err := range []error{ctx.Err(), odd, Away(ctx.Err(), "nobody there")} {
+		got := InTime(ctx, err)
+		if !errors.Is(got, ErrTimeout) || Says(got) != "The question was stopped, because it took longer than "+
+			"1 milliseconds. Give it more time, or ask for less" {
+			t.Errorf("%v became %v", err, got)
+		}
+	}
+	if !errors.Is(InTime(ctx, bad), ErrInvalid) || InTime(ctx, nil) != nil {
+		t.Error("a refusal or no error became the end of the time")
+	}
+	free, leave := Within(t.Context(), 0, "x")
+	leave()
+	if Late(free) || !errors.Is(InTime(free, free.Err()), context.Canceled) {
+		t.Error("a caller who left counts as late")
 	}
 }

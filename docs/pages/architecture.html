@@ -75,20 +75,20 @@
 <img src="../diagrams/embedding.svg" alt="Your sign-in is in front of core. Search, files, models and telemetry are adapters under it."></picture>
 <pre><code class="language-go">srv, err := server.Open(ctx, server.Options{
     DatabaseURL: url,
-    Index:       openSearch, // where search documents live
+    Index:       index,      // where search documents live
     Blobs:       bucket,     // where files live
     Models:      models,     // model providers of your own
     Providers:   signIns,    // who makes a request
 })
 err = srv.Serve(ctx, ":8000")
 </code></pre>
-<p>Leave an option out and core uses its own default, which needs nothing but a database. To search in OpenSearch without an adapter of your own, set <code>Config.SearchURL</code>. The hosted service, <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>, is built this way.</p>
+<p>Leave an option out and core uses its own default, which needs nothing but a database. <code>Config.SearchURL</code> says <a href="configuration.html#where-search-lives">where it searches</a>. The hosted service, <a href="https://github.com/gstamatakis95/argus-platform">argus-platform</a>, is built this way.</p>
 
 <h2 id="swap-a-part">Swap a part</h2>
 <p>Argus reaches everything outside itself through an interface. You can change the database, the file store or the model without touching the code that finds facts. To change how facts are found, see <a href="algorithms.html">swapping an algorithm</a>.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/swapping-phone.svg">
 <img src="../diagrams/swapping.svg" alt="Ten parts, each with the version argus-platform uses, one that needs no server, and a place for your own"></picture>
-<p>Core comes with Postgres, OpenSearch, the models and the whole middle column, which needs no server and is what the tests use. S3, the access service and everything about Datadog are adapters in argus-platform.</p>
+<p>Core comes with Postgres, the models and the whole middle column, which needs no server and is what the tests use. S3, the access service and everything about Datadog are adapters in argus-platform.</p>
 <table>
 <thead><tr><th>To replace</th><th>Write a Go type for</th><th>Check it with</th><th>Plug it in</th></tr></thead>
 <tbody>

@@ -390,8 +390,7 @@ func Defaults() *settingsv1.Settings {
 			Summaries: proto.String("template")},
 		Search: &settingsv1.Search{Recipe: proto.String("default"), Embedder: proto.String("hash"),
 			VectorWeight: proto.Float64(0.5), Reranker: proto.String("words"), MaxHops: proto.Int32(2),
-			FanOut: proto.Int32(50), Limit: proto.Int32(20), OpensearchFallback: proto.Bool(true),
-			TimeoutMs: proto.Int32(10_000)},
+			FanOut: proto.Int32(50), Limit: proto.Int32(20), TimeoutMs: proto.Int32(10_000)},
 		Ask: &settingsv1.Ask{Writer: proto.String("rules"), Recipe: proto.String("ask"),
 			Passages: proto.Int32(10), TimeoutMs: proto.Int32(120_000)},
 		Review:  &settingsv1.Review{Mode: proto.String("incremental"), CommitThreshold: proto.Float64(0.75)},
@@ -765,8 +764,19 @@ func validateLLM(l *settingsv1.LLM) []error {
 // MostTimeoutMS is the longest time that a search or a question may be given, in milliseconds: ten minutes.
 const MostTimeoutMS = 600_000
 
-// Timeout is the time that a request gives a search or a question, and standard when it says nothing.
-func Timeout(asked, standard int32) (time.Duration, error) {
+// SearchTimeout is the time that a search gets that somebody waits for: what its request says in milliseconds, else the
+// standard of the namespace.
+func SearchTimeout(ctx context.Context, asked int32) (time.Duration, error) {
+	return timeout(asked, Effective(ctx).GetSearch().GetTimeoutMs())
+}
+
+// AskTimeout is the same for the answer to a question.
+func AskTimeout(ctx context.Context, asked int32) (time.Duration, error) {
+	return timeout(asked, Effective(ctx).GetAsk().GetTimeoutMs())
+}
+
+// timeout is what a request asks for, and standard when it says nothing.
+func timeout(asked, standard int32) (time.Duration, error) {
 	if asked < 0 || asked > MostTimeoutMS {
 		return 0, fault.Invalid("timeout_ms is between 1 and %d, or 0 for the standard", MostTimeoutMS)
 	}

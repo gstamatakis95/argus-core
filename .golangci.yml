@@ -29,6 +29,7 @@ linters:
             - "!**/internal/kit/db/pg/*.go"
             - "!**/internal/kit/jobs/postgres.go"
             - "!**/internal/answers/search/graphpg/*.go"
+            - "!**/ports/search/postgres/*.go"
             - "!**/internal/kit/store/*_test.go"
             - "!**/internal/people/store/postgres.go"
             - "!**/internal/people/store/storetest/*.go"
@@ -357,10 +358,6 @@ linters:
         linters: [gosec]
       - path: (ports/blob/blob\.go|internal/kit/config/config\.go|tools/|benchmarks/[a-z]+\.go|benchmarks/entries/main\.go|cmd/argus/main\.go)
         text: "G304|G703"
-        linters: [gosec]
-      # the operator names the address of the search engine
-      - path: ports/search/opensearch/opensearch\.go
-        text: "G704"
         linters: [gosec]
       # the names of variables, not what they hold
       - path: internal/kit/config/config\.go

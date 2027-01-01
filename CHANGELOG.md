@@ -4,6 +4,12 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ## Next
 
+### Search in Postgres
+
+- **OpenSearch is gone. Postgres is all that Argus needs.** The search index is in the database, beside the data: the full text search of Postgres for words, and the extension pgvector for meaning. It is as good at finding as OpenSearch was, and an installation needs about a gigabyte less memory. [How it ranks](docs/pages/ask-and-search.html#how-the-index-ranks)
+- **A word counts by how rare it is in your namespace.** Nothing of another namespace or workspace changes your ranking.
+- It uses only what Amazon RDS and other rented databases have. `search_url` can name another Postgres for search alone. [Where search lives](docs/pages/configuration.html#where-search-lives)
+
 ### Tune how search walks the graph
 
 - **Choose how many links a search follows, and what counts how much**, for one question or search, or as the standard of a namespace: links to follow, links out of each thing, where it starts, how much closeness counts, words or meaning, what is left out when it is far, and how many results each method brings. [The guide](docs/pages/ask-and-search.html#tune-the-search)
@@ -117,6 +123,11 @@ What changes from one version to the next. The newest is on top. Read the part U
 
 ### Upgrading
 
+- **Take `search_url` out of `argus.yaml`** if it names an OpenSearch. The start says so too. Search is then in the database.
+- **Your Postgres needs the extension pgvector.** With `docker-compose.yml` there is nothing to do but `docker compose up -d --remove-orphans`: its new image is the same Postgres 16 with pgvector, and it opens the data you have. `docker volume rm <project>_searchdata` deletes what OpenSearch kept, where `<project>` is the name of your folder. In another Postgres install the package, such as `postgresql-16-pgvector`. Then let an administrator of it run `CREATE EXTENSION vector; CREATE EXTENSION fuzzystrmatch;` once, unless Argus connects as one. [Every way](docs/pages/configuration.html#where-search-lives)
+- **The index is built once more** in the first search of each namespace. A namespace that embeds with a paid model pays for its vectors again.
+- `opensearch_fallback` is gone from the settings of a namespace. It did nothing. Take it out of `argus.yaml` if it is there.
+- In Go, the package `ports/search/opensearch` and `config.LocalSearch` are gone. `ports/search/postgres` takes their place, and a filter of `search.Query` has to be one of the fields it lists.
 - **In a search request, `recipe`, `reranker` and `vector_weight` stand inside `ranking`**, as in a question. The old fields are refused by name. `Suggest` no longer lists recipes and rerankers, `SearchService/Rankings` does.
 - **Automations are carried over** when they say what the form can say: kinds of change, one class and property, simple conditions, waits, and calls with values in their texts. Any other is paused with a note, and the workbench shows its old text so that you can write it again. Look at the list of automations after the upgrade. The actions have shorter names, `log` in place of `log:1.0.0@default`.
 - **Alignments are not carried over.** Export them as SSSOM from v0.3.0 first when you need them. Argus leaves the schema `align` in the database, but does not read it, and does not empty it when a namespace is deleted. `DROP SCHEMA align CASCADE` removes it.

@@ -20,20 +20,14 @@ services:
       - ./dashboards/tempo.yml:/otel-lgtm/grafana/conf/provisioning/datasources/zz-argus.yaml:ro
       - telemetry:/data
 
-  # Docker sends the logs of these two to the Collector. docker compose logs shows them all the same.
+  # Docker sends the logs of Postgres to the Collector. docker compose logs shows them all the same.
   postgres:
     logging:
       driver: fluentd
       options: {fluentd-address: "localhost:24224", fluentd-async: "true", tag: postgres}
 
-  opensearch:
-    logging:
-      driver: fluentd
-      options: {fluentd-address: "localhost:24224", fluentd-async: "true", tag: opensearch}
-
   argus:
-    command: [demo, --set, "search_url=opensearch+http://opensearch:9200", --set, telemetry=otlp,
-              --set, "otlp.url=http://dashboards:4318"]
+    command: [demo, --set, telemetry=otlp, --set, "otlp.url=http://dashboards:4318"]
     depends_on:
       dashboards: {condition: service_healthy}
 

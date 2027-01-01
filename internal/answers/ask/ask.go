@@ -3669,17 +3669,11 @@ func (h *Handler) answer(ctx context.Context, m *askv1.AskRequest, w Watch) (*An
 	if err := kset.Validate(guidance.OfAnswer(m.GetGuidance())); err != nil {
 		return nil, fault.As(fault.ErrInvalid, err)
 	}
-	if req.Timeout, err = timeoutOf(ctx, m.GetLimits().GetTimeoutMs()); err != nil {
+	if req.Timeout, err = kset.AskTimeout(ctx, m.GetLimits().GetTimeoutMs()); err != nil {
 		return nil, err
 	}
 	req.Watch, req.Waiting = w, true
 	return a.Ask(guidance.ForAnswer(store.Live(ctx), m.GetGuidance()), req)
-}
-
-// timeoutOf is the time that an answer gets that somebody waits for: what the question says, else the standard of the
-// namespace.
-func timeoutOf(ctx context.Context, asked int32) (time.Duration, error) {
-	return kset.Timeout(asked, kset.Effective(ctx).GetAsk().GetTimeoutMs())
 }
 
 // Follow answers a question and streams how, each step as soon as it is done.
@@ -6415,9 +6409,9 @@ func (a *Asker) Call(ctx context.Context, name string, raw []byte, models *commo
 	if !ok {
 		return nil, tool.Unknown(name)
 	}
-	limit, err := search.TimeoutOf(ctx, basic.Int32(in.num("timeout_ms", 0)))
+	limit, err := kset.SearchTimeout(ctx, basic.Int32(in.num("timeout_ms", 0)))
 	if name == askTool {
-		limit, err = timeoutOf(ctx, basic.Int32(in.num("timeout_ms", 0)))
+		limit, err = kset.AskTimeout(ctx, basic.Int32(in.num("timeout_ms", 0)))
 	}
 	if err != nil {
 		return tool.Answer(nil, err)

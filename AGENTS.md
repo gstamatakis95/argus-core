@@ -9,7 +9,7 @@ How to change argus-knowledge-base without breaking it. [README.md](README.md) s
 | `cmd/argus/` | The binary: `serve`, `demo`, `load`, `mcp`, `access`, `migrate` and `version` |
 | `server/` | Core as a library: every domain behind one `http.Handler`. argus-platform builds its binary from it |
 | `ports/` | The public seams a host plugs into: access, blob, documents (and dated entries), identity, jobs, llmgateway, operations, porttest (the questions every implementation answers), rerank, scope, search, secrets, stream, telemetry |
-| `ports/search/opensearch/` | The search index in OpenSearch, where `argus serve` searches. In memory (`internal/kit/docs`) it is for `memory://`, the tests and the benchmarks |
+| `ports/search/postgres/` | The search index in Postgres: its full text search with BM25 over word counts of our own, and pgvector. It may use only what a rented Postgres has too. The index in memory (`internal/kit/docs`) is for `memory://` |
 | `ports/stream/kafka/` | Reads a topic of Kafka as a stream of entries, the one place that uses a Kafka library |
 | `prompts/` | Every text that a model is sent, one file each, and what reads them ([prompts/README.md](prompts/README.md)) |
 | `proto/`, `gen/` | One protobuf package per domain, `argus.<domain>.v1`, and the code generated from it (`buf generate`) |
@@ -83,7 +83,7 @@ GitHub Actions is for one short check per pull request. Everything heavy runs on
 - **Say in the pull request which command passed**, and on which commit of `main`.
 - **Nothing runs after a merge.** If `main` moved in a way that touches your change, merge it into your branch and run `make full` again.
 - **No new workflow, trigger or job that starts by itself.** Add the check to `make check` when it takes seconds, else to `make full`.
-- A person can start `full.yml` on GitHub (`gh workflow run full.yml --ref <branch>`) when no machine is at hand. `make db-stop` removes the scratch Postgres and OpenSearch.
+- A person can start `full.yml` on GitHub (`gh workflow run full.yml --ref <branch>`) when no machine is at hand. `make db-stop` removes the scratch Postgres.
 
 ## Releases
 

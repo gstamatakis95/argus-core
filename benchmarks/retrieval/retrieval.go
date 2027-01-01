@@ -158,8 +158,8 @@ func openLibrary(ctx context.Context, pe *pipeline.Env, domain string) (*library
 	}
 	gw := gateway.New(nil)
 	gw.Register(providers.NewHash(0))
-	l.search, err = search.New(search.Options{Knowledge: w.K, Registry: fixedOntology{w}, Docs: w.Library, Embed: gw}).
-		For(w.Ctx)
+	l.search, err = search.New(search.Options{Knowledge: w.K, Registry: fixedOntology{w}, Docs: w.Library,
+		Index: pe.Index, Embed: gw}).For(w.Ctx)
 	return l, err
 }
 

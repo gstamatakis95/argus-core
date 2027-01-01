@@ -2,8 +2,8 @@
 // runs in this order: anchor in Postgres (ids, names, aliases, trigrams), fall back to
 // the index for anchors only when nothing anchors, expand in Postgres with a bitemporal recursive CTE at the
 // question's point, rank inside the expanded subgraph (BM25, vectors and graph distance, fused by reciprocal
-// rank), put what was found in order with a reranker (ports/rerank), and hydrate from the store. Core keeps the index
-// in process, the platform plugs OpenSearch in behind the Index port. Every result carries why it ranked.
+// rank), put what was found in order with a reranker (ports/rerank), and hydrate from the store. The index is
+// behind a port: in Postgres, or in the process. Every result carries why it ranked.
 package search
 
 import (
@@ -237,8 +237,8 @@ type Request struct {
 	Models       *commonv1.Models
 	ForAsk       bool
 	Timeout      time.Duration // the most it may take, 0 for as long as the context allows
-	RunID        string  // what the spend of a reranker is booked on
-	BudgetUSD    float64 // the most that run may spend, 0 for the gateway's own cap
+	RunID        string        // what the spend of a reranker is booked on
+	BudgetUSD    float64       // the most that run may spend, 0 for the gateway's own cap
 }
 
 // check validates a request, and writes its times the way stored ones are written. What
@@ -1993,15 +1993,10 @@ func (b *Bound) answer(ctx context.Context, m *searchv1.SearchRequest) (*searchv
 		req.Kinds = append(req.Kinds, kindOf(k))
 	}
 	var err error
-	if req.Timeout, err = TimeoutOf(ctx, m.GetTimeoutMs()); err != nil {
+	if req.Timeout, err = kset.SearchTimeout(ctx, m.GetTimeoutMs()); err != nil {
 		return nil, err
 	}
 	return rpc.As[searchv1.SearchResponse](b.Search(ctx, req))
-}
-
-// TimeoutOf is the time that a search gets: what its request says, else the standard of the namespace.
-func TimeoutOf(ctx context.Context, asked int32) (time.Duration, error) {
-	return kset.Timeout(asked, kset.Effective(ctx).GetSearch().GetTimeoutMs())
 }
 
 // filtersOf are the exact matches a request asks for, for each kind that has the field.
@@ -2031,7 +2026,7 @@ func (b *Bound) alike(ctx context.Context, m *searchv1.SimilarRequest) (*searchv
 	if limit <= 0 {
 		limit = 10
 	}
-	most, err := TimeoutOf(ctx, m.GetTimeoutMs())
+	most, err := kset.SearchTimeout(ctx, m.GetTimeoutMs())
 	if err != nil {
 		return nil, err
 	}

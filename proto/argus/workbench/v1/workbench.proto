@@ -18,7 +18,11 @@ service WorkbenchService {
 
 message GetOverviewRequest { argus.common.v1.Scope scope = 1; }
 message GetMetricsRequest { argus.common.v1.Scope scope = 1; }
-message SearchAllRequest { argus.common.v1.Scope scope = 1; string q = 2; }
+message SearchAllRequest {
+  argus.common.v1.Scope scope = 1;
+  string q = 2;
+  int32 timeout_ms = 3;  // the most milliseconds it may take, up to 600000. The setting search.timeout_ms when it is 0
+}
 message ListHistoryRequest {
   argus.common.v1.Scope scope = 1;
   string layer = 2;

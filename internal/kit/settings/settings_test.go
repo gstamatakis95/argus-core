@@ -170,15 +170,16 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("defaults are invalid: %v", err)
 	}
 	bad := &settingsv1.Settings{Llm: &settingsv1.LLM{DisabledSteps: []string{"nope"}},
-		Search:  &settingsv1.Search{Reranker: new("x"), MaxHops: proto.Int32(99)},
+		Search:  &settingsv1.Search{Reranker: new("x"), MaxHops: proto.Int32(99), TimeoutMs: proto.Int32(0)},
+		Ask:     &settingsv1.Ask{TimeoutMs: proto.Int32(MostTimeoutMS + 1)},
 		Review:  &settingsv1.Review{Mode: new("blocking")},
 		Uploads: &settingsv1.Uploads{MaxMb: proto.Int32(0)}}
 	err := Validate(bad)
 	if err == nil {
 		t.Fatal("bad settings passed")
 	}
-	if n := len(err.(interface{ Unwrap() []error }).Unwrap()); n != 5 {
-		t.Fatalf("got %d problems, want 5: %v", n, err)
+	if n := len(err.(interface{ Unwrap() []error }).Unwrap()); n != 7 {
+		t.Fatalf("got %d problems, want 7: %v", n, err)
 	}
 }
 

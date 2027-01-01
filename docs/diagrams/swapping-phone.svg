@@ -43,7 +43,7 @@ text{font-family:"Argus Sans",system-ui,sans-serif;fill:var(--ink)}
 <text class="strong" x="26" y="312">Search</text>
 <text class="small" x="26" y="334">On</text>
 <text class="small" x="26" y="354">argus-platform</text>
-<text class="body" x="146" y="334">OpenSearch</text>
+<text class="body" x="146" y="334">Postgres with pgvector</text>
 <text class="small" x="26" y="374">Without a server</text>
 <text class="body" x="146" y="374">in memory</text>
 <text class="small" x="26" y="394">Your own</text>
