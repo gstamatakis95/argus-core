@@ -3,7 +3,6 @@
 package search_test
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -424,7 +423,7 @@ func TestARefreshIsNotHeldUpByASlowWrite(t *testing.T) {
 
 // Tests of facts about things that nothing links to what a question names, and of the passages that places are in.
 
-// ranked opens the gold graph for searches with a ranking, and gives the name of the entity with the most facts.
+// ranked opens the gold graph for searches with a ranking, and gives the name of one of its entities.
 func ranked(t *testing.T) (*search.Bound, context.Context, string) {
 	t.Helper()
 	env := searchtest.Load(t)
@@ -438,19 +437,7 @@ func ranked(t *testing.T) (*search.Bound, context.Context, string) {
 	if err != nil || len(ents) == 0 {
 		t.Fatal(len(ents), err)
 	}
-	facts, err := env.K.Store().Rows(env.Ctx, knowledge.Assertions, store.Query{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	has := map[string]int{}
-	for _, f := range facts {
-		has[store.Str(f, "subject_id")]++
-	}
-	most := slices.MaxFunc(ents, func(x, y map[string]any) int {
-		return cmp.Or(cmp.Compare(has[store.Str(x, "id")], has[store.Str(y, "id")]),
-			cmp.Compare(store.Str(x, "id"), store.Str(y, "id")))
-	})
-	return b, env.Ctx, store.Str(most, "name")
+	return b, env.Ctx, store.Str(ents[0], "name")
 }
 
 // TestARankingTunesTheWalk sets each part of a ranking for one search: the request wins over the recipe, and what it
