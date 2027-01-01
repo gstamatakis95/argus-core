@@ -5,28 +5,28 @@
    "gate": "jobs done right",
    "hard": false,
    "passed": true,
-   "threshold": ">= 1",
+   "threshold": "\u003e= 1",
    "value": 1
   },
   {
    "gate": "answers with sources that were read",
    "hard": false,
    "passed": true,
-   "threshold": ">= 1",
+   "threshold": "\u003e= 1",
    "value": 1
   },
   {
    "gate": "calls per job",
    "hard": false,
    "passed": true,
-   "threshold": "<= 5",
+   "threshold": "\u003c= 5",
    "value": 1.4286
   },
   {
    "gate": "tokens read per job",
    "hard": false,
    "passed": true,
-   "threshold": "<= 4000",
+   "threshold": "\u003c= 4000",
    "value": 341.7857
   },
   {

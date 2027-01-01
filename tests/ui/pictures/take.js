@@ -113,6 +113,22 @@ const SCENES = {
     await page.setViewportSize({ width: 1440, height: 1000 })
     await open("ask?q=" + encodeURIComponent("What did we believe the launch date of Artemis III was in 2021?"))
   },
+  "ask/overview": async ({ page, open }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await open("ask?mode=overview&q=" + encodeURIComponent("What do the releases say about companies and contracts?"))
+    await page.locator(".ak-groups").waitFor()
+  },
+  "themes/list": async ({ page, open }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await open("themes?level=1")
+    await page.locator(".th-circle").first().waitFor()
+  },
+  "themes/one": async ({ page, open }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await open("themes")
+    await page.locator(".th-list a").first().click()
+    await page.locator(".th-findings button").first().click()
+  },
   "ask/search-options": async ({ page, open }) => {
     await page.setViewportSize({ width: 1440, height: 800 })
     await open("search?q=Christina%20Koch&kind=fact")

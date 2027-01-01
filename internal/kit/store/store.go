@@ -504,6 +504,10 @@ func (s *Store) loadClock(ctx context.Context) error {
 	return nil
 }
 
+// Newest is the latest time of the version log. It tells whether anything has changed since it was read before, at the
+// cost of two index entries. Writes that are not committed yet do not show.
+func (s *Store) Newest(ctx context.Context) (string, error) { return s.newest(ctx) }
+
 // newest is the latest time of the log, of a version's start or its end, empty for an empty log.
 func (s *Store) newest(ctx context.Context) (string, error) {
 	out := ""

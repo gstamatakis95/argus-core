@@ -112,6 +112,43 @@ async function main() {
   await button("Options").click()
   await button("Rules").click()
 
+  // an overview: offered when a question names nothing on record, or asked for with the button
+  t = await ask("What are the common topics?")
+  await t.locator(".ak-broad button").click()
+  turns++
+  await page.waitForFunction(k => document.querySelectorAll(".ak-turn .ans:not(.loading)").length >= k, turns)
+  t = page.locator(".ak-turn").nth(turns - 1)
+  const groups = await t.locator(".ak-groups li h3").count()
+  ok(groups > 2 && /Read \d+ facts and \d+ passages from \d+ documents, in \d+ groups/.test(await t.locator(".prose").first().innerText()), "the offer of an overview shows groups and says how much was read")
+  const sources = () => t.locator(".evs h3").first().innerText()
+  const first = await sources()
+  await t.locator(".ak-groups > li > button").nth(1).click()
+  await t.locator(".ak-groups > li").nth(1).locator("button[aria-pressed=true]").waitFor()
+  ok(await sources() !== first, "a group shows its own sources")
+  await shot("06-overview")
+  await t.locator(".ak-groups h3 a[href*='entities/']").first().click()
+  await page.waitForFunction(() => /^#\/entities\/./.test(location.hash))
+  ok(true, "the name of a group opens its entity")
+  await page.goBack()
+  await page.waitForSelector(".composer textarea")
+  await button("Themes").click()
+  t = await ask("What is this about?")
+  ok(/in \d+ themes? of the \w+ level/.test(await t.locator(".prose").first().innerText()), "themes answer and say how much was read")
+  ok(/score \d+ of 100, a theme of \d+ entities/.test(await t.locator(".ak-groups").innerText()), "each theme has its score and size")
+  await t.locator(".ak-groups h3 a").first().click()
+  await page.waitForFunction(() => /^#\/themes\/./.test(location.hash))
+  await page.goBack()
+  await page.waitForSelector(".composer textarea")
+  await button("Overview").click()
+  await button("Options").click()
+  await page.fill(".ak-opts input[name=groups]", "2")
+  t = await ask("What do the calls say about roles and plans?")
+  ok(await t.locator(".ak-groups li h3").count() <= 2, "no more groups than asked for")
+  await button("Options (1)").click()
+  await page.locator(".ak-opts button", { hasText: "Forget all options" }).click()
+  await button("Options").click()
+  await button("Rules").click()
+
   // history, with the timeline
   t = await ask("What is the history of what Juniper Retail subscribes to?")
   ok(await t.locator(".prose li").count() === 3 && await t.locator(".strip .ak-bar.cited").count() === 3, "history lists three plans and draws them")
@@ -140,7 +177,9 @@ async function main() {
 
   // a question that was not read as a whole
   t = await ask("Which account has the most seats?")
-  ok(/Partial answer/.test(await t.locator(".reading").innerText()) && /not sure that it read the whole question.*“most”/.test(await t.innerText()), "an answer that is not sure says so and names what it left out")
+  ok(/comes first by “seat count”/.test(await t.locator(".prose").innerText()) && /Every value of .* was compared/.test(await t.innerText()) && await t.locator(".prose li").count() >= 3, "which has the most is counted over every fact, in order")
+  t = await ask("Which accounts have no seats?")
+  ok(/Partial answer/.test(await t.locator(".reading").innerText()) && /not sure that it read the whole question.*“no”/.test(await t.innerText()), "an answer that is not sure says so and names what it left out")
 
   // the model toggle without a model, the conversation after a reload, follow-up chips, the time bar
   await page.click(".composer .seg button:nth-child(2)")

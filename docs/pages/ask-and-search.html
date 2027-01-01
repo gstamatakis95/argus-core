@@ -56,6 +56,30 @@
 
 <p>When the question asks by a property that holds dates, its time picks the dates that fall in it: "Which missions launch in 2028?" lists launch dates in 2028, as they are on record today. The same goes for before, after, between, since and by. Rules do not compare with the date of another thing: "before 2027 but after Artemis I" lists what comes before 2027, and the answer says what it left out. A date that is not exact enough, such as 2027 when the question says late 2027, is left out, and a note says so. "Who was the administrator in 2022?" still asks what held in 2022.</p>
 
+<h2 id="which-has-the-most">Which has the most</h2>
+<p>A search finds the best few facts, so nobody can count with it. When a question asks for a number or an order, Argus goes through <strong>every fact on record</strong> instead, and no model is involved.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ask-order-phone.svg">
+<img src="../diagrams/ask-order.svg" alt="Argus reads what gets a number and what is counted, takes every fact that links the two, counts each thing once, puts the numbers in order, and shows the facts behind them"></picture>
+<table>
+<thead><tr><th>You ask</th><th>Argus</th></tr></thead>
+<tbody>
+<tr><td>Which customer has the most incidents? Who opened the fewest tickets?</td><td>counts the different incidents that any fact links to each customer</td></tr>
+<tr><td>How many astronauts per mission?</td><td>gives a number for each mission</td></tr>
+<tr><td>What is the most common plan?</td><td>counts how many things each plan is linked to</td></tr>
+<tr><td>Which company has the largest contract award? The top 3 accounts by seats</td><td>compares the values of one property, and reads $2.89 billion, 75k, and 3 days and 4 hours as what they are</td></tr>
+<tr><td>Which mission has the latest launch date?</td><td>compares dates</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>The answer says what was counted</strong> and how much of it, and each number comes with the first three facts behind it.</li>
+<li><strong>Each thing counts once</strong>, however many facts or documents mention it. What was denied or is only planned does not count. What waits for review counts like in every answer.</li>
+<li><strong>Nothing is a number too.</strong> When you ask for the fewest, the answer says how many have none at all.</li>
+<li><strong>Both dates hold.</strong> "In March" counts what held at some time in March.</li>
+<li><strong>It can only count facts.</strong> What a document says and no fact holds is not in the number. Values that are no number, or are in another unit than most, are left out, and the answer says how many.</li>
+<li><strong>A name in the question ends it.</strong> "Which supplier caused the most incidents at Acme?" is not counted for Acme only. Ask says what it left out, or use <a href="query-and-export.html">a query</a>.</li>
+</ul>
+<p>An agent asks the same questions with <code>ask_graph</code>, and <a href="#reflect">Reflect</a> has a tool for it, so a model never has to count. In the API the answer has the table as <code>standing</code>. A count over one property or two kinds of things takes a few milliseconds. One over all of 3 million facts took 18 seconds and 2.6 GB on a 4-core machine.</p>
+
 <h2 id="when-there-is-no-answer">When there is no answer</h2>
 <p>If nothing on record answers the question, Argus says so. If a name could mean two things, it asks which one. If nothing on record has a name, it says that too, and does not answer about something else: "How many seats does Zebra Logistics have?" is not answered with the seats of Juniper Logistics. A part of a name, a small typing mistake and "Artemis 2" for Artemis II still find what they mean. Argus knows a name by its capital letter, by a number in it or behind it, such as TCK-9004 or apollo 11, by a word beside it that is on record, or by its place in the question, such as after "does". A list of things for a day or a period leaves out those with dates outside it, and says how many have no date at all. No model is needed for any of this.</p>
 <p>"Nothing on record" can also mean "not read yet". So an answer that finds nothing, or only a part, says when something is missing from the graph: documents that still wait to be read, documents that nobody asked to read, documents whose reading failed, and files whose upload failed in the last 30 days. <strong>Sources</strong> lists them. A question about what was known on an earlier day gets no such note.</p>
@@ -80,7 +104,7 @@
 <img src="../diagrams/reflect.svg" alt="Argus first looks at every kind of source. A model then searches in rounds with the tools of Argus. It ends with statements that are marked as stated, concluded or missing."></picture>
 <ol>
 <li><strong>First look.</strong> Before the model is asked, Argus gathers summaries, what follows by logic, passages and facts for the question.</li>
-<li><strong>Rounds.</strong> The model searches facts or passages, reads all about one entity, or reads the text around a source. It gets up to 6 rounds and 24,000 tokens of sources. Then it has to answer.</li>
+<li><strong>Rounds.</strong> The model searches facts or passages, counts over every fact, reads all about one entity, or reads the text around a source. It gets up to 6 rounds and 24,000 tokens of sources. Then it has to answer.</li>
 <li><strong>Answer.</strong> It gives short statements, each with the numbers of its sources. An answer that names a source it was not given is sent back.</li>
 </ol>
 <table>
@@ -95,6 +119,47 @@
 <p>If the model fails, the answer written by rules is shown. Without a model, Reflect is one look at every kind of source. <strong>How this was found</strong> lists every step, with its tokens and cost.</p>
 <p>Reflect asks a model several times, so it takes longer and costs more than a plain answer. The model reads its instructions from <a href="../../prompts/ask/reflect.txt">reflect.txt</a>.</p>
 
+<h2 id="overview">Overview</h2>
+<p>Some questions are about all of your sources and not about one thing: "what do customers complain about?", "what do the releases say about companies?". The best few facts cannot answer that. An <strong>overview</strong> reads many facts and passages, puts what is alike into groups, and shows each group with its name, its size and its best sources.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ask-overview-phone.svg">
+<img src="../diagrams/ask-overview.svg" alt="A broad question. Argus reads up to 100 facts and 100 passages, puts what is alike into groups on the spot, and answers with the groups and how much it read."></picture>
+<p>Press <strong>Overview</strong> under the box before you ask. When a plain question names nothing on record, its answer offers an overview with one click. In a group, <strong>Show all sources</strong> lists every fact and passage in it.</p>
+<img src="../img/ask/overview.png" alt="The Ask screen with an overview: how much was read, then one box for each group with its best sources. The sources of the picked group are at the right.">
+<ul>
+<li><strong>It calls no model and stores nothing.</strong> The groups are made for this one question, so there is no index to keep up to date.</li>
+<li><strong>It says how much it read</strong>, and when there may be more. Ask for more with the limits for facts and passages, up to 500 each.</li>
+<li><strong>It keeps to both dates</strong>, like every answer. An overview of what was known on 1 April leaves out what came later.</li>
+<li><strong>It does not judge.</strong> Nobody checks that a source helps, so a group can be beside the point, unless you <a href="#let-a-model-judge">let a model judge</a>. When no source has a word of your question, the answer says that the sources may not cover it.</li>
+<li><strong>It counts what it read, not what there is.</strong> A group of 12 facts means 12 of those it read. For exact numbers ask "how many" or <a href="#which-has-the-most">which has the most</a>, or use <a href="query-and-export.html">a query</a>.</li>
+<li><strong>Groups are named by things</strong> that many of their sources mention, by the property when all of their facts share one, otherwise by words that tell them from the others. With a <a href="configuration.html#the-file">search model for meaning</a> both the search and the groups get clearly better.</li>
+</ul>
+<p>When the question is about how things hang together, press <strong>Themes</strong> instead. The answer then comes from <a href="themes.html#ask-with-themes">groups of linked entities</a>.</p>
+<h3 id="let-a-model-judge">Let a model judge</h3>
+<p>Rules cannot tell whether a source helps. A model can. With a <a href="llm-gateway.html">model set up</a>, turn on <strong>Let a model judge</strong> beside Overview or Themes. It is off until you do, because it costs.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/ask-judge-phone.svg">
+<img src="../diagrams/ask-judge.svg" alt="Rules answer first. A model scores what each group says about the question, groups and themes without a score are dropped early, the model joins the best points into one answer, and every sentence is checked for its sources."></picture>
+<ol>
+<li><strong>It reads the groups</strong>, several at a time, and notes what each one says about your question. Each point gets a score from 0 to 100 and names its sources. A group that says nothing about the question is left out.</li>
+<li><strong>It opens only what helps.</strong> <a href="themes.html">Themes</a> are read from the broadest level down. When a theme helps, the finer ones inside it are read too, and those that help take its place. The branches that do not help are never opened, which saves most of the cost on a large graph.</li>
+<li><strong>It writes one answer</strong> from the best points. Below it you see every group that helped, with its score, its points and its sources.</li>
+</ol>
+<p>A point or an answer that names a source it was not given is thrown away. When the model fails or the <a href="#a-time-limit">time</a> is over, the groups by rules stay. When only the last step fails, you get the best points as they are.</p>
+<p>In a request, set <code>judge</code> to true with the mode <code>overview</code> or <code>themes</code>. It reads up to 60,000 tokens of sources and 60 themes. <code>limits.evidence_tokens</code>, <code>limits.tokens</code> and <code>limits.budget_usd</code> set less or more, and the answer says what it left out. The steps <code>weigh</code> and <code>answer</code> choose the models. The prompts are <a href="../../prompts/ask/weigh.txt">weigh.txt</a> and <a href="../../prompts/ask/join.txt">join.txt</a>.</p>
+<p>This follows the <a href="https://arxiv.org/abs/2404.16130">GraphRAG paper</a>. We tested that it works with a stand-in for a model. How much better the answers get with a real one is not measured yet.</p>
+<h3 id="how-much-an-overview-finds">How much an overview finds</h3>
+<p>We asked 24 broad questions, such as "what does the collection say about each kind of politician", over 6,000 public encyclopedia texts that people had sorted into kinds. A perfect answer shows every kind.</p>
+<table>
+<thead><tr><th>Way to ask</th><th>Pieces read</th><th>Kinds found, by words only</th><th>Kinds found, by meaning too</th></tr></thead>
+<tbody>
+<tr><td>A plain answer</td><td>2</td><td>5%</td><td>6%</td></tr>
+<tr><td>A plain answer with a limit of 25</td><td>19 to 20</td><td>37%</td><td>38%</td></tr>
+<tr><td>An overview</td><td>92 to 100</td><td>70%</td><td>83%</td></tr>
+<tr><td>An overview with a limit of 300</td><td>210 to 300</td><td>77%</td><td>96%</td></tr>
+</tbody>
+</table>
+<p>By meaning is with a small free model, bge-small. Of the pieces an overview read, 28% were about the subject of the question by words only, and 40% by meaning too. An overview took about 0.2 seconds, with Postgres on the same machine.</p>
+<p>Try it yourself with <code>make bench-public S=overviews</code>. Reading more finds more kinds, and brings in more that does not belong. The test says nothing about how well people like the groups.</p>
+
 <h2 id="options-of-a-question">Options of a question</h2>
 <p>Every option is optional. A question without any is answered as described above.</p>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/ask-options-phone.svg">
@@ -102,17 +167,20 @@
 <table>
 <thead><tr><th>Option</th><th>Field of <code>AskRequest</code></th><th>Without it</th></tr></thead>
 <tbody>
-<tr><td>Who answers</td><td><code>mode</code>: <code>rules</code>, <code>model</code>, <code>reflect</code></td><td><code>rules</code></td></tr>
+<tr><td>Who answers</td><td><code>mode</code>: <code>rules</code>, <code>model</code>, <code>reflect</code>, <code>overview</code>, <code>themes</code></td><td><code>rules</code></td></tr>
 <tr><td><a href="guidance.html#for-one-question">How the answer reads</a></td><td><code>guidance</code></td><td>the namespace's guidance</td></tr>
 <tr><td>Sources to add or leave out</td><td><code>include</code>, with true or false for <code>facts</code>, <code>passages</code>, <code>summaries</code>, <code>inferred</code>, <code>pending</code>, <code>documents</code></td><td>facts, held ones too. Passages when a model answers or no fact does. Reflect uses all, <a href="live-documents.html">live documents</a> too</td></tr>
 <tr><td>Only facts a person reviewed</td><td><code>include.reviewed_only</code></td><td>all</td></tr>
 <tr><td>Lowest confidence</td><td><code>include.min_confidence</code></td><td>0</td></tr>
-<tr><td>Most facts</td><td><code>limits.facts</code>, up to 200</td><td>8 listed, 15 more for a model, 20 a search in Reflect</td></tr>
-<tr><td>Most passages</td><td><code>limits.passages</code>, up to 100</td><td>3 listed, <code>ask.passages</code> for a model (10), 8 a search in Reflect</td></tr>
+<tr><td>Most facts</td><td><code>limits.facts</code>, up to 500</td><td>8 listed, 15 more for a model, 20 a search in Reflect, 100 in an overview</td></tr>
+<tr><td>Most passages</td><td><code>limits.passages</code>, up to 500</td><td>3 listed, <code>ask.passages</code> for a model (10), 8 a search in Reflect, 100 in an overview</td></tr>
+<tr><td>Groups of an overview, or themes</td><td><code>limits.groups</code>, up to 24</td><td>up to 10, fewer when little was found</td></tr>
+<tr><td><a href="#let-a-model-judge">A model judges</a> an overview or themes</td><td><code>judge</code></td><td>no</td></tr>
+<tr><td>Level of the themes</td><td><code>level</code>, 0 is the broadest</td><td>the broadest with enough themes</td></tr>
 <tr><td>Token budget of the question</td><td><code>limits.tokens</code></td><td>no limit</td></tr>
-<tr><td>Most tokens of sources</td><td><code>limits.evidence_tokens</code></td><td>24,000 in Reflect</td></tr>
+<tr><td>Most tokens of sources</td><td><code>limits.evidence_tokens</code></td><td>24,000 in Reflect, 60,000 when a model judges</td></tr>
 <tr><td>Most rounds of Reflect</td><td><code>limits.rounds</code>, up to 20</td><td>6</td></tr>
-<tr><td>Most dollars for Reflect</td><td><code>limits.budget_usd</code></td><td>the limits of the <a href="llm-gateway.html">LLM Gateway</a></td></tr>
+<tr><td>Most dollars, for Reflect or when a model judges</td><td><code>limits.budget_usd</code></td><td>the limits of the <a href="llm-gateway.html">LLM Gateway</a></td></tr>
 <tr><td><a href="#a-time-limit">Most time</a></td><td><code>limits.timeout_ms</code>, up to 600,000</td><td>2 minutes, <code>ask.timeout_ms</code></td></tr>
 <tr><td><a href="#tune-the-search">How it searches</a></td><td><code>ranking</code>: links to follow, what counts how much, the order</td><td>the settings</td></tr>
 <tr><td>Day in the world</td><td><code>world</code></td><td>read from the question</td></tr>
@@ -133,7 +201,7 @@
 <pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.ask.v1.AskService/Ask -H 'content-type: application/json' \
   -d '{"question": "What do we know about Globex?", "mode": "reflect", "include": {"pending": false}, "known_at": "2026-04-01"}'
 </code></pre>
-<p><code>Follow</code> takes the same and streams each step while it runs. The last message has the answer. Agents get the same over MCP: <code>ask_graph</code> takes the choice of sources and how to search, and the operation <code>ask_question</code> takes all of them.</p>
+<p><code>Follow</code> takes the same and streams each step while it runs. The last message has the answer. Agents get the same over MCP: <code>ask_graph</code> takes the choice of sources, how to search, <code>overview</code> and <code>themes</code>, and the operation <code>ask_question</code> takes all of them.</p>
 
 <h2 id="tune-the-search">Tune the search</h2>
 <p>When a text names something, the search walks the graph from it and keeps what is near. You can say how far it walks and what counts how much. It works the same on the screens <strong>Ask</strong> and <strong>Search</strong>, in a request and for an agent.</p>

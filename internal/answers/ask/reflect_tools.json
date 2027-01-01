@@ -12,6 +12,19 @@
       }
     }
   },
+  "count_facts": {
+    "description": "Count or compare over every fact on record: which has the most, the fewest, the highest or the latest of something. Always use this for a number or an order, never count what a search found.",
+    "input_schema": {
+      "type": "object",
+      "required": ["count"],
+      "properties": {
+        "count": {"type": "string", "description": "The kind of thing to count, such as incidents, or the property whose values to compare, such as contract value"},
+        "by": {"type": "string", "description": "The kind of thing that each gets a number, such as customer"},
+        "order": {"type": "string", "enum": ["most", "fewest", "highest", "lowest", "latest", "earliest"], "description": "What comes first"},
+        "limit": {"type": "integer", "description": "How many to show, 5 when left out"}
+      }
+    }
+  },
   "search_passages": {
     "description": "Find passages of the documents by meaning and by words, each with the date of its document.",
     "input_schema": {

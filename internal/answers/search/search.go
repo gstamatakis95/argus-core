@@ -239,6 +239,7 @@ type Request struct {
 	Timeout      time.Duration // the most it may take, 0 for as long as the context allows
 	RunID        string        // what the spend of a reranker is booked on
 	BudgetUSD    float64       // the most that run may spend, 0 for the gateway's own cap
+	Vectors      bool          // every result carries its vector
 }
 
 // check validates a request, and writes its times the way stored ones are written. What
@@ -524,6 +525,9 @@ func (p *plan) rows(cands []candidate) []map[string]any {
 		if p.req.Trace {
 			row["ranks"] = c.Ranks
 		}
+		if p.req.Vectors {
+			row["vector"] = c.doc.Vector()
+		}
 		out = append(out, row)
 	}
 	return out
@@ -557,8 +561,9 @@ func budget(rows []map[string]any, tokens int) ([]map[string]any, int) {
 // far from the anchors is left out only when the request names no filter: whoever asks for the facts of one property or
 // entity means all of those, and the anchors may be a guess from the words.
 func (b *Bound) find(ctx context.Context, p *plan, kind string) ([]candidate, []map[string]any, error) {
-	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: p.r.pool(kind), Filters: p.req.Filters[kind],
-		When: p.req.When.Valid(), Methods: p.r.Methods, Vectors: p.order.Info().Vectors}
+	q := query{Kind: kind, Text: p.req.Q, Vec: p.qvec, Size: max(p.r.pool(kind), p.req.Limit),
+		Filters: p.req.Filters[kind], When: p.req.When.Valid(), Methods: p.r.Methods,
+		Vectors: p.req.Vectors || p.order.Info().Vectors}
 	if p.near != nil && p.r.confines(kind) && len(q.Filters) == 0 {
 		q.Near = p.near
 	}
@@ -829,11 +834,48 @@ func (x *Explorer) Load(ctx context.Context) (*Lookups, error) {
 
 // load is Load without the memory.
 func (x *Explorer) load(ctx context.Context) (*Lookups, error) {
-	o, err := x.Registry.Schema(ctx)
+	rows, err := x.K.Rows(ctx, knowledge.Entities, store.Query{})
 	if err != nil {
 		return nil, err
 	}
-	rows, err := x.K.Rows(ctx, knowledge.Entities, store.Query{})
+	return x.lookups(ctx, rows)
+}
+
+// loadFor is Load for some facts only: it reads the entities they name, and those that took over from a merged one. An
+// explorer that reads once has all of them anyway.
+func (x *Explorer) loadFor(ctx context.Context, facts []store.Row) (*Lookups, error) {
+	if x.once != nil {
+		return x.Load(ctx)
+	}
+	var rows []store.Row
+	seen, next := map[string]bool{"": true}, []string{}
+	want := func(id string) {
+		if !seen[id] {
+			seen[id] = true
+			next = append(next, id)
+		}
+	}
+	for _, f := range facts {
+		want(store.Str(f, "subject_id"))
+		want(store.Str(f, "object_id"))
+	}
+	for len(next) > 0 {
+		got, err := x.K.Rows(ctx, knowledge.Entities, store.Query{Where: expr.In("id", next...)})
+		if err != nil {
+			return nil, err
+		}
+		next = nil
+		for _, e := range got {
+			want(store.Str(e, "merged_into"))
+		}
+		rows = append(rows, got...)
+	}
+	return x.lookups(ctx, rows)
+}
+
+// lookups puts the vocabulary, some entities and the review tags together.
+func (x *Explorer) lookups(ctx context.Context, rows []store.Row) (*Lookups, error) {
+	o, err := x.Registry.Schema(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -1058,7 +1100,7 @@ func (x *Explorer) FactsNamed(ctx context.Context, ids []string) ([]knowledge.Ci
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	g, err := x.Load(ctx)
+	g, err := x.loadFor(ctx, rows)
 	if err != nil {
 		return nil, err
 	}

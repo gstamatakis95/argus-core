@@ -67,6 +67,9 @@ async function main() {
     "Ask what was known back then": /no earlier than 2025/, "Follow a change over time": /April 1, 2026/,
     "Find everything of a kind": /Christina Hammock Koch[^]*Christina Koch|Christina Koch[^]*Christina Hammock Koch/,
     "Ask by date": /Artemis IV's launch date is 2028/, "Ask what is not in there": /Nothing on record is called “Apollo 11”/,
+    "Ask about everything at once": /Read \d+ facts? and \d+ passages from \d+ documents, in \d+ groups/,
+    "Ask which has the most": /NASA comes first by number of astronauts/,
+    "See what hangs together": /Finest[^]*themes of \d+ linked entities/, "Ask the themes": /in \d+ themes of the \w+ level/,
     "See a mission as a timeline": /Jun 1, 2024[^]*September 2026/, "See who led NASA, and when": /Jim Bridenstine[^]*Bill Nelson[^]*Jared Isaacman/,
     "See how two flights connect": /Neighbourhood of\s*Artemis II\b[^]*Artemis III[^]*Andre Douglas/, "See who builds what": /9 entities[^]*Blue Moon/,
     "Search along the links": /1 link from Christina/, "Walk through the graph": /Most connected[^]*Artemis II/, "Read a page that writes itself": /Artemis III, as planned today[^]*Up to date/,
@@ -90,7 +93,7 @@ async function main() {
     "Say what matters to you": /What this is about[^]*yours added/, "Take something back": /Maria Keller/, "Compare two versions": /follows pattern new property/,
     "Connect your agent": /Where does it run/,
   }
-  const pictures = ["Ask what is true now", "Ask what was known back then", "Find everything of a kind", "Settle a disagreement",
+  const pictures = ["See what hangs together", "Ask what is true now", "Ask what was known back then", "Find everything of a kind", "Settle a disagreement",
     "Join two names of one person", "See what changed", "Test the answers", "See a mission as a timeline", "See who led NASA, and when", "See how two flights connect",
     "See who builds what", "Read a release with its facts", "Find what belongs together", "See what was written about when", "Look under a subject", "See the subjects grow",
     "See how far to trust the rest", "Compare two versions"]

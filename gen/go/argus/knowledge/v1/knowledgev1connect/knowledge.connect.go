@@ -157,6 +157,15 @@ const (
 	// KnowledgeServiceFindPathsProcedure is the fully-qualified name of the KnowledgeService's
 	// FindPaths RPC.
 	KnowledgeServiceFindPathsProcedure = "/argus.knowledge.v1.KnowledgeService/FindPaths"
+	// KnowledgeServiceListThemesProcedure is the fully-qualified name of the KnowledgeService's
+	// ListThemes RPC.
+	KnowledgeServiceListThemesProcedure = "/argus.knowledge.v1.KnowledgeService/ListThemes"
+	// KnowledgeServiceGetThemeProcedure is the fully-qualified name of the KnowledgeService's GetTheme
+	// RPC.
+	KnowledgeServiceGetThemeProcedure = "/argus.knowledge.v1.KnowledgeService/GetTheme"
+	// KnowledgeServiceWriteThemeReportProcedure is the fully-qualified name of the KnowledgeService's
+	// WriteThemeReport RPC.
+	KnowledgeServiceWriteThemeReportProcedure = "/argus.knowledge.v1.KnowledgeService/WriteThemeReport"
 	// HistoryServiceGetAxesProcedure is the fully-qualified name of the HistoryService's GetAxes RPC.
 	HistoryServiceGetAxesProcedure = "/argus.knowledge.v1.HistoryService/GetAxes"
 	// HistoryServiceGetSnapshotProcedure is the fully-qualified name of the HistoryService's
@@ -400,6 +409,10 @@ type KnowledgeServiceClient interface {
 	GetGraph(context.Context, *connect.Request[v1.GetGraphRequest]) (*connect.Response[structpb.Struct], error)
 	ListFactsBetween(context.Context, *connect.Request[v1.ListFactsBetweenRequest]) (*connect.Response[v11.Items], error)
 	FindPaths(context.Context, *connect.Request[v1.FindPathsRequest]) (*connect.Response[structpb.Struct], error)
+	ListThemes(context.Context, *connect.Request[v1.ListThemesRequest]) (*connect.Response[structpb.Struct], error)
+	GetTheme(context.Context, *connect.Request[v1.GetThemeRequest]) (*connect.Response[structpb.Struct], error)
+	// WriteThemeReport has a model write the report of a theme, which costs, and answers as GetTheme.
+	WriteThemeReport(context.Context, *connect.Request[v1.WriteThemeReportRequest]) (*connect.Response[structpb.Struct], error)
 }
 
 // NewKnowledgeServiceClient constructs a client for the argus.knowledge.v1.KnowledgeService
@@ -605,6 +618,24 @@ func NewKnowledgeServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(knowledgeServiceMethods.ByName("FindPaths")),
 			connect.WithClientOptions(opts...),
 		),
+		listThemes: connect.NewClient[v1.ListThemesRequest, structpb.Struct](
+			httpClient,
+			baseURL+KnowledgeServiceListThemesProcedure,
+			connect.WithSchema(knowledgeServiceMethods.ByName("ListThemes")),
+			connect.WithClientOptions(opts...),
+		),
+		getTheme: connect.NewClient[v1.GetThemeRequest, structpb.Struct](
+			httpClient,
+			baseURL+KnowledgeServiceGetThemeProcedure,
+			connect.WithSchema(knowledgeServiceMethods.ByName("GetTheme")),
+			connect.WithClientOptions(opts...),
+		),
+		writeThemeReport: connect.NewClient[v1.WriteThemeReportRequest, structpb.Struct](
+			httpClient,
+			baseURL+KnowledgeServiceWriteThemeReportProcedure,
+			connect.WithSchema(knowledgeServiceMethods.ByName("WriteThemeReport")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -642,6 +673,9 @@ type knowledgeServiceClient struct {
 	getGraph            *connect.Client[v1.GetGraphRequest, structpb.Struct]
 	listFactsBetween    *connect.Client[v1.ListFactsBetweenRequest, v11.Items]
 	findPaths           *connect.Client[v1.FindPathsRequest, structpb.Struct]
+	listThemes          *connect.Client[v1.ListThemesRequest, structpb.Struct]
+	getTheme            *connect.Client[v1.GetThemeRequest, structpb.Struct]
+	writeThemeReport    *connect.Client[v1.WriteThemeReportRequest, structpb.Struct]
 }
 
 // WriteFacts calls argus.knowledge.v1.KnowledgeService.WriteFacts.
@@ -804,6 +838,21 @@ func (c *knowledgeServiceClient) FindPaths(ctx context.Context, req *connect.Req
 	return c.findPaths.CallUnary(ctx, req)
 }
 
+// ListThemes calls argus.knowledge.v1.KnowledgeService.ListThemes.
+func (c *knowledgeServiceClient) ListThemes(ctx context.Context, req *connect.Request[v1.ListThemesRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.listThemes.CallUnary(ctx, req)
+}
+
+// GetTheme calls argus.knowledge.v1.KnowledgeService.GetTheme.
+func (c *knowledgeServiceClient) GetTheme(ctx context.Context, req *connect.Request[v1.GetThemeRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.getTheme.CallUnary(ctx, req)
+}
+
+// WriteThemeReport calls argus.knowledge.v1.KnowledgeService.WriteThemeReport.
+func (c *knowledgeServiceClient) WriteThemeReport(ctx context.Context, req *connect.Request[v1.WriteThemeReportRequest]) (*connect.Response[structpb.Struct], error) {
+	return c.writeThemeReport.CallUnary(ctx, req)
+}
+
 // KnowledgeServiceHandler is an implementation of the argus.knowledge.v1.KnowledgeService service.
 type KnowledgeServiceHandler interface {
 	WriteFacts(context.Context, *connect.Request[v1.WriteFactsRequest]) (*connect.Response[v1.WriteFactsResponse], error)
@@ -838,6 +887,10 @@ type KnowledgeServiceHandler interface {
 	GetGraph(context.Context, *connect.Request[v1.GetGraphRequest]) (*connect.Response[structpb.Struct], error)
 	ListFactsBetween(context.Context, *connect.Request[v1.ListFactsBetweenRequest]) (*connect.Response[v11.Items], error)
 	FindPaths(context.Context, *connect.Request[v1.FindPathsRequest]) (*connect.Response[structpb.Struct], error)
+	ListThemes(context.Context, *connect.Request[v1.ListThemesRequest]) (*connect.Response[structpb.Struct], error)
+	GetTheme(context.Context, *connect.Request[v1.GetThemeRequest]) (*connect.Response[structpb.Struct], error)
+	// WriteThemeReport has a model write the report of a theme, which costs, and answers as GetTheme.
+	WriteThemeReport(context.Context, *connect.Request[v1.WriteThemeReportRequest]) (*connect.Response[structpb.Struct], error)
 }
 
 // NewKnowledgeServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1039,6 +1092,24 @@ func NewKnowledgeServiceHandler(svc KnowledgeServiceHandler, opts ...connect.Han
 		connect.WithSchema(knowledgeServiceMethods.ByName("FindPaths")),
 		connect.WithHandlerOptions(opts...),
 	)
+	knowledgeServiceListThemesHandler := connect.NewUnaryHandler(
+		KnowledgeServiceListThemesProcedure,
+		svc.ListThemes,
+		connect.WithSchema(knowledgeServiceMethods.ByName("ListThemes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	knowledgeServiceGetThemeHandler := connect.NewUnaryHandler(
+		KnowledgeServiceGetThemeProcedure,
+		svc.GetTheme,
+		connect.WithSchema(knowledgeServiceMethods.ByName("GetTheme")),
+		connect.WithHandlerOptions(opts...),
+	)
+	knowledgeServiceWriteThemeReportHandler := connect.NewUnaryHandler(
+		KnowledgeServiceWriteThemeReportProcedure,
+		svc.WriteThemeReport,
+		connect.WithSchema(knowledgeServiceMethods.ByName("WriteThemeReport")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/argus.knowledge.v1.KnowledgeService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case KnowledgeServiceWriteFactsProcedure:
@@ -1105,6 +1176,12 @@ func NewKnowledgeServiceHandler(svc KnowledgeServiceHandler, opts ...connect.Han
 			knowledgeServiceListFactsBetweenHandler.ServeHTTP(w, r)
 		case KnowledgeServiceFindPathsProcedure:
 			knowledgeServiceFindPathsHandler.ServeHTTP(w, r)
+		case KnowledgeServiceListThemesProcedure:
+			knowledgeServiceListThemesHandler.ServeHTTP(w, r)
+		case KnowledgeServiceGetThemeProcedure:
+			knowledgeServiceGetThemeHandler.ServeHTTP(w, r)
+		case KnowledgeServiceWriteThemeReportProcedure:
+			knowledgeServiceWriteThemeReportHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1240,6 +1317,18 @@ func (UnimplementedKnowledgeServiceHandler) ListFactsBetween(context.Context, *c
 
 func (UnimplementedKnowledgeServiceHandler) FindPaths(context.Context, *connect.Request[v1.FindPathsRequest]) (*connect.Response[structpb.Struct], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.knowledge.v1.KnowledgeService.FindPaths is not implemented"))
+}
+
+func (UnimplementedKnowledgeServiceHandler) ListThemes(context.Context, *connect.Request[v1.ListThemesRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.knowledge.v1.KnowledgeService.ListThemes is not implemented"))
+}
+
+func (UnimplementedKnowledgeServiceHandler) GetTheme(context.Context, *connect.Request[v1.GetThemeRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.knowledge.v1.KnowledgeService.GetTheme is not implemented"))
+}
+
+func (UnimplementedKnowledgeServiceHandler) WriteThemeReport(context.Context, *connect.Request[v1.WriteThemeReportRequest]) (*connect.Response[structpb.Struct], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("argus.knowledge.v1.KnowledgeService.WriteThemeReport is not implemented"))
 }
 
 // HistoryServiceClient is a client for the argus.knowledge.v1.HistoryService service.

@@ -1,6 +1,6 @@
 [
  {
-  "description": "Answer a question from the graph with numbered citations: each cited fact comes with its valid interval, review\nstatus and source quotes. Times in the question are understood (\"in March\", \"what did we believe on 1 June\").\nvalid_at / tx_at set the point when the question names none. No model is called.\ninclude and exclude name sources: facts, passages, summaries, inferred, documents, pending. For several searches and\nconclusions run the operation ask_question with mode reflect. ranking and timeout_ms as in search.",
+  "description": "Answer a question from the graph with numbered citations: each cited fact comes with its valid interval, review\nstatus and source quotes. Times in the question are understood (\"in March\", \"what did we believe on 1 June\").\nvalid_at / tx_at set the point when the question names none. No model is called.\nCounts cover every fact: which has the most, the highest, how many per.\ninclude and exclude name sources: facts, passages, summaries, inferred, documents, pending. For a question about\neverything set overview (many sources in groups) or themes (groups of linked entities). To search\nseveral times run ask_question with mode reflect. ranking and timeout_ms as in search.",
   "input_schema": {
    "properties": {
     "exclude": {
@@ -19,6 +19,11 @@
      "default": [],
      "title": "Include"
     },
+    "overview": {
+     "default": false,
+     "title": "Overview",
+     "type": "boolean"
+    },
     "question": {
      "title": "Question",
      "type": "string"
@@ -31,6 +36,11 @@
     "reviewed_only": {
      "default": false,
      "title": "Reviewed Only",
+     "type": "boolean"
+    },
+    "themes": {
+     "default": false,
+     "title": "Themes",
      "type": "boolean"
     },
     "timeout_ms": {

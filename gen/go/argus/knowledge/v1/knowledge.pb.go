@@ -3209,6 +3209,195 @@ func (x *FindPathsRequest) GetLimit() int32 {
 	return 0
 }
 
+// ListThemesRequest asks for the themes of a level, or for those inside a theme, or for those of an entity on all levels.
+type ListThemesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Level         int32                  `protobuf:"varint,2,opt,name=level,proto3" json:"level,omitempty"` // 0 is the broadest. A theme that nothing finer is inside of counts for every finer level too
+	ParentId      string                 `protobuf:"bytes,3,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	EntityId      string                 `protobuf:"bytes,4,opt,name=entity_id,json=entityId,proto3" json:"entity_id,omitempty"`
+	Offset        int32                  `protobuf:"varint,5,opt,name=offset,proto3" json:"offset,omitempty"`
+	Limit         int32                  `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"` // 50 when it is not set, at most 200
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListThemesRequest) Reset() {
+	*x = ListThemesRequest{}
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListThemesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListThemesRequest) ProtoMessage() {}
+
+func (x *ListThemesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListThemesRequest.ProtoReflect.Descriptor instead.
+func (*ListThemesRequest) Descriptor() ([]byte, []int) {
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ListThemesRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *ListThemesRequest) GetLevel() int32 {
+	if x != nil {
+		return x.Level
+	}
+	return 0
+}
+
+func (x *ListThemesRequest) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
+func (x *ListThemesRequest) GetEntityId() string {
+	if x != nil {
+		return x.EntityId
+	}
+	return ""
+}
+
+func (x *ListThemesRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ListThemesRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type GetThemeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetThemeRequest) Reset() {
+	*x = GetThemeRequest{}
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetThemeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetThemeRequest) ProtoMessage() {}
+
+func (x *GetThemeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetThemeRequest.ProtoReflect.Descriptor instead.
+func (*GetThemeRequest) Descriptor() ([]byte, []int) {
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *GetThemeRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *GetThemeRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type WriteThemeReportRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteThemeReportRequest) Reset() {
+	*x = WriteThemeReportRequest{}
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteThemeReportRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteThemeReportRequest) ProtoMessage() {}
+
+func (x *WriteThemeReportRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteThemeReportRequest.ProtoReflect.Descriptor instead.
+func (*WriteThemeReportRequest) Descriptor() ([]byte, []int) {
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *WriteThemeReportRequest) GetScope() *v1.Scope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *WriteThemeReportRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
 type GetAxesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scope         *v1.Scope              `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -3218,7 +3407,7 @@ type GetAxesRequest struct {
 
 func (x *GetAxesRequest) Reset() {
 	*x = GetAxesRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[42]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3230,7 +3419,7 @@ func (x *GetAxesRequest) String() string {
 func (*GetAxesRequest) ProtoMessage() {}
 
 func (x *GetAxesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[42]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3243,7 +3432,7 @@ func (x *GetAxesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAxesRequest.ProtoReflect.Descriptor instead.
 func (*GetAxesRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{42}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *GetAxesRequest) GetScope() *v1.Scope {
@@ -3265,7 +3454,7 @@ type GetSnapshotRequest struct {
 
 func (x *GetSnapshotRequest) Reset() {
 	*x = GetSnapshotRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[43]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3277,7 +3466,7 @@ func (x *GetSnapshotRequest) String() string {
 func (*GetSnapshotRequest) ProtoMessage() {}
 
 func (x *GetSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[43]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3290,7 +3479,7 @@ func (x *GetSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{43}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *GetSnapshotRequest) GetScope() *v1.Scope {
@@ -3335,7 +3524,7 @@ type ComparePointsRequest struct {
 
 func (x *ComparePointsRequest) Reset() {
 	*x = ComparePointsRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[44]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3347,7 +3536,7 @@ func (x *ComparePointsRequest) String() string {
 func (*ComparePointsRequest) ProtoMessage() {}
 
 func (x *ComparePointsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[44]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3360,7 +3549,7 @@ func (x *ComparePointsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComparePointsRequest.ProtoReflect.Descriptor instead.
 func (*ComparePointsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{44}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ComparePointsRequest) GetScope() *v1.Scope {
@@ -3416,7 +3605,7 @@ type ListVersionsRequest struct {
 
 func (x *ListVersionsRequest) Reset() {
 	*x = ListVersionsRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[45]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3428,7 +3617,7 @@ func (x *ListVersionsRequest) String() string {
 func (*ListVersionsRequest) ProtoMessage() {}
 
 func (x *ListVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[45]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3441,7 +3630,7 @@ func (x *ListVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListVersionsRequest.ProtoReflect.Descriptor instead.
 func (*ListVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{45}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ListVersionsRequest) GetScope() *v1.Scope {
@@ -3480,7 +3669,7 @@ type ListRangeRequest struct {
 
 func (x *ListRangeRequest) Reset() {
 	*x = ListRangeRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[46]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3492,7 +3681,7 @@ func (x *ListRangeRequest) String() string {
 func (*ListRangeRequest) ProtoMessage() {}
 
 func (x *ListRangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[46]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3505,7 +3694,7 @@ func (x *ListRangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRangeRequest.ProtoReflect.Descriptor instead.
 func (*ListRangeRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{46}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListRangeRequest) GetScope() *v1.Scope {
@@ -3570,7 +3759,7 @@ type ListLearnedRequest struct {
 
 func (x *ListLearnedRequest) Reset() {
 	*x = ListLearnedRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[47]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3582,7 +3771,7 @@ func (x *ListLearnedRequest) String() string {
 func (*ListLearnedRequest) ProtoMessage() {}
 
 func (x *ListLearnedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[47]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3595,7 +3784,7 @@ func (x *ListLearnedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLearnedRequest.ProtoReflect.Descriptor instead.
 func (*ListLearnedRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{47}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListLearnedRequest) GetScope() *v1.Scope {
@@ -3644,7 +3833,7 @@ type GetPlaneRequest struct {
 
 func (x *GetPlaneRequest) Reset() {
 	*x = GetPlaneRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[48]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3656,7 +3845,7 @@ func (x *GetPlaneRequest) String() string {
 func (*GetPlaneRequest) ProtoMessage() {}
 
 func (x *GetPlaneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[48]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3669,7 +3858,7 @@ func (x *GetPlaneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPlaneRequest.ProtoReflect.Descriptor instead.
 func (*GetPlaneRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{48}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *GetPlaneRequest) GetScope() *v1.Scope {
@@ -3703,7 +3892,7 @@ type GetTimelineRequest struct {
 
 func (x *GetTimelineRequest) Reset() {
 	*x = GetTimelineRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[49]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3715,7 +3904,7 @@ func (x *GetTimelineRequest) String() string {
 func (*GetTimelineRequest) ProtoMessage() {}
 
 func (x *GetTimelineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[49]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3728,7 +3917,7 @@ func (x *GetTimelineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTimelineRequest.ProtoReflect.Descriptor instead.
 func (*GetTimelineRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{49}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *GetTimelineRequest) GetScope() *v1.Scope {
@@ -3756,7 +3945,7 @@ type GetFilmRequest struct {
 
 func (x *GetFilmRequest) Reset() {
 	*x = GetFilmRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[50]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3768,7 +3957,7 @@ func (x *GetFilmRequest) String() string {
 func (*GetFilmRequest) ProtoMessage() {}
 
 func (x *GetFilmRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[50]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3781,7 +3970,7 @@ func (x *GetFilmRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFilmRequest.ProtoReflect.Descriptor instead.
 func (*GetFilmRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{50}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *GetFilmRequest) GetScope() *v1.Scope {
@@ -3816,7 +4005,7 @@ type ExplainSnapshotRequest struct {
 
 func (x *ExplainSnapshotRequest) Reset() {
 	*x = ExplainSnapshotRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[51]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3828,7 +4017,7 @@ func (x *ExplainSnapshotRequest) String() string {
 func (*ExplainSnapshotRequest) ProtoMessage() {}
 
 func (x *ExplainSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[51]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3841,7 +4030,7 @@ func (x *ExplainSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*ExplainSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{51}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ExplainSnapshotRequest) GetScope() *v1.Scope {
@@ -3874,7 +4063,7 @@ type CheckVersionsRequest struct {
 
 func (x *CheckVersionsRequest) Reset() {
 	*x = CheckVersionsRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[52]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3886,7 +4075,7 @@ func (x *CheckVersionsRequest) String() string {
 func (*CheckVersionsRequest) ProtoMessage() {}
 
 func (x *CheckVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[52]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3899,7 +4088,7 @@ func (x *CheckVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckVersionsRequest.ProtoReflect.Descriptor instead.
 func (*CheckVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{52}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *CheckVersionsRequest) GetScope() *v1.Scope {
@@ -3920,7 +4109,7 @@ type RunSparqlRequest struct {
 
 func (x *RunSparqlRequest) Reset() {
 	*x = RunSparqlRequest{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[53]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3932,7 +4121,7 @@ func (x *RunSparqlRequest) String() string {
 func (*RunSparqlRequest) ProtoMessage() {}
 
 func (x *RunSparqlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[53]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3945,7 +4134,7 @@ func (x *RunSparqlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunSparqlRequest.ProtoReflect.Descriptor instead.
 func (*RunSparqlRequest) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{53}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *RunSparqlRequest) GetScope() *v1.Scope {
@@ -3994,7 +4183,7 @@ type FoundFact struct {
 
 func (x *FoundFact) Reset() {
 	*x = FoundFact{}
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[54]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4006,7 +4195,7 @@ func (x *FoundFact) String() string {
 func (*FoundFact) ProtoMessage() {}
 
 func (x *FoundFact) ProtoReflect() protoreflect.Message {
-	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[54]
+	mi := &file_argus_knowledge_v1_knowledge_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4019,7 +4208,7 @@ func (x *FoundFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FoundFact.ProtoReflect.Descriptor instead.
 func (*FoundFact) Descriptor() ([]byte, []int) {
-	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{54}
+	return file_argus_knowledge_v1_knowledge_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *FoundFact) GetSubject() string {
@@ -4375,7 +4564,20 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\x01a\x18\x02 \x01(\tR\x01a\x12\f\n" +
 	"\x01b\x18\x03 \x01(\tR\x01b\x12\x19\n" +
 	"\bmax_hops\x18\x04 \x01(\x05R\amaxHops\x12\x14\n" +
-	"\x05limit\x18\x05 \x01(\x05R\x05limit\">\n" +
+	"\x05limit\x18\x05 \x01(\x05R\x05limit\"\xbf\x01\n" +
+	"\x11ListThemesRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
+	"\x05level\x18\x02 \x01(\x05R\x05level\x12\x1b\n" +
+	"\tparent_id\x18\x03 \x01(\tR\bparentId\x12\x1b\n" +
+	"\tentity_id\x18\x04 \x01(\tR\bentityId\x12\x16\n" +
+	"\x06offset\x18\x05 \x01(\x05R\x06offset\x12\x14\n" +
+	"\x05limit\x18\x06 \x01(\x05R\x05limit\"O\n" +
+	"\x0fGetThemeRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"W\n" +
+	"\x17WriteThemeReportRequest\x12,\n" +
+	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\">\n" +
 	"\x0eGetAxesRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\"\x91\x01\n" +
 	"\x12GetSnapshotRequest\x12,\n" +
@@ -4454,7 +4656,7 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\tGetSource\x12$.argus.knowledge.v1.GetSourceRequest\x1a\x17.google.protobuf.Struct\x12P\n" +
 	"\fDeleteSource\x12'.argus.knowledge.v1.DeleteSourceRequest\x1a\x17.google.protobuf.Struct\x12N\n" +
 	"\vListUploads\x12&.argus.knowledge.v1.ListUploadsRequest\x1a\x17.google.protobuf.Struct\x12N\n" +
-	"\vSyncSources\x12&.argus.knowledge.v1.SyncSourcesRequest\x1a\x17.google.protobuf.Struct2\xdb\x14\n" +
+	"\vSyncSources\x12&.argus.knowledge.v1.SyncSourcesRequest\x1a\x17.google.protobuf.Struct2\xcd\x16\n" +
 	"\x10KnowledgeService\x12[\n" +
 	"\n" +
 	"WriteFacts\x12%.argus.knowledge.v1.WriteFactsRequest\x1a&.argus.knowledge.v1.WriteFactsResponse\x12J\n" +
@@ -4491,7 +4693,11 @@ const file_argus_knowledge_v1_knowledge_proto_rawDesc = "" +
 	"\tRunPasses\x12$.argus.knowledge.v1.RunPassesRequest\x1a\x17.google.protobuf.Struct\x12H\n" +
 	"\bGetGraph\x12#.argus.knowledge.v1.GetGraphRequest\x1a\x17.google.protobuf.Struct\x12W\n" +
 	"\x10ListFactsBetween\x12+.argus.knowledge.v1.ListFactsBetweenRequest\x1a\x16.argus.common.v1.Items\x12J\n" +
-	"\tFindPaths\x12$.argus.knowledge.v1.FindPathsRequest\x1a\x17.google.protobuf.Struct2\xc4\a\n" +
+	"\tFindPaths\x12$.argus.knowledge.v1.FindPathsRequest\x1a\x17.google.protobuf.Struct\x12L\n" +
+	"\n" +
+	"ListThemes\x12%.argus.knowledge.v1.ListThemesRequest\x1a\x17.google.protobuf.Struct\x12H\n" +
+	"\bGetTheme\x12#.argus.knowledge.v1.GetThemeRequest\x1a\x17.google.protobuf.Struct\x12X\n" +
+	"\x10WriteThemeReport\x12+.argus.knowledge.v1.WriteThemeReportRequest\x1a\x17.google.protobuf.Struct2\xc4\a\n" +
 	"\x0eHistoryService\x12F\n" +
 	"\aGetAxes\x12\".argus.knowledge.v1.GetAxesRequest\x1a\x17.google.protobuf.Struct\x12N\n" +
 	"\vGetSnapshot\x12&.argus.knowledge.v1.GetSnapshotRequest\x1a\x17.google.protobuf.Struct\x12R\n" +
@@ -4518,7 +4724,7 @@ func file_argus_knowledge_v1_knowledge_proto_rawDescGZIP() []byte {
 	return file_argus_knowledge_v1_knowledge_proto_rawDescData
 }
 
-var file_argus_knowledge_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_argus_knowledge_v1_knowledge_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
 var file_argus_knowledge_v1_knowledge_proto_goTypes = []any{
 	(*Entity)(nil),                     // 0: argus.knowledge.v1.Entity
 	(*Value)(nil),                      // 1: argus.knowledge.v1.Value
@@ -4562,205 +4768,217 @@ var file_argus_knowledge_v1_knowledge_proto_goTypes = []any{
 	(*GetGraphRequest)(nil),            // 39: argus.knowledge.v1.GetGraphRequest
 	(*ListFactsBetweenRequest)(nil),    // 40: argus.knowledge.v1.ListFactsBetweenRequest
 	(*FindPathsRequest)(nil),           // 41: argus.knowledge.v1.FindPathsRequest
-	(*GetAxesRequest)(nil),             // 42: argus.knowledge.v1.GetAxesRequest
-	(*GetSnapshotRequest)(nil),         // 43: argus.knowledge.v1.GetSnapshotRequest
-	(*ComparePointsRequest)(nil),       // 44: argus.knowledge.v1.ComparePointsRequest
-	(*ListVersionsRequest)(nil),        // 45: argus.knowledge.v1.ListVersionsRequest
-	(*ListRangeRequest)(nil),           // 46: argus.knowledge.v1.ListRangeRequest
-	(*ListLearnedRequest)(nil),         // 47: argus.knowledge.v1.ListLearnedRequest
-	(*GetPlaneRequest)(nil),            // 48: argus.knowledge.v1.GetPlaneRequest
-	(*GetTimelineRequest)(nil),         // 49: argus.knowledge.v1.GetTimelineRequest
-	(*GetFilmRequest)(nil),             // 50: argus.knowledge.v1.GetFilmRequest
-	(*ExplainSnapshotRequest)(nil),     // 51: argus.knowledge.v1.ExplainSnapshotRequest
-	(*CheckVersionsRequest)(nil),       // 52: argus.knowledge.v1.CheckVersionsRequest
-	(*RunSparqlRequest)(nil),           // 53: argus.knowledge.v1.RunSparqlRequest
-	(*FoundFact)(nil),                  // 54: argus.knowledge.v1.FoundFact
-	(*v1.Validity)(nil),                // 55: argus.common.v1.Validity
-	(v1.ReviewStatus)(0),               // 56: argus.common.v1.ReviewStatus
-	(*timestamppb.Timestamp)(nil),      // 57: google.protobuf.Timestamp
-	(*v1.Provenance)(nil),              // 58: argus.common.v1.Provenance
-	(*v1.Scope)(nil),                   // 59: argus.common.v1.Scope
-	(*v1.Author)(nil),                  // 60: argus.common.v1.Author
-	(*v1.Models)(nil),                  // 61: argus.common.v1.Models
-	(*structpb.ListValue)(nil),         // 62: google.protobuf.ListValue
-	(*structpb.Value)(nil),             // 63: google.protobuf.Value
-	(*structpb.Struct)(nil),            // 64: google.protobuf.Struct
-	(*v1.Items)(nil),                   // 65: argus.common.v1.Items
+	(*ListThemesRequest)(nil),          // 42: argus.knowledge.v1.ListThemesRequest
+	(*GetThemeRequest)(nil),            // 43: argus.knowledge.v1.GetThemeRequest
+	(*WriteThemeReportRequest)(nil),    // 44: argus.knowledge.v1.WriteThemeReportRequest
+	(*GetAxesRequest)(nil),             // 45: argus.knowledge.v1.GetAxesRequest
+	(*GetSnapshotRequest)(nil),         // 46: argus.knowledge.v1.GetSnapshotRequest
+	(*ComparePointsRequest)(nil),       // 47: argus.knowledge.v1.ComparePointsRequest
+	(*ListVersionsRequest)(nil),        // 48: argus.knowledge.v1.ListVersionsRequest
+	(*ListRangeRequest)(nil),           // 49: argus.knowledge.v1.ListRangeRequest
+	(*ListLearnedRequest)(nil),         // 50: argus.knowledge.v1.ListLearnedRequest
+	(*GetPlaneRequest)(nil),            // 51: argus.knowledge.v1.GetPlaneRequest
+	(*GetTimelineRequest)(nil),         // 52: argus.knowledge.v1.GetTimelineRequest
+	(*GetFilmRequest)(nil),             // 53: argus.knowledge.v1.GetFilmRequest
+	(*ExplainSnapshotRequest)(nil),     // 54: argus.knowledge.v1.ExplainSnapshotRequest
+	(*CheckVersionsRequest)(nil),       // 55: argus.knowledge.v1.CheckVersionsRequest
+	(*RunSparqlRequest)(nil),           // 56: argus.knowledge.v1.RunSparqlRequest
+	(*FoundFact)(nil),                  // 57: argus.knowledge.v1.FoundFact
+	(*v1.Validity)(nil),                // 58: argus.common.v1.Validity
+	(v1.ReviewStatus)(0),               // 59: argus.common.v1.ReviewStatus
+	(*timestamppb.Timestamp)(nil),      // 60: google.protobuf.Timestamp
+	(*v1.Provenance)(nil),              // 61: argus.common.v1.Provenance
+	(*v1.Scope)(nil),                   // 62: argus.common.v1.Scope
+	(*v1.Author)(nil),                  // 63: argus.common.v1.Author
+	(*v1.Models)(nil),                  // 64: argus.common.v1.Models
+	(*structpb.ListValue)(nil),         // 65: google.protobuf.ListValue
+	(*structpb.Value)(nil),             // 66: google.protobuf.Value
+	(*structpb.Struct)(nil),            // 67: google.protobuf.Struct
+	(*v1.Items)(nil),                   // 68: argus.common.v1.Items
 }
 var file_argus_knowledge_v1_knowledge_proto_depIdxs = []int32{
-	55,  // 0: argus.knowledge.v1.Entity.validity:type_name -> argus.common.v1.Validity
-	56,  // 1: argus.knowledge.v1.Entity.review:type_name -> argus.common.v1.ReviewStatus
-	57,  // 2: argus.knowledge.v1.Entity.recorded_at:type_name -> google.protobuf.Timestamp
-	57,  // 3: argus.knowledge.v1.Value.date:type_name -> google.protobuf.Timestamp
+	58,  // 0: argus.knowledge.v1.Entity.validity:type_name -> argus.common.v1.Validity
+	59,  // 1: argus.knowledge.v1.Entity.review:type_name -> argus.common.v1.ReviewStatus
+	60,  // 2: argus.knowledge.v1.Entity.recorded_at:type_name -> google.protobuf.Timestamp
+	60,  // 3: argus.knowledge.v1.Value.date:type_name -> google.protobuf.Timestamp
 	1,   // 4: argus.knowledge.v1.Fact.object:type_name -> argus.knowledge.v1.Value
-	55,  // 5: argus.knowledge.v1.Fact.validity:type_name -> argus.common.v1.Validity
-	58,  // 6: argus.knowledge.v1.Fact.provenance:type_name -> argus.common.v1.Provenance
-	56,  // 7: argus.knowledge.v1.Fact.review:type_name -> argus.common.v1.ReviewStatus
-	57,  // 8: argus.knowledge.v1.Fact.recorded_at:type_name -> google.protobuf.Timestamp
-	57,  // 9: argus.knowledge.v1.Fact.retracted_at:type_name -> google.protobuf.Timestamp
-	59,  // 10: argus.knowledge.v1.WriteFactsRequest.scope:type_name -> argus.common.v1.Scope
+	58,  // 5: argus.knowledge.v1.Fact.validity:type_name -> argus.common.v1.Validity
+	61,  // 6: argus.knowledge.v1.Fact.provenance:type_name -> argus.common.v1.Provenance
+	59,  // 7: argus.knowledge.v1.Fact.review:type_name -> argus.common.v1.ReviewStatus
+	60,  // 8: argus.knowledge.v1.Fact.recorded_at:type_name -> google.protobuf.Timestamp
+	60,  // 9: argus.knowledge.v1.Fact.retracted_at:type_name -> google.protobuf.Timestamp
+	62,  // 10: argus.knowledge.v1.WriteFactsRequest.scope:type_name -> argus.common.v1.Scope
 	0,   // 11: argus.knowledge.v1.WriteFactsRequest.entities:type_name -> argus.knowledge.v1.Entity
 	2,   // 12: argus.knowledge.v1.WriteFactsRequest.facts:type_name -> argus.knowledge.v1.Fact
-	60,  // 13: argus.knowledge.v1.WriteFactsRequest.author:type_name -> argus.common.v1.Author
-	61,  // 14: argus.knowledge.v1.WriteFactsRequest.models:type_name -> argus.common.v1.Models
-	59,  // 15: argus.knowledge.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
+	63,  // 13: argus.knowledge.v1.WriteFactsRequest.author:type_name -> argus.common.v1.Author
+	64,  // 14: argus.knowledge.v1.WriteFactsRequest.models:type_name -> argus.common.v1.Models
+	62,  // 15: argus.knowledge.v1.WatchRequest.scope:type_name -> argus.common.v1.Scope
 	2,   // 16: argus.knowledge.v1.FactEvent.fact:type_name -> argus.knowledge.v1.Fact
 	0,   // 17: argus.knowledge.v1.FactEvent.entity:type_name -> argus.knowledge.v1.Entity
-	59,  // 18: argus.knowledge.v1.ListSourcesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 19: argus.knowledge.v1.GetSourceRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 20: argus.knowledge.v1.DeleteSourceRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 21: argus.knowledge.v1.ListUploadsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 22: argus.knowledge.v1.SyncSourcesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 23: argus.knowledge.v1.ListEntitiesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 24: argus.knowledge.v1.GetEntityRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 25: argus.knowledge.v1.AddEntityRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 26: argus.knowledge.v1.EditEntityRequest.scope:type_name -> argus.common.v1.Scope
-	62,  // 27: argus.knowledge.v1.EditEntityRequest.aliases:type_name -> google.protobuf.ListValue
-	59,  // 28: argus.knowledge.v1.MergeEntitiesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 29: argus.knowledge.v1.KeepEntitiesApartRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 30: argus.knowledge.v1.RetypeEntitiesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 31: argus.knowledge.v1.SetEntityValidityRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 32: argus.knowledge.v1.GetSummaryRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 33: argus.knowledge.v1.ListSummariesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 34: argus.knowledge.v1.WriteSummaryRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 35: argus.knowledge.v1.RefreshSummaryRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 36: argus.knowledge.v1.ReleaseSummaryRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 37: argus.knowledge.v1.ListFactsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 38: argus.knowledge.v1.GetFactRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 39: argus.knowledge.v1.AddFactRequest.scope:type_name -> argus.common.v1.Scope
-	63,  // 40: argus.knowledge.v1.AddFactRequest.value:type_name -> google.protobuf.Value
-	59,  // 41: argus.knowledge.v1.AddFactsRequest.scope:type_name -> argus.common.v1.Scope
-	54,  // 42: argus.knowledge.v1.AddFactsRequest.facts:type_name -> argus.knowledge.v1.FoundFact
-	59,  // 43: argus.knowledge.v1.EditFactRequest.scope:type_name -> argus.common.v1.Scope
-	64,  // 44: argus.knowledge.v1.EditFactRequest.edit:type_name -> google.protobuf.Struct
-	59,  // 45: argus.knowledge.v1.SetFactValidityRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 46: argus.knowledge.v1.ListCandidatesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 47: argus.knowledge.v1.ListMergesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 48: argus.knowledge.v1.UndoMergeRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 49: argus.knowledge.v1.ListContradictionsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 50: argus.knowledge.v1.UndoContradictionRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 51: argus.knowledge.v1.ListDuplicateFactsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 52: argus.knowledge.v1.MergeDuplicateFactsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 53: argus.knowledge.v1.RunPassesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 54: argus.knowledge.v1.GetGraphRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 55: argus.knowledge.v1.ListFactsBetweenRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 56: argus.knowledge.v1.FindPathsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 57: argus.knowledge.v1.GetAxesRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 58: argus.knowledge.v1.GetSnapshotRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 59: argus.knowledge.v1.ComparePointsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 60: argus.knowledge.v1.ListVersionsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 61: argus.knowledge.v1.ListRangeRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 62: argus.knowledge.v1.ListLearnedRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 63: argus.knowledge.v1.GetPlaneRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 64: argus.knowledge.v1.GetTimelineRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 65: argus.knowledge.v1.GetFilmRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 66: argus.knowledge.v1.ExplainSnapshotRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 67: argus.knowledge.v1.CheckVersionsRequest.scope:type_name -> argus.common.v1.Scope
-	59,  // 68: argus.knowledge.v1.RunSparqlRequest.scope:type_name -> argus.common.v1.Scope
-	63,  // 69: argus.knowledge.v1.FoundFact.object:type_name -> google.protobuf.Value
-	7,   // 70: argus.knowledge.v1.SourcesService.ListSources:input_type -> argus.knowledge.v1.ListSourcesRequest
-	8,   // 71: argus.knowledge.v1.SourcesService.GetSource:input_type -> argus.knowledge.v1.GetSourceRequest
-	9,   // 72: argus.knowledge.v1.SourcesService.DeleteSource:input_type -> argus.knowledge.v1.DeleteSourceRequest
-	10,  // 73: argus.knowledge.v1.SourcesService.ListUploads:input_type -> argus.knowledge.v1.ListUploadsRequest
-	11,  // 74: argus.knowledge.v1.SourcesService.SyncSources:input_type -> argus.knowledge.v1.SyncSourcesRequest
-	3,   // 75: argus.knowledge.v1.KnowledgeService.WriteFacts:input_type -> argus.knowledge.v1.WriteFactsRequest
-	5,   // 76: argus.knowledge.v1.KnowledgeService.Watch:input_type -> argus.knowledge.v1.WatchRequest
-	12,  // 77: argus.knowledge.v1.KnowledgeService.ListEntities:input_type -> argus.knowledge.v1.ListEntitiesRequest
-	13,  // 78: argus.knowledge.v1.KnowledgeService.GetEntity:input_type -> argus.knowledge.v1.GetEntityRequest
-	14,  // 79: argus.knowledge.v1.KnowledgeService.AddEntity:input_type -> argus.knowledge.v1.AddEntityRequest
-	15,  // 80: argus.knowledge.v1.KnowledgeService.EditEntity:input_type -> argus.knowledge.v1.EditEntityRequest
-	16,  // 81: argus.knowledge.v1.KnowledgeService.MergeEntities:input_type -> argus.knowledge.v1.MergeEntitiesRequest
-	17,  // 82: argus.knowledge.v1.KnowledgeService.KeepEntitiesApart:input_type -> argus.knowledge.v1.KeepEntitiesApartRequest
-	18,  // 83: argus.knowledge.v1.KnowledgeService.RetypeEntities:input_type -> argus.knowledge.v1.RetypeEntitiesRequest
-	19,  // 84: argus.knowledge.v1.KnowledgeService.SetEntityValidity:input_type -> argus.knowledge.v1.SetEntityValidityRequest
-	20,  // 85: argus.knowledge.v1.KnowledgeService.GetSummary:input_type -> argus.knowledge.v1.GetSummaryRequest
-	21,  // 86: argus.knowledge.v1.KnowledgeService.ListSummaries:input_type -> argus.knowledge.v1.ListSummariesRequest
-	22,  // 87: argus.knowledge.v1.KnowledgeService.WriteSummary:input_type -> argus.knowledge.v1.WriteSummaryRequest
-	23,  // 88: argus.knowledge.v1.KnowledgeService.RefreshSummary:input_type -> argus.knowledge.v1.RefreshSummaryRequest
-	24,  // 89: argus.knowledge.v1.KnowledgeService.ReleaseSummary:input_type -> argus.knowledge.v1.ReleaseSummaryRequest
-	25,  // 90: argus.knowledge.v1.KnowledgeService.ListFacts:input_type -> argus.knowledge.v1.ListFactsRequest
-	26,  // 91: argus.knowledge.v1.KnowledgeService.GetFact:input_type -> argus.knowledge.v1.GetFactRequest
-	27,  // 92: argus.knowledge.v1.KnowledgeService.AddFact:input_type -> argus.knowledge.v1.AddFactRequest
-	28,  // 93: argus.knowledge.v1.KnowledgeService.AddFacts:input_type -> argus.knowledge.v1.AddFactsRequest
-	29,  // 94: argus.knowledge.v1.KnowledgeService.EditFact:input_type -> argus.knowledge.v1.EditFactRequest
-	30,  // 95: argus.knowledge.v1.KnowledgeService.SetFactValidity:input_type -> argus.knowledge.v1.SetFactValidityRequest
-	31,  // 96: argus.knowledge.v1.KnowledgeService.ListCandidates:input_type -> argus.knowledge.v1.ListCandidatesRequest
-	32,  // 97: argus.knowledge.v1.KnowledgeService.ListMerges:input_type -> argus.knowledge.v1.ListMergesRequest
-	33,  // 98: argus.knowledge.v1.KnowledgeService.UndoMerge:input_type -> argus.knowledge.v1.UndoMergeRequest
-	34,  // 99: argus.knowledge.v1.KnowledgeService.ListContradictions:input_type -> argus.knowledge.v1.ListContradictionsRequest
-	35,  // 100: argus.knowledge.v1.KnowledgeService.UndoContradiction:input_type -> argus.knowledge.v1.UndoContradictionRequest
-	36,  // 101: argus.knowledge.v1.KnowledgeService.ListDuplicateFacts:input_type -> argus.knowledge.v1.ListDuplicateFactsRequest
-	37,  // 102: argus.knowledge.v1.KnowledgeService.MergeDuplicateFacts:input_type -> argus.knowledge.v1.MergeDuplicateFactsRequest
-	38,  // 103: argus.knowledge.v1.KnowledgeService.RunPasses:input_type -> argus.knowledge.v1.RunPassesRequest
-	39,  // 104: argus.knowledge.v1.KnowledgeService.GetGraph:input_type -> argus.knowledge.v1.GetGraphRequest
-	40,  // 105: argus.knowledge.v1.KnowledgeService.ListFactsBetween:input_type -> argus.knowledge.v1.ListFactsBetweenRequest
-	41,  // 106: argus.knowledge.v1.KnowledgeService.FindPaths:input_type -> argus.knowledge.v1.FindPathsRequest
-	42,  // 107: argus.knowledge.v1.HistoryService.GetAxes:input_type -> argus.knowledge.v1.GetAxesRequest
-	43,  // 108: argus.knowledge.v1.HistoryService.GetSnapshot:input_type -> argus.knowledge.v1.GetSnapshotRequest
-	44,  // 109: argus.knowledge.v1.HistoryService.ComparePoints:input_type -> argus.knowledge.v1.ComparePointsRequest
-	45,  // 110: argus.knowledge.v1.HistoryService.ListVersions:input_type -> argus.knowledge.v1.ListVersionsRequest
-	46,  // 111: argus.knowledge.v1.HistoryService.ListRange:input_type -> argus.knowledge.v1.ListRangeRequest
-	47,  // 112: argus.knowledge.v1.HistoryService.ListLearned:input_type -> argus.knowledge.v1.ListLearnedRequest
-	48,  // 113: argus.knowledge.v1.HistoryService.GetPlane:input_type -> argus.knowledge.v1.GetPlaneRequest
-	49,  // 114: argus.knowledge.v1.HistoryService.GetTimeline:input_type -> argus.knowledge.v1.GetTimelineRequest
-	50,  // 115: argus.knowledge.v1.HistoryService.GetFilm:input_type -> argus.knowledge.v1.GetFilmRequest
-	51,  // 116: argus.knowledge.v1.HistoryService.ExplainSnapshot:input_type -> argus.knowledge.v1.ExplainSnapshotRequest
-	52,  // 117: argus.knowledge.v1.HistoryService.CheckVersions:input_type -> argus.knowledge.v1.CheckVersionsRequest
-	53,  // 118: argus.knowledge.v1.HistoryService.RunSparql:input_type -> argus.knowledge.v1.RunSparqlRequest
-	64,  // 119: argus.knowledge.v1.SourcesService.ListSources:output_type -> google.protobuf.Struct
-	64,  // 120: argus.knowledge.v1.SourcesService.GetSource:output_type -> google.protobuf.Struct
-	64,  // 121: argus.knowledge.v1.SourcesService.DeleteSource:output_type -> google.protobuf.Struct
-	64,  // 122: argus.knowledge.v1.SourcesService.ListUploads:output_type -> google.protobuf.Struct
-	64,  // 123: argus.knowledge.v1.SourcesService.SyncSources:output_type -> google.protobuf.Struct
-	4,   // 124: argus.knowledge.v1.KnowledgeService.WriteFacts:output_type -> argus.knowledge.v1.WriteFactsResponse
-	6,   // 125: argus.knowledge.v1.KnowledgeService.Watch:output_type -> argus.knowledge.v1.FactEvent
-	64,  // 126: argus.knowledge.v1.KnowledgeService.ListEntities:output_type -> google.protobuf.Struct
-	64,  // 127: argus.knowledge.v1.KnowledgeService.GetEntity:output_type -> google.protobuf.Struct
-	64,  // 128: argus.knowledge.v1.KnowledgeService.AddEntity:output_type -> google.protobuf.Struct
-	64,  // 129: argus.knowledge.v1.KnowledgeService.EditEntity:output_type -> google.protobuf.Struct
-	64,  // 130: argus.knowledge.v1.KnowledgeService.MergeEntities:output_type -> google.protobuf.Struct
-	64,  // 131: argus.knowledge.v1.KnowledgeService.KeepEntitiesApart:output_type -> google.protobuf.Struct
-	64,  // 132: argus.knowledge.v1.KnowledgeService.RetypeEntities:output_type -> google.protobuf.Struct
-	64,  // 133: argus.knowledge.v1.KnowledgeService.SetEntityValidity:output_type -> google.protobuf.Struct
-	64,  // 134: argus.knowledge.v1.KnowledgeService.GetSummary:output_type -> google.protobuf.Struct
-	65,  // 135: argus.knowledge.v1.KnowledgeService.ListSummaries:output_type -> argus.common.v1.Items
-	64,  // 136: argus.knowledge.v1.KnowledgeService.WriteSummary:output_type -> google.protobuf.Struct
-	64,  // 137: argus.knowledge.v1.KnowledgeService.RefreshSummary:output_type -> google.protobuf.Struct
-	64,  // 138: argus.knowledge.v1.KnowledgeService.ReleaseSummary:output_type -> google.protobuf.Struct
-	64,  // 139: argus.knowledge.v1.KnowledgeService.ListFacts:output_type -> google.protobuf.Struct
-	64,  // 140: argus.knowledge.v1.KnowledgeService.GetFact:output_type -> google.protobuf.Struct
-	64,  // 141: argus.knowledge.v1.KnowledgeService.AddFact:output_type -> google.protobuf.Struct
-	64,  // 142: argus.knowledge.v1.KnowledgeService.AddFacts:output_type -> google.protobuf.Struct
-	64,  // 143: argus.knowledge.v1.KnowledgeService.EditFact:output_type -> google.protobuf.Struct
-	64,  // 144: argus.knowledge.v1.KnowledgeService.SetFactValidity:output_type -> google.protobuf.Struct
-	65,  // 145: argus.knowledge.v1.KnowledgeService.ListCandidates:output_type -> argus.common.v1.Items
-	65,  // 146: argus.knowledge.v1.KnowledgeService.ListMerges:output_type -> argus.common.v1.Items
-	64,  // 147: argus.knowledge.v1.KnowledgeService.UndoMerge:output_type -> google.protobuf.Struct
-	65,  // 148: argus.knowledge.v1.KnowledgeService.ListContradictions:output_type -> argus.common.v1.Items
-	64,  // 149: argus.knowledge.v1.KnowledgeService.UndoContradiction:output_type -> google.protobuf.Struct
-	65,  // 150: argus.knowledge.v1.KnowledgeService.ListDuplicateFacts:output_type -> argus.common.v1.Items
-	64,  // 151: argus.knowledge.v1.KnowledgeService.MergeDuplicateFacts:output_type -> google.protobuf.Struct
-	64,  // 152: argus.knowledge.v1.KnowledgeService.RunPasses:output_type -> google.protobuf.Struct
-	64,  // 153: argus.knowledge.v1.KnowledgeService.GetGraph:output_type -> google.protobuf.Struct
-	65,  // 154: argus.knowledge.v1.KnowledgeService.ListFactsBetween:output_type -> argus.common.v1.Items
-	64,  // 155: argus.knowledge.v1.KnowledgeService.FindPaths:output_type -> google.protobuf.Struct
-	64,  // 156: argus.knowledge.v1.HistoryService.GetAxes:output_type -> google.protobuf.Struct
-	64,  // 157: argus.knowledge.v1.HistoryService.GetSnapshot:output_type -> google.protobuf.Struct
-	64,  // 158: argus.knowledge.v1.HistoryService.ComparePoints:output_type -> google.protobuf.Struct
-	64,  // 159: argus.knowledge.v1.HistoryService.ListVersions:output_type -> google.protobuf.Struct
-	64,  // 160: argus.knowledge.v1.HistoryService.ListRange:output_type -> google.protobuf.Struct
-	64,  // 161: argus.knowledge.v1.HistoryService.ListLearned:output_type -> google.protobuf.Struct
-	64,  // 162: argus.knowledge.v1.HistoryService.GetPlane:output_type -> google.protobuf.Struct
-	64,  // 163: argus.knowledge.v1.HistoryService.GetTimeline:output_type -> google.protobuf.Struct
-	64,  // 164: argus.knowledge.v1.HistoryService.GetFilm:output_type -> google.protobuf.Struct
-	64,  // 165: argus.knowledge.v1.HistoryService.ExplainSnapshot:output_type -> google.protobuf.Struct
-	64,  // 166: argus.knowledge.v1.HistoryService.CheckVersions:output_type -> google.protobuf.Struct
-	64,  // 167: argus.knowledge.v1.HistoryService.RunSparql:output_type -> google.protobuf.Struct
-	119, // [119:168] is the sub-list for method output_type
-	70,  // [70:119] is the sub-list for method input_type
-	70,  // [70:70] is the sub-list for extension type_name
-	70,  // [70:70] is the sub-list for extension extendee
-	0,   // [0:70] is the sub-list for field type_name
+	62,  // 18: argus.knowledge.v1.ListSourcesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 19: argus.knowledge.v1.GetSourceRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 20: argus.knowledge.v1.DeleteSourceRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 21: argus.knowledge.v1.ListUploadsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 22: argus.knowledge.v1.SyncSourcesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 23: argus.knowledge.v1.ListEntitiesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 24: argus.knowledge.v1.GetEntityRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 25: argus.knowledge.v1.AddEntityRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 26: argus.knowledge.v1.EditEntityRequest.scope:type_name -> argus.common.v1.Scope
+	65,  // 27: argus.knowledge.v1.EditEntityRequest.aliases:type_name -> google.protobuf.ListValue
+	62,  // 28: argus.knowledge.v1.MergeEntitiesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 29: argus.knowledge.v1.KeepEntitiesApartRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 30: argus.knowledge.v1.RetypeEntitiesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 31: argus.knowledge.v1.SetEntityValidityRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 32: argus.knowledge.v1.GetSummaryRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 33: argus.knowledge.v1.ListSummariesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 34: argus.knowledge.v1.WriteSummaryRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 35: argus.knowledge.v1.RefreshSummaryRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 36: argus.knowledge.v1.ReleaseSummaryRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 37: argus.knowledge.v1.ListFactsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 38: argus.knowledge.v1.GetFactRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 39: argus.knowledge.v1.AddFactRequest.scope:type_name -> argus.common.v1.Scope
+	66,  // 40: argus.knowledge.v1.AddFactRequest.value:type_name -> google.protobuf.Value
+	62,  // 41: argus.knowledge.v1.AddFactsRequest.scope:type_name -> argus.common.v1.Scope
+	57,  // 42: argus.knowledge.v1.AddFactsRequest.facts:type_name -> argus.knowledge.v1.FoundFact
+	62,  // 43: argus.knowledge.v1.EditFactRequest.scope:type_name -> argus.common.v1.Scope
+	67,  // 44: argus.knowledge.v1.EditFactRequest.edit:type_name -> google.protobuf.Struct
+	62,  // 45: argus.knowledge.v1.SetFactValidityRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 46: argus.knowledge.v1.ListCandidatesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 47: argus.knowledge.v1.ListMergesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 48: argus.knowledge.v1.UndoMergeRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 49: argus.knowledge.v1.ListContradictionsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 50: argus.knowledge.v1.UndoContradictionRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 51: argus.knowledge.v1.ListDuplicateFactsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 52: argus.knowledge.v1.MergeDuplicateFactsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 53: argus.knowledge.v1.RunPassesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 54: argus.knowledge.v1.GetGraphRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 55: argus.knowledge.v1.ListFactsBetweenRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 56: argus.knowledge.v1.FindPathsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 57: argus.knowledge.v1.ListThemesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 58: argus.knowledge.v1.GetThemeRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 59: argus.knowledge.v1.WriteThemeReportRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 60: argus.knowledge.v1.GetAxesRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 61: argus.knowledge.v1.GetSnapshotRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 62: argus.knowledge.v1.ComparePointsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 63: argus.knowledge.v1.ListVersionsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 64: argus.knowledge.v1.ListRangeRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 65: argus.knowledge.v1.ListLearnedRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 66: argus.knowledge.v1.GetPlaneRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 67: argus.knowledge.v1.GetTimelineRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 68: argus.knowledge.v1.GetFilmRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 69: argus.knowledge.v1.ExplainSnapshotRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 70: argus.knowledge.v1.CheckVersionsRequest.scope:type_name -> argus.common.v1.Scope
+	62,  // 71: argus.knowledge.v1.RunSparqlRequest.scope:type_name -> argus.common.v1.Scope
+	66,  // 72: argus.knowledge.v1.FoundFact.object:type_name -> google.protobuf.Value
+	7,   // 73: argus.knowledge.v1.SourcesService.ListSources:input_type -> argus.knowledge.v1.ListSourcesRequest
+	8,   // 74: argus.knowledge.v1.SourcesService.GetSource:input_type -> argus.knowledge.v1.GetSourceRequest
+	9,   // 75: argus.knowledge.v1.SourcesService.DeleteSource:input_type -> argus.knowledge.v1.DeleteSourceRequest
+	10,  // 76: argus.knowledge.v1.SourcesService.ListUploads:input_type -> argus.knowledge.v1.ListUploadsRequest
+	11,  // 77: argus.knowledge.v1.SourcesService.SyncSources:input_type -> argus.knowledge.v1.SyncSourcesRequest
+	3,   // 78: argus.knowledge.v1.KnowledgeService.WriteFacts:input_type -> argus.knowledge.v1.WriteFactsRequest
+	5,   // 79: argus.knowledge.v1.KnowledgeService.Watch:input_type -> argus.knowledge.v1.WatchRequest
+	12,  // 80: argus.knowledge.v1.KnowledgeService.ListEntities:input_type -> argus.knowledge.v1.ListEntitiesRequest
+	13,  // 81: argus.knowledge.v1.KnowledgeService.GetEntity:input_type -> argus.knowledge.v1.GetEntityRequest
+	14,  // 82: argus.knowledge.v1.KnowledgeService.AddEntity:input_type -> argus.knowledge.v1.AddEntityRequest
+	15,  // 83: argus.knowledge.v1.KnowledgeService.EditEntity:input_type -> argus.knowledge.v1.EditEntityRequest
+	16,  // 84: argus.knowledge.v1.KnowledgeService.MergeEntities:input_type -> argus.knowledge.v1.MergeEntitiesRequest
+	17,  // 85: argus.knowledge.v1.KnowledgeService.KeepEntitiesApart:input_type -> argus.knowledge.v1.KeepEntitiesApartRequest
+	18,  // 86: argus.knowledge.v1.KnowledgeService.RetypeEntities:input_type -> argus.knowledge.v1.RetypeEntitiesRequest
+	19,  // 87: argus.knowledge.v1.KnowledgeService.SetEntityValidity:input_type -> argus.knowledge.v1.SetEntityValidityRequest
+	20,  // 88: argus.knowledge.v1.KnowledgeService.GetSummary:input_type -> argus.knowledge.v1.GetSummaryRequest
+	21,  // 89: argus.knowledge.v1.KnowledgeService.ListSummaries:input_type -> argus.knowledge.v1.ListSummariesRequest
+	22,  // 90: argus.knowledge.v1.KnowledgeService.WriteSummary:input_type -> argus.knowledge.v1.WriteSummaryRequest
+	23,  // 91: argus.knowledge.v1.KnowledgeService.RefreshSummary:input_type -> argus.knowledge.v1.RefreshSummaryRequest
+	24,  // 92: argus.knowledge.v1.KnowledgeService.ReleaseSummary:input_type -> argus.knowledge.v1.ReleaseSummaryRequest
+	25,  // 93: argus.knowledge.v1.KnowledgeService.ListFacts:input_type -> argus.knowledge.v1.ListFactsRequest
+	26,  // 94: argus.knowledge.v1.KnowledgeService.GetFact:input_type -> argus.knowledge.v1.GetFactRequest
+	27,  // 95: argus.knowledge.v1.KnowledgeService.AddFact:input_type -> argus.knowledge.v1.AddFactRequest
+	28,  // 96: argus.knowledge.v1.KnowledgeService.AddFacts:input_type -> argus.knowledge.v1.AddFactsRequest
+	29,  // 97: argus.knowledge.v1.KnowledgeService.EditFact:input_type -> argus.knowledge.v1.EditFactRequest
+	30,  // 98: argus.knowledge.v1.KnowledgeService.SetFactValidity:input_type -> argus.knowledge.v1.SetFactValidityRequest
+	31,  // 99: argus.knowledge.v1.KnowledgeService.ListCandidates:input_type -> argus.knowledge.v1.ListCandidatesRequest
+	32,  // 100: argus.knowledge.v1.KnowledgeService.ListMerges:input_type -> argus.knowledge.v1.ListMergesRequest
+	33,  // 101: argus.knowledge.v1.KnowledgeService.UndoMerge:input_type -> argus.knowledge.v1.UndoMergeRequest
+	34,  // 102: argus.knowledge.v1.KnowledgeService.ListContradictions:input_type -> argus.knowledge.v1.ListContradictionsRequest
+	35,  // 103: argus.knowledge.v1.KnowledgeService.UndoContradiction:input_type -> argus.knowledge.v1.UndoContradictionRequest
+	36,  // 104: argus.knowledge.v1.KnowledgeService.ListDuplicateFacts:input_type -> argus.knowledge.v1.ListDuplicateFactsRequest
+	37,  // 105: argus.knowledge.v1.KnowledgeService.MergeDuplicateFacts:input_type -> argus.knowledge.v1.MergeDuplicateFactsRequest
+	38,  // 106: argus.knowledge.v1.KnowledgeService.RunPasses:input_type -> argus.knowledge.v1.RunPassesRequest
+	39,  // 107: argus.knowledge.v1.KnowledgeService.GetGraph:input_type -> argus.knowledge.v1.GetGraphRequest
+	40,  // 108: argus.knowledge.v1.KnowledgeService.ListFactsBetween:input_type -> argus.knowledge.v1.ListFactsBetweenRequest
+	41,  // 109: argus.knowledge.v1.KnowledgeService.FindPaths:input_type -> argus.knowledge.v1.FindPathsRequest
+	42,  // 110: argus.knowledge.v1.KnowledgeService.ListThemes:input_type -> argus.knowledge.v1.ListThemesRequest
+	43,  // 111: argus.knowledge.v1.KnowledgeService.GetTheme:input_type -> argus.knowledge.v1.GetThemeRequest
+	44,  // 112: argus.knowledge.v1.KnowledgeService.WriteThemeReport:input_type -> argus.knowledge.v1.WriteThemeReportRequest
+	45,  // 113: argus.knowledge.v1.HistoryService.GetAxes:input_type -> argus.knowledge.v1.GetAxesRequest
+	46,  // 114: argus.knowledge.v1.HistoryService.GetSnapshot:input_type -> argus.knowledge.v1.GetSnapshotRequest
+	47,  // 115: argus.knowledge.v1.HistoryService.ComparePoints:input_type -> argus.knowledge.v1.ComparePointsRequest
+	48,  // 116: argus.knowledge.v1.HistoryService.ListVersions:input_type -> argus.knowledge.v1.ListVersionsRequest
+	49,  // 117: argus.knowledge.v1.HistoryService.ListRange:input_type -> argus.knowledge.v1.ListRangeRequest
+	50,  // 118: argus.knowledge.v1.HistoryService.ListLearned:input_type -> argus.knowledge.v1.ListLearnedRequest
+	51,  // 119: argus.knowledge.v1.HistoryService.GetPlane:input_type -> argus.knowledge.v1.GetPlaneRequest
+	52,  // 120: argus.knowledge.v1.HistoryService.GetTimeline:input_type -> argus.knowledge.v1.GetTimelineRequest
+	53,  // 121: argus.knowledge.v1.HistoryService.GetFilm:input_type -> argus.knowledge.v1.GetFilmRequest
+	54,  // 122: argus.knowledge.v1.HistoryService.ExplainSnapshot:input_type -> argus.knowledge.v1.ExplainSnapshotRequest
+	55,  // 123: argus.knowledge.v1.HistoryService.CheckVersions:input_type -> argus.knowledge.v1.CheckVersionsRequest
+	56,  // 124: argus.knowledge.v1.HistoryService.RunSparql:input_type -> argus.knowledge.v1.RunSparqlRequest
+	67,  // 125: argus.knowledge.v1.SourcesService.ListSources:output_type -> google.protobuf.Struct
+	67,  // 126: argus.knowledge.v1.SourcesService.GetSource:output_type -> google.protobuf.Struct
+	67,  // 127: argus.knowledge.v1.SourcesService.DeleteSource:output_type -> google.protobuf.Struct
+	67,  // 128: argus.knowledge.v1.SourcesService.ListUploads:output_type -> google.protobuf.Struct
+	67,  // 129: argus.knowledge.v1.SourcesService.SyncSources:output_type -> google.protobuf.Struct
+	4,   // 130: argus.knowledge.v1.KnowledgeService.WriteFacts:output_type -> argus.knowledge.v1.WriteFactsResponse
+	6,   // 131: argus.knowledge.v1.KnowledgeService.Watch:output_type -> argus.knowledge.v1.FactEvent
+	67,  // 132: argus.knowledge.v1.KnowledgeService.ListEntities:output_type -> google.protobuf.Struct
+	67,  // 133: argus.knowledge.v1.KnowledgeService.GetEntity:output_type -> google.protobuf.Struct
+	67,  // 134: argus.knowledge.v1.KnowledgeService.AddEntity:output_type -> google.protobuf.Struct
+	67,  // 135: argus.knowledge.v1.KnowledgeService.EditEntity:output_type -> google.protobuf.Struct
+	67,  // 136: argus.knowledge.v1.KnowledgeService.MergeEntities:output_type -> google.protobuf.Struct
+	67,  // 137: argus.knowledge.v1.KnowledgeService.KeepEntitiesApart:output_type -> google.protobuf.Struct
+	67,  // 138: argus.knowledge.v1.KnowledgeService.RetypeEntities:output_type -> google.protobuf.Struct
+	67,  // 139: argus.knowledge.v1.KnowledgeService.SetEntityValidity:output_type -> google.protobuf.Struct
+	67,  // 140: argus.knowledge.v1.KnowledgeService.GetSummary:output_type -> google.protobuf.Struct
+	68,  // 141: argus.knowledge.v1.KnowledgeService.ListSummaries:output_type -> argus.common.v1.Items
+	67,  // 142: argus.knowledge.v1.KnowledgeService.WriteSummary:output_type -> google.protobuf.Struct
+	67,  // 143: argus.knowledge.v1.KnowledgeService.RefreshSummary:output_type -> google.protobuf.Struct
+	67,  // 144: argus.knowledge.v1.KnowledgeService.ReleaseSummary:output_type -> google.protobuf.Struct
+	67,  // 145: argus.knowledge.v1.KnowledgeService.ListFacts:output_type -> google.protobuf.Struct
+	67,  // 146: argus.knowledge.v1.KnowledgeService.GetFact:output_type -> google.protobuf.Struct
+	67,  // 147: argus.knowledge.v1.KnowledgeService.AddFact:output_type -> google.protobuf.Struct
+	67,  // 148: argus.knowledge.v1.KnowledgeService.AddFacts:output_type -> google.protobuf.Struct
+	67,  // 149: argus.knowledge.v1.KnowledgeService.EditFact:output_type -> google.protobuf.Struct
+	67,  // 150: argus.knowledge.v1.KnowledgeService.SetFactValidity:output_type -> google.protobuf.Struct
+	68,  // 151: argus.knowledge.v1.KnowledgeService.ListCandidates:output_type -> argus.common.v1.Items
+	68,  // 152: argus.knowledge.v1.KnowledgeService.ListMerges:output_type -> argus.common.v1.Items
+	67,  // 153: argus.knowledge.v1.KnowledgeService.UndoMerge:output_type -> google.protobuf.Struct
+	68,  // 154: argus.knowledge.v1.KnowledgeService.ListContradictions:output_type -> argus.common.v1.Items
+	67,  // 155: argus.knowledge.v1.KnowledgeService.UndoContradiction:output_type -> google.protobuf.Struct
+	68,  // 156: argus.knowledge.v1.KnowledgeService.ListDuplicateFacts:output_type -> argus.common.v1.Items
+	67,  // 157: argus.knowledge.v1.KnowledgeService.MergeDuplicateFacts:output_type -> google.protobuf.Struct
+	67,  // 158: argus.knowledge.v1.KnowledgeService.RunPasses:output_type -> google.protobuf.Struct
+	67,  // 159: argus.knowledge.v1.KnowledgeService.GetGraph:output_type -> google.protobuf.Struct
+	68,  // 160: argus.knowledge.v1.KnowledgeService.ListFactsBetween:output_type -> argus.common.v1.Items
+	67,  // 161: argus.knowledge.v1.KnowledgeService.FindPaths:output_type -> google.protobuf.Struct
+	67,  // 162: argus.knowledge.v1.KnowledgeService.ListThemes:output_type -> google.protobuf.Struct
+	67,  // 163: argus.knowledge.v1.KnowledgeService.GetTheme:output_type -> google.protobuf.Struct
+	67,  // 164: argus.knowledge.v1.KnowledgeService.WriteThemeReport:output_type -> google.protobuf.Struct
+	67,  // 165: argus.knowledge.v1.HistoryService.GetAxes:output_type -> google.protobuf.Struct
+	67,  // 166: argus.knowledge.v1.HistoryService.GetSnapshot:output_type -> google.protobuf.Struct
+	67,  // 167: argus.knowledge.v1.HistoryService.ComparePoints:output_type -> google.protobuf.Struct
+	67,  // 168: argus.knowledge.v1.HistoryService.ListVersions:output_type -> google.protobuf.Struct
+	67,  // 169: argus.knowledge.v1.HistoryService.ListRange:output_type -> google.protobuf.Struct
+	67,  // 170: argus.knowledge.v1.HistoryService.ListLearned:output_type -> google.protobuf.Struct
+	67,  // 171: argus.knowledge.v1.HistoryService.GetPlane:output_type -> google.protobuf.Struct
+	67,  // 172: argus.knowledge.v1.HistoryService.GetTimeline:output_type -> google.protobuf.Struct
+	67,  // 173: argus.knowledge.v1.HistoryService.GetFilm:output_type -> google.protobuf.Struct
+	67,  // 174: argus.knowledge.v1.HistoryService.ExplainSnapshot:output_type -> google.protobuf.Struct
+	67,  // 175: argus.knowledge.v1.HistoryService.CheckVersions:output_type -> google.protobuf.Struct
+	67,  // 176: argus.knowledge.v1.HistoryService.RunSparql:output_type -> google.protobuf.Struct
+	125, // [125:177] is the sub-list for method output_type
+	73,  // [73:125] is the sub-list for method input_type
+	73,  // [73:73] is the sub-list for extension type_name
+	73,  // [73:73] is the sub-list for extension extendee
+	0,   // [0:73] is the sub-list for field type_name
 }
 
 func init() { file_argus_knowledge_v1_knowledge_proto_init() }
@@ -4777,14 +4995,14 @@ func file_argus_knowledge_v1_knowledge_proto_init() {
 	}
 	file_argus_knowledge_v1_knowledge_proto_msgTypes[15].OneofWrappers = []any{}
 	file_argus_knowledge_v1_knowledge_proto_msgTypes[25].OneofWrappers = []any{}
-	file_argus_knowledge_v1_knowledge_proto_msgTypes[43].OneofWrappers = []any{}
+	file_argus_knowledge_v1_knowledge_proto_msgTypes[46].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_argus_knowledge_v1_knowledge_proto_rawDesc), len(file_argus_knowledge_v1_knowledge_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   55,
+			NumMessages:   58,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

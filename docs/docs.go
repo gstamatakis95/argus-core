@@ -15,11 +15,11 @@ import (
 //go:embed img/workbench/connect-agent.png img/workbench/whole-prompt.png img/workbench/merge.png
 //go:embed img/workbench/checkup.png img/workbench/phase-out.png img/workbench/fresh-look.png
 //go:embed img/workbench/split.png img/workbench/split-part.png img/workbench/bring-in.png
-//go:embed img/workbench/sign-in.png img/workbench/graph-folded.png img/ask/search-options.png
+//go:embed img/workbench/sign-in.png img/workbench/graph-folded.png img/ask/search-options.png img/ask/overview.png
 //go:embed img/workbench/entity.png img/workbench/graph-whole.png img/workbench/glossary.png
 //go:embed img/checks/01-progress.png img/checks/02-trust.png img/checks/03-history.png
 //go:embed img/clusters/01-topics.png img/clusters/02-pattern.png img/clusters/03-over-time.png
-//go:embed img/clusters/04-number.png
+//go:embed img/clusters/04-number.png img/themes/list.png img/themes/one.png
 //go:embed img/taxonomies/01-tree.png img/taxonomies/02-subject.png img/taxonomies/03-preview.png
 //go:embed img/records/01-records.png img/records/04-mapping.png
 //go:embed img/models/ask.png img/models/everybody.png img/models/providers.png img/models/provider.png

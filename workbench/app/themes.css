@@ -1,0 +1,11 @@
+/* The themes of the graph: js/themes.js. */
+.th-all { display: grid; gap: 1rem; align-content: start; } .th-all > p, .th-all section > h2 { margin: 0; }
+.th-list, .th-plain, .th-findings { margin: 0; padding: 0; } .th-list, .th-plain { list-style: none; }
+.th-head, .th-list li { display: flex; gap: 1rem; justify-content: space-between; align-items: center; padding: .625rem 1.25rem; border-bottom: 1px solid var(--line-2); }
+.th-list li:last-child { border-bottom: 0; } .th-list li > div { display: grid; gap: .125rem; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.body > .th-list { margin: .75rem -.75rem -.75rem; border-top: 1px solid var(--line-2); }
+.th-findings { display: grid; gap: .875rem; padding-left: 1.25rem; margin-top: .75rem; } .th-findings p { margin: 0; overflow-wrap: anywhere; } .th-written > p { margin: .5rem 0 0; max-width: 74ch; }
+.th-plain li { padding: .1875rem 0; overflow-wrap: anywhere; }
+.th-pic { display: flex; justify-content: center; position: relative; } .th-pic svg { max-width: 100%; height: auto; }
+.th-circle { cursor: pointer; } .th-circle circle { stroke: var(--sheet); stroke-width: 1; } .th-circle:hover circle, .th-circle:focus-visible circle { stroke: var(--ink); stroke-width: 2; } .th-circle:focus { outline: none; }
+.th-circle text { font-size: 12px; fill: var(--ink); pointer-events: none; } .th-circle text.on { fill: var(--sheet); }

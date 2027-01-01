@@ -73,6 +73,7 @@ Nearly everything Argus does is a well-known algorithm that runs without a langu
 | [Repeats, contradictions, time](docs/pages/algorithms.html#facts-that-repeat-or-change) | Edit distance, timelines of single values, interval union, bitemporal versions |
 | [Search](docs/pages/algorithms.html#search-and-ranking) | Full text search of Postgres with BM25, cosine of vectors with pgvector (HNSW), and distance in the graph, joined with Reciprocal Rank Fusion, then reranked |
 | [Graph traversal](docs/pages/algorithms.html#graph-traversal) | Breadth-first search from what the question names, as a recursive query in Postgres, at any point in time |
+| [Themes](docs/pages/algorithms.html#themes) | The Leiden method level by level, with modularity, and answers in two stages as in GraphRAG |
 | [Clusters: patterns](docs/pages/algorithms.html#patterns) | MinHash with locality-sensitive hashing, weighted Jaccard distance, average linkage |
 | [Clusters: topics](docs/pages/algorithms.html#topics) | Spherical k-means with k-means++, merged by Ward's criterion, a silhouette to find their number |
 | [Taxonomies](docs/pages/algorithms.html#taxonomies) | The same grouping level by level, then a nearest centroid classifier over TF-IDF that walks down the tree |

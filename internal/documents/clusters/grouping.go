@@ -2422,6 +2422,55 @@ func TellingWords(wordings [][]int32, texts, of []int, groups, most int, words *
 	return out
 }
 
+// readInGroup is how many words of a text say what it is about when texts are grouped on the spot.
+const readInGroup = 300
+
+// GroupTexts puts texts into a number of groups on the spot and keeps nothing. It goes by the vectors, or by the words
+// when one of the texts has none. It gives the group of every text, and up to most words that tell each group from the
+// others. There may be fewer groups than asked for.
+func GroupTexts(by Topicer, texts []string, vectors [][]float32, groups, most int) ([]int, [][]string) {
+	words := newWords()
+	wordings := make([][]int32, len(texts))
+	p := Points{Texts: make([]int, len(texts)), Vectors: make([]Vector, len(texts))}
+	for i, text := range texts {
+		p.Texts[i] = 1
+		for _, t := range textutil.FormTokens(text, readInGroup) {
+			if !t.Varies {
+				wordings[i] = append(wordings[i], words.add(t.Key))
+			}
+		}
+	}
+	if sameLength(vectors, len(texts)) {
+		p.Dims = len(vectors[0])
+		for i, v := range vectors {
+			p.Vectors[i] = Dense(v)
+		}
+	} else {
+		p.Vectors, p.Dims = WordVectors(wordings, p.Texts, words)
+	}
+	of, n := renumbered(p.Assign(by.Centres(p, groups)))
+	return of, TellingWords(wordings, p.Texts, of, n, most, words)
+}
+
+// sameLength tells whether there are n vectors, all with the same number of values and none without.
+func sameLength(vs [][]float32, n int) bool {
+	return n > 0 && len(vs) == n && len(vs[0]) > 0 &&
+		!slices.ContainsFunc(vs, func(v []float32) bool { return len(v) != len(vs[0]) })
+}
+
+// renumbered gives groups new numbers in the order in which they turn up, so that none is empty, and counts them.
+func renumbered(of []int) ([]int, int) {
+	now := map[int]int{}
+	out := make([]int, len(of))
+	for i, g := range of {
+		if _, ok := now[g]; !ok {
+			now[g] = len(now)
+		}
+		out[i] = now[g]
+	}
+	return out, len(now)
+}
+
 // Word is a word that tells a group from the others, with the weight of the texts that have it, here and in all.
 type Word struct {
 	Text    string

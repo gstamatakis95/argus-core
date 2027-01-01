@@ -1,0 +1,39 @@
+{
+ "headline": {
+  "overview": {
+   "first_group_right": 0.358,
+   "kinds": 0.704,
+   "ms": 171,
+   "read": 91.6,
+   "right": 0.278
+  },
+  "overview_25": {
+   "first_group_right": 0.383,
+   "kinds": 0.515,
+   "ms": 121,
+   "read": 25,
+   "right": 0.358
+  },
+  "overview_300": {
+   "first_group_right": 0.326,
+   "kinds": 0.768,
+   "ms": 199,
+   "read": 210.1,
+   "right": 0.196
+  },
+  "rules": {
+   "kinds": 0.045,
+   "ms": 694,
+   "read": 2.3,
+   "right": 0.104
+  },
+  "rules_25": {
+   "kinds": 0.365,
+   "ms": 107,
+   "read": 18.9,
+   "right": 0.132
+  }
+ },
+ "questions": 24,
+ "texts": 6000
+}

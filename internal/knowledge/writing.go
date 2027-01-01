@@ -3531,6 +3531,9 @@ func (k *Knowledge) PurgeText(ctx context.Context, docIDs []string) (_ int, err 
 	if err := k.eraseLog(ctx, bare); err != nil {
 		return 0, err
 	}
+	if err := k.purgeReports(ctx, facts); err != nil {
+		return 0, err
+	}
 	summaries, err := k.summariesOf(ctx, docIDs)
 	if err != nil {
 		return 0, err

@@ -3265,9 +3265,10 @@ const (
 		"train.csv"
 )
 
-// Sorted is a text with the subjects that people gave it. Broad is empty where the texts have one level only.
+// Sorted is a text with the subjects that people gave it. Broad is empty where the texts have one level only, and
+// Finest where nobody went further than the narrow ones.
 type Sorted struct {
-	Title, Body, Broad, Narrow string
+	Title, Body, Broad, Narrow, Finest string
 }
 
 // subjectSet is one set of texts, with what a person would type to have a tree of them.
@@ -3407,7 +3408,7 @@ func loadEncyclopedia(ctx context.Context) ([]Sorted, error) {
 	rows, err := rowsOf(ctx, "subjects/encyclopedia.csv", encyclopediaURL)
 	out := make([]Sorted, len(rows))
 	for i, r := range rows {
-		out[i] = Sorted{Body: r[0], Broad: r[1], Narrow: r[2]}
+		out[i] = Sorted{Body: r[0], Broad: r[1], Narrow: r[2], Finest: r[3]}
 	}
 	return out, err
 }

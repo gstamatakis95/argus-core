@@ -7,7 +7,7 @@ import { can, useTeam } from "./team.js"
 
 // What each model step does, for people.
 export const STEP = { extract: "Reading a text", cluster: "Grouping names", canon_types: "Sorting kinds of things", canon_preds: "Sorting relations", define: "Writing a definition", same_concept: "Comparing two classes or properties",
-  choose_parent: "Choosing a parent class", taxonomy: "Arranging classes", questions: "Asking what a text answers", repair: "Finding a better property", curate: "Editing the ontology on request", contradict: "Comparing two facts", summarize: "Writing a summary", answer: "Answering a question", reflect: "Reflecting on a question", document: "Writing a document",
+  choose_parent: "Choosing a parent class", taxonomy: "Arranging classes", questions: "Asking what a text answers", repair: "Finding a better property", curate: "Editing the ontology on request", contradict: "Comparing two facts", summarize: "Writing a summary", answer: "Answering a question", reflect: "Reflecting on a question", weigh: "Judging groups and themes", theme_report: "Writing about a theme", document: "Writing a document",
   rerank: "Ordering what a search found", verify: "Checking a fact against its text", grade: "Grading an answer", ask_model: "Answering in an automation", investigate: "Investigating in an automation",
   name_topics: "Naming clusters", read_pattern: "Naming the fields of a pattern", explain_cluster: "Explaining a cluster", check_clusters: "Checking clusters", regroup_clusters: "Grouping clusters by a wish", report_clusters: "Reporting what changed",
   draft_labels: "Proposing labels", label_documents: "Labelling documents", subjects: "Changing a taxonomy", file_documents: "Filing documents" }

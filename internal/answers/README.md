@@ -12,6 +12,7 @@ What people and agents get out: search, answers with their sources, documents th
 | Anchor | The entity or class that a question names, where reading starts |
 | Citation | A number in an answer that leads to a fact and its quote |
 | Reflect | A model that searches several times before it answers |
+| Overview | An answer to a broad question: many facts and passages in groups that are made on the spot, or the themes of the graph |
 | Live document | A text that is written again when its sources change |
 | Dataset | Questions with what a right answer looks like |
 
