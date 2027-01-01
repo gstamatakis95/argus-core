@@ -142,6 +142,7 @@
 <tr><td>Most tokens of sources</td><td><code>limits.evidence_tokens</code></td><td>24,000 in Reflect</td></tr>
 <tr><td>Most rounds of Reflect</td><td><code>limits.rounds</code>, up to 20</td><td>6</td></tr>
 <tr><td>Most dollars for Reflect</td><td><code>limits.budget_usd</code></td><td>the limits of the <a href="llm-gateway.html">LLM Gateway</a></td></tr>
+<tr><td><a href="#a-time-limit">Most time</a></td><td><code>limits.timeout_ms</code>, up to 600,000</td><td>2 minutes, <code>ask.timeout_ms</code></td></tr>
 <tr><td><a href="#tune-the-search">How it searches</a></td><td><code>ranking</code>: links to follow, what counts how much, the order</td><td>the settings</td></tr>
 <tr><td>Day in the world</td><td><code>world</code></td><td>read from the question</td></tr>
 <tr><td>Moment of knowledge</td><td><code>known_at</code></td><td>read from the question</td></tr>
@@ -196,6 +197,21 @@
   -d '{"query": "Globex", "ranking": {"max_hops": 4, "graph_weight": 0.5}, "trace": true}'
 </code></pre>
 <p><code>Ask</code>, <code>Follow</code> and the runs of <a href="answer-tests.html">answer tests</a> take the same <code>ranking</code>, and so do the agent tools <code>search</code>, <code>search_facts</code> and <code>ask_graph</code>. <code>SearchService/Rankings</code> lists the recipes with their values in your namespace. With <code>trace</code>, a search says which values it used.</p>
+
+<h3 id="a-time-limit">A time limit</h3>
+<p>A search may take 10 seconds and a question 2 minutes, with all that a model does for it. You can give each more or less time, up to 10 minutes. When the time is over the work stops, also in the database and at the model.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/time-limit-phone.svg">
+<img src="../diagrams/time-limit.svg" alt="What comes back when the time is over. While the index is built or Postgres searches: an error that says so. While a model ranks: the results in the order they had. While a model writes: the answer by rules, with a note."></picture>
+<ul>
+<li><strong>On the screens</strong> the control is <strong>Most time</strong>, under <strong>Options</strong>. What takes longer than a second shows <strong>Stop</strong>, and a search that ran out of time offers the next longer one. A search you leave, or change while it runs, stops too.</li>
+<li><strong>In a request</strong> it is <code>timeout_ms</code> in <code>Search</code>, <code>Similar</code>, <code>SearchAll</code> and the search of documents, and <code>limits.timeout_ms</code> in <code>Ask</code> and <code>Follow</code>. An error has the status 504 and the code <code>deadline_exceeded</code>. A deadline of gRPC or Connect, such as <code>Connect-Timeout-Ms</code>, works as well, and the shorter one counts.</li>
+<li><strong>For agents</strong> it is <code>timeout_ms</code> of the tools <code>search</code>, <code>search_facts</code>, <code>search_entities</code> and <code>ask_graph</code>.</li>
+<li><strong>As a standard</strong> it is <code>search.timeout_ms</code> and <code>ask.timeout_ms</code> in the settings.</li>
+</ul>
+<pre><code class="language-bash">curl -u admin:admin localhost:8080/argus.search.v1.SearchService/Search -H 'content-type: application/json' \
+  -d '{"query": "Globex", "timeout_ms": 2000}'
+</code></pre>
+<p>Work that nobody waits for, such as live documents and answer tests, has no limit unless its options name one.</p>
 
 <h3 id="a-standard-for-the-namespace">A standard for the namespace</h3>
 <p>Press <strong>Make this the standard here</strong>, and every search, question and agent in the namespace starts from it. It needs the right <code>settings.manage</code>. In <a href="configuration.html#the-file">argus.yaml</a> and in <code>SettingsService/Put</code> the fields are under <code>search</code>, such as <code>search.max_hops</code>. They count for every recipe. The recipe itself is <code>search.recipe</code> for searches and <code>ask.recipe</code> for questions.</p>

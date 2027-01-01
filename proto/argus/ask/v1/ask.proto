@@ -70,7 +70,9 @@ message Limits {
                           // caps of the gateway hold as well
   int32 tokens = 6;    // the most tokens the model that answers may use, read and written together, all its calls
                        // counted. No limit when it is not set. When it is too small for an answer, rules write it
-  int32 groups = 7;    // overview: the most groups (up to 10, fewer when little was found). At most 24
+  int32 timeout_ms = 7;  // the most milliseconds the answer may take, up to 600000. The setting ask.timeout_ms when it is
+                         // 0. When a model is not done by then, rules write the answer
+  int32 groups = 8;    // overview: the most groups (up to 10, fewer when little was found). At most 24
 }
 
 // StatementKind tells what a source says from what was worked out.

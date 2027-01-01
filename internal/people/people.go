@@ -235,6 +235,8 @@ func (s *Service) internal(err error) error {
 		return connect.NewError(connect.CodeAlreadyExists, errors.New("that already exists"))
 	case errors.Is(err, store.ErrNotAllowed):
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("that value is not allowed"))
+	case errors.Is(err, context.DeadlineExceeded):
+		return connect.NewError(connect.CodeDeadlineExceeded, context.DeadlineExceeded)
 	}
 	s.logger().Error("access call failed", "err", err)
 	if errors.Is(err, refusal.ErrUnavailable) {

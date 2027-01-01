@@ -388,7 +388,9 @@ type Limits struct {
 	// caps of the gateway hold as well
 	Tokens int32 `protobuf:"varint,6,opt,name=tokens,proto3" json:"tokens,omitempty"` // the most tokens the model that answers may use, read and written together, all its calls
 	// counted. No limit when it is not set. When it is too small for an answer, rules write it
-	Groups        int32 `protobuf:"varint,7,opt,name=groups,proto3" json:"groups,omitempty"` // overview: the most groups (up to 10, fewer when little was found). At most 24
+	TimeoutMs int32 `protobuf:"varint,7,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"` // the most milliseconds the answer may take, up to 600000. The setting ask.timeout_ms when it is
+	// 0. When a model is not done by then, rules write the answer
+	Groups        int32 `protobuf:"varint,8,opt,name=groups,proto3" json:"groups,omitempty"` // overview: the most groups (up to 10, fewer when little was found). At most 24
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -461,6 +463,13 @@ func (x *Limits) GetBudgetUsd() float64 {
 func (x *Limits) GetTokens() int32 {
 	if x != nil {
 		return x.Tokens
+	}
+	return 0
+}
+
+func (x *Limits) GetTimeoutMs() int32 {
+	if x != nil {
+		return x.TimeoutMs
 	}
 	return 0
 }
@@ -2898,7 +2907,7 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\n" +
 	"\b_pendingB\f\n" +
 	"\n" +
-	"_documents\"\xca\x01\n" +
+	"_documents\"\xe9\x01\n" +
 	"\x06Limits\x12\x14\n" +
 	"\x05facts\x18\x01 \x01(\x05R\x05facts\x12\x1a\n" +
 	"\bpassages\x18\x02 \x01(\x05R\bpassages\x12'\n" +
@@ -2906,8 +2915,10 @@ const file_argus_ask_v1_ask_proto_rawDesc = "" +
 	"\x06rounds\x18\x04 \x01(\x05R\x06rounds\x12\x1d\n" +
 	"\n" +
 	"budget_usd\x18\x05 \x01(\x01R\tbudgetUsd\x12\x16\n" +
-	"\x06tokens\x18\x06 \x01(\x05R\x06tokens\x12\x16\n" +
-	"\x06groups\x18\a \x01(\x05R\x06groups\"n\n" +
+	"\x06tokens\x18\x06 \x01(\x05R\x06tokens\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\a \x01(\x05R\ttimeoutMs\x12\x16\n" +
+	"\x06groups\x18\b \x01(\x05R\x06groups\"n\n" +
 	"\tStatement\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.argus.ask.v1.StatementKindR\x04kind\x12\x1c\n" +

@@ -877,6 +877,7 @@ type SearchRequest struct {
 	DocumentIds   []string               `protobuf:"bytes,4,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"` // only these documents
 	SourceType    string                 `protobuf:"bytes,5,opt,name=source_type,json=sourceType,proto3" json:"source_type,omitempty"`    // transcript or page
 	Limit         int32                  `protobuf:"varint,6,opt,name=limit,proto3" json:"limit,omitempty"`                               // 10 when unset, at most 200
+	TimeoutMs     int32                  `protobuf:"varint,7,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`      // the most milliseconds it may take, up to 600000. The setting search.timeout_ms
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -949,6 +950,13 @@ func (x *SearchRequest) GetSourceType() string {
 func (x *SearchRequest) GetLimit() int32 {
 	if x != nil {
 		return x.Limit
+	}
+	return 0
+}
+
+func (x *SearchRequest) GetTimeoutMs() int32 {
+	if x != nil {
+		return x.TimeoutMs
 	}
 	return 0
 }
@@ -1396,7 +1404,7 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\brevision\x18\x02 \x01(\x05R\brevision\"R\n" +
 	"\x12GetDocumentRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xc3\x01\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xe2\x01\n" +
 	"\rSearchRequest\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.argus.common.v1.ScopeR\x05scope\x12\x14\n" +
 	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
@@ -1404,7 +1412,9 @@ const file_argus_ingest_v1_ingest_proto_rawDesc = "" +
 	"\fdocument_ids\x18\x04 \x03(\tR\vdocumentIds\x12\x1f\n" +
 	"\vsource_type\x18\x05 \x01(\tR\n" +
 	"sourceType\x12\x14\n" +
-	"\x05limit\x18\x06 \x01(\x05R\x05limit\"@\n" +
+	"\x05limit\x18\x06 \x01(\x05R\x05limit\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\a \x01(\x05R\ttimeoutMs\"@\n" +
 	"\x0eSearchResponse\x12.\n" +
 	"\x04hits\x18\x01 \x03(\v2\x1a.argus.ingest.v1.SearchHitR\x04hits\"\xa4\x02\n" +
 	"\tSearchHit\x125\n" +
