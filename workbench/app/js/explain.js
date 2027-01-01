@@ -203,7 +203,7 @@ function Walk({ nodes }) {
         const x0 = p[0] * wide + w, y0 = y(p[0], p[1]) + 21, x1 = k * wide, y1 = y(k, i) + 21
         return html`<path class=${on.has(n.id) ? "on" : ""} d=${`M${x0} ${y0}C${(x0 + x1) / 2} ${y0} ${(x0 + x1) / 2} ${y1} ${x1} ${y1}`}/>`
       }))}</svg>
-    ${cols.map((c, k) => html`<span class="pl-far" style=${{ left: `${k * wide}px` }}><b>${c.length + more[k]}</b> ${k ? `${plural(k, "link")} away` : "named in the question"}</span>
+    ${cols.map((c, k) => html`<span class="pl-far" style=${{ left: `${k * wide}px` }}><b>${c.length + more[k]}</b> ${k ? `at ${plural(k, "link")}` : "named in the question"}</span>
       ${c.map((n, i) => html`<a class=${`pl-node ${k ? on.has(n.id) ? "on" : "" : n.via === "name" ? "start" : "guess"}`} href=${href("entities", n.id)} style=${{ left: `${k * wide}px`, top: `${y(k, i)}px`, width: `${w}px` }} ...${tip(n.name, k ? n.property : n.via === "name" ? "The question names it" : "It shares the start of a word with the question")}><b>${n.name}</b><span>${k ? n.property : n.via === "name" ? "by its name" : "a guess"}</span></a>`)}
       ${more[k] > 0 && html`<span class="pl-far small" style=${{ left: `${k * wide}px`, top: `${y(k, c.length)}px` }}>and ${more[k]} more</span>`}`)}${box}</div></div>`
 }
