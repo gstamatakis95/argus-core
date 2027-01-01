@@ -45,6 +45,18 @@ message Extraction {
   optional string read_new = 7;
 }
 
+// Evidence is how much has to speak for a class or property before a look for new ones adds it. What the ontology has
+// already stays, whatever is set here. A table is enough by itself, with as many rows as pairs says.
+message Evidence {
+  optional int32 examples = 1;    // different things that a class needs, 1 to 1000
+  optional int32 documents = 2;   // documents that a class or property needs, 1 to 1000
+  optional int32 pairs = 3;       // pairs of a thing and a value, or of two things, that a property needs, 1 to 1000
+  optional int32 link_pairs = 4;  // the same for a relation that is the only link between two classes
+  // The share of the documents looked at that a class or property needs, 0 to 0.5, when that is more than documents
+  // says. So the need grows with the documents. 0 leaves it where documents puts it.
+  optional double document_share = 5;
+}
+
 // Knowledge passes: each mode is rules, model, auto, suggest or off as the pass allows.
 message Knowledge {
   optional string resolution = 1;
@@ -140,6 +152,7 @@ message Settings {
   // Stage to algorithm, such as reader, resolution, topics or taxonomy_build. The guide "Algorithms" lists them all.
   map<string, Algorithm> algorithms = 9;
   Guidance guidance = 10;
+  Evidence evidence = 11;
 }
 
 message GetRequest { argus.common.v1.Scope scope = 1; }

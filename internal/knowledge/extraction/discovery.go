@@ -40,6 +40,7 @@ import (
 type Params struct {
 	MinInstances    int     `json:"min_instances"`
 	MinDocs         int     `json:"min_docs"`
+	MinShare        float64 `json:"min_share"`
 	MinPairs        int     `json:"min_pairs"`
 	LinkPairs       int     `json:"link_pairs"`
 	SynContainment  float64 `json:"syn_containment"`
@@ -59,6 +60,26 @@ func DefaultParams() Params {
 		CoverShare: 0.8, PairOverlap: 0.5,
 		FunctionalShare: 0.95, MaxPasses: 3, EmbedNeighbours: 0.7, AutoApply: true}
 }
+
+// Check refuses support that nothing or everything would have.
+func (p Params) Check() error {
+	if min(p.MinInstances, p.MinDocs, p.MinPairs, p.LinkPairs) < 1 {
+		return errors.New("min_instances, min_docs, min_pairs and link_pairs must be at least 1")
+	}
+	if !(p.MinShare >= 0 && p.MinShare <= 0.5) {
+		return errors.New("min_share must be between 0 and 0.5")
+	}
+	return nil
+}
+
+// docsOf is how many of n documents a class or property needs: MinDocs, or the share of them when that is more. Slips
+// pile up with the documents, so two that make the same one mean less among a thousand than among ten.
+func (p Params) docsOf(n int) int {
+	return max(p.MinDocs, int(math.Ceil(p.MinShare*float64(n)-1e-9)))
+}
+
+// samePairs is how many subjects two properties need each before equal values say that they are one.
+const samePairs = 3
 
 // evRow is one evidence entry of an observation or an op.
 type evRow = map[string]any
@@ -1537,7 +1558,7 @@ func (d *Discovery) candidates(existing map[string]string) strset {
 // enough tells whether a kind of thing has the support to become a class: instances in several documents, or a table
 // whose rows are about it. A spreadsheet is one document, and its first column names a kind on purpose.
 func (d *Discovery) enough(inst, docs, rows strset) bool {
-	return len(inst) >= d.p.MinInstances && (len(docs) >= d.p.MinDocs || len(rows) >= d.p.MinPairs)
+	return len(inst) >= d.p.MinInstances && (len(docs) >= d.p.docsOf(len(d.dxs)) || len(rows) >= d.p.MinPairs)
 }
 
 // wordGroups is the grouping of the candidate type words while it is being made. existing maps the words of the classes
@@ -2723,7 +2744,7 @@ func (d *Discovery) supported(c *prop) bool {
 			tabular = true
 		}
 	}
-	ok := len(c.pairs) >= d.p.MinPairs && (len(c.docs) >= d.p.MinDocs || tabular) && c.domain != "" &&
+	ok := len(c.pairs) >= d.p.MinPairs && (len(c.docs) >= d.p.docsOf(len(d.dxs)) || tabular) && c.domain != "" &&
 		(c.kind == "data" || c.rng != "")
 	if c.kind == "data" {
 		vals := strset{}
@@ -2890,7 +2911,7 @@ func (d *Discovery) compatible(a, b *prop) bool {
 			return false
 		}
 	}
-	return shared >= 1 && min(len(va), len(vb)) >= d.p.MinPairs
+	return shared >= 1 && min(len(va), len(vb)) >= samePairs
 }
 
 // valuesBySubject groups a property's objects by subject.

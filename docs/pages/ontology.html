@@ -19,6 +19,34 @@
   ]}'
 </code></pre>
 
+<h2 id="how-much-evidence-it-takes">How much evidence it takes</h2>
+<p>A word becomes a class once 2 different things of that kind are named in 2 documents. A property needs 3 pairs, such as three customers and their plans, in 2 documents. You can change these numbers.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/evidence-needed-phone.svg">
+<img src="../diagrams/evidence-needed.svg" alt="A new word with enough examples in enough documents becomes a class. Any other waits. With a share, more documents have to say so as they become more."></picture>
+<p>Press <strong>Evidence needed</strong> on the Ontology or the Overview. While you move a slider, you see which words without a place would have enough, and which classes and properties have less. Nothing changes until you save. It then counts from the next look for new classes on, without a restart.</p>
+<img src="../img/workbench/evidence-needed.png" alt="The dialog Evidence needed, with a slider for each limit and what it means for what was read so far">
+<table>
+<thead><tr><th>Slider</th><th>Setting under <code>evidence</code></th><th>Standard</th><th>What it asks for</th></tr></thead>
+<tbody>
+<tr><td>Examples of a class</td><td><code>examples</code></td><td>2</td><td>Different things of that kind</td></tr>
+<tr><td>Documents that say so</td><td><code>documents</code></td><td>2</td><td>Documents that speak for a class or a property</td></tr>
+<tr><td>Pairs of a property</td><td><code>pairs</code></td><td>3</td><td>Different things with their value or the thing they point to</td></tr>
+<tr><td>Pairs of an only link</td><td><code>link_pairs</code></td><td>2</td><td>The same for a relation that is the only one between two classes</td></tr>
+<tr><td>Grow with your documents</td><td><code>document_share</code></td><td>off</td><td>This share of the documents has to say so, when that is more than the fixed number</td></tr>
+</tbody>
+</table>
+<ul>
+<li><strong>What is there stays.</strong> Higher numbers never remove a class or property. Retire what you do not want.</li>
+<li><strong>A definition is enough.</strong> When a text says what a word means, it becomes a class whatever the numbers say. So does the first column of a table with as many rows as a property needs pairs.</li>
+<li><strong>The list of words is a forecast.</strong> Argus also joins words that mean the same and looks at what they connect before it adds one.</li>
+</ul>
+<h3 id="limits-that-grow-with-your-documents">Limits that grow with your documents</h3>
+<p>Two documents that make the same slip are rare among ten and common among a thousand. <strong>Grow with your documents</strong> asks for a share of them instead. With 5%, 2 documents are enough until you have 40, and 50 have to agree when you have 1,000.</p>
+<picture><source media="(max-width: 1199px)" srcset="../diagrams/evidence-share-phone.svg">
+<img src="../diagrams/evidence-share.svg" alt="With slips in the texts, a share of 5% gives class scores of 0.90 to 1.00, where a fixed 2 documents gives 0.60 to 0.80"></picture>
+<p>It costs no time: a look at 511 documents takes about 4 seconds either way. It is off as long as you do not choose it, because it can leave out what is rare and real. In 443 documents without slips, 5% lost a class that few documents name, and one test question in six went without its answer. Try 2% to 5% when many documents come from speech or scans. With few documents it changes nothing.</p>
+<p>When files arrive one by one, a share makes Argus compare more of them at a time, up to 500, so that there is something to count.</p>
+
 <h2 id="three-ways-to-change-it">Three ways to change it</h2>
 <picture><source media="(max-width: 1199px)" srcset="../diagrams/ontology-ways-phone.svg">
 <img src="../diagrams/ontology-ways.svg" alt="Agents find new kinds, you edit directly, or the team decides on a proposal. Each makes a new version, the data follows, and it can be undone."></picture>

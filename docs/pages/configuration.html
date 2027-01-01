@@ -60,6 +60,12 @@ settings:
     gleanings: 1            # extra passes over the same text
     read_new: uploads       # new documents that are read without being asked: uploads, all or none
     discovery_on_upload: true # look for new classes in dropped files first, every fifth time in the last ten
+  evidence:                 # how much has to speak for a new class or property, see ontology.html
+    examples: 2             # different things of a class
+    documents: 2            # documents that say so, for both
+    pairs: 3                # different pairs of a property
+    link_pairs: 2           # the same for the only relation between two classes
+    document_share: 0       # 0.05: 5% of the documents have to say so when that is more, 0 to 0.5
   knowledge:
     resolution: auto        # auto merges strong pairs and suggests the rest, suggest, or off
     contradiction: rules    # rules, model or off

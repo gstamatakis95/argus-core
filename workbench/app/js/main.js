@@ -4,7 +4,7 @@ import { MENU, SCREENS, placeOf, titleOf } from "./screens.js"
 import { PageHead, ScreenTabs, Questions, KeysDialog, useKeys, Drop, About } from "./parts.js"
 import { PartsView } from "./gallery.js"
 import { OverviewView } from "./overview.js"
-import { OntologyView, CheckupView } from "./ontology.js"
+import { OntologyView, CheckupView, EvidenceDialog } from "./ontology.js"
 import { MergeView } from "./merge.js"
 import { SplitView } from "./split.js"
 import { EntitiesView, EntityView } from "./entities.js"
@@ -267,7 +267,7 @@ function Shell({ away, onOutside }) {
     <div class="bars"><${PasswordBanner} account=${team.account}/><${TimeBanner} view=${route.view}/><${Tour}/></div>
     <main class="page">${view}</main>
     ${g && html`<${SourceDrawer} graph=${g}/>`}
-    <${Questions}/><${KeysDialog}/><${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/><${GuideDialog}/><${PasswordDialog} tenant=${team.me && team.me.tenant} account=${team.account}/>
+    <${Questions}/><${KeysDialog}/><${TalkDrawer}/><${ConflictDialog}/><${SamplesDialog}/><${GuideDialog}/><${EvidenceDialog}/><${PasswordDialog} tenant=${team.me && team.me.tenant} account=${team.account}/>
     <${UploadTray}/><${DropLayer}/>
     <${Toasts}/>
   </div>`
