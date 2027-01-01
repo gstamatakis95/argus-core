@@ -277,6 +277,7 @@ type Search struct {
 	GraphWeight        *float64               `protobuf:"fixed64,10,opt,name=graph_weight,json=graphWeight,proto3,oneof" json:"graph_weight,omitempty"`
 	KeepNear           *string                `protobuf:"bytes,11,opt,name=keep_near,json=keepNear,proto3,oneof" json:"keep_near,omitempty"`
 	Candidates         *int32                 `protobuf:"varint,12,opt,name=candidates,proto3,oneof" json:"candidates,omitempty"`
+	TimeoutMs          *int32                 `protobuf:"varint,13,opt,name=timeout_ms,json=timeoutMs,proto3,oneof" json:"timeout_ms,omitempty"` // the most milliseconds a search may take that says nothing itself, 1 to 600000
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -391,6 +392,13 @@ func (x *Search) GetKeepNear() string {
 func (x *Search) GetCandidates() int32 {
 	if x != nil && x.Candidates != nil {
 		return *x.Candidates
+	}
+	return 0
+}
+
+func (x *Search) GetTimeoutMs() int32 {
+	if x != nil && x.TimeoutMs != nil {
+		return *x.TimeoutMs
 	}
 	return 0
 }
@@ -512,6 +520,7 @@ type Ask struct {
 	Writer        *string                `protobuf:"bytes,1,opt,name=writer,proto3,oneof" json:"writer,omitempty"`
 	Recipe        *string                `protobuf:"bytes,2,opt,name=recipe,proto3,oneof" json:"recipe,omitempty"`
 	Passages      *int32                 `protobuf:"varint,3,opt,name=passages,proto3,oneof" json:"passages,omitempty"`
+	TimeoutMs     *int32                 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3,oneof" json:"timeout_ms,omitempty"` // the same for a question, with everything a model does for it
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -563,6 +572,13 @@ func (x *Ask) GetRecipe() string {
 func (x *Ask) GetPassages() int32 {
 	if x != nil && x.Passages != nil {
 		return *x.Passages
+	}
+	return 0
+}
+
+func (x *Ask) GetTimeoutMs() int32 {
+	if x != nil && x.TimeoutMs != nil {
+		return *x.TimeoutMs
 	}
 	return 0
 }
@@ -1874,7 +1890,7 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\v_resolutionB\x10\n" +
 	"\x0e_contradictionB\f\n" +
 	"\n" +
-	"_summaries\"\xda\x04\n" +
+	"_summaries\"\x8d\x05\n" +
 	"\x06Search\x12\x1b\n" +
 	"\x06recipe\x18\x01 \x01(\tH\x00R\x06recipe\x88\x01\x01\x12\x1f\n" +
 	"\bembedder\x18\x02 \x01(\tH\x01R\bembedder\x88\x01\x01\x12(\n" +
@@ -1891,7 +1907,9 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"R\bkeepNear\x88\x01\x01\x12#\n" +
 	"\n" +
 	"candidates\x18\f \x01(\x05H\vR\n" +
-	"candidates\x88\x01\x01B\t\n" +
+	"candidates\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"timeout_ms\x18\r \x01(\x05H\fR\ttimeoutMs\x88\x01\x01B\t\n" +
 	"\a_recipeB\v\n" +
 	"\t_embedderB\x10\n" +
 	"\x0e_vector_weightB\v\n" +
@@ -1906,7 +1924,8 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\r_graph_weightB\f\n" +
 	"\n" +
 	"_keep_nearB\r\n" +
-	"\v_candidates\"\xba\x03\n" +
+	"\v_candidatesB\r\n" +
+	"\v_timeout_ms\"\xba\x03\n" +
 	"\aRanking\x12\x1b\n" +
 	"\x06recipe\x18\x01 \x01(\tH\x00R\x06recipe\x88\x01\x01\x12\x1f\n" +
 	"\breranker\x18\x02 \x01(\tH\x01R\breranker\x88\x01\x01\x12\x1e\n" +
@@ -1930,14 +1949,17 @@ const file_argus_settings_v1_settings_proto_rawDesc = "" +
 	"\x0e_vector_weightB\f\n" +
 	"\n" +
 	"_keep_nearB\r\n" +
-	"\v_candidates\"\x83\x01\n" +
+	"\v_candidates\"\xb6\x01\n" +
 	"\x03Ask\x12\x1b\n" +
 	"\x06writer\x18\x01 \x01(\tH\x00R\x06writer\x88\x01\x01\x12\x1b\n" +
 	"\x06recipe\x18\x02 \x01(\tH\x01R\x06recipe\x88\x01\x01\x12\x1f\n" +
-	"\bpassages\x18\x03 \x01(\x05H\x02R\bpassages\x88\x01\x01B\t\n" +
+	"\bpassages\x18\x03 \x01(\x05H\x02R\bpassages\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"timeout_ms\x18\x04 \x01(\x05H\x03R\ttimeoutMs\x88\x01\x01B\t\n" +
 	"\a_writerB\t\n" +
 	"\a_recipeB\v\n" +
-	"\t_passages\"o\n" +
+	"\t_passagesB\r\n" +
+	"\v_timeout_ms\"o\n" +
 	"\x06Review\x12\x17\n" +
 	"\x04mode\x18\x01 \x01(\tH\x00R\x04mode\x88\x01\x01\x12.\n" +
 	"\x10commit_threshold\x18\x02 \x01(\x01H\x01R\x0fcommitThreshold\x88\x01\x01B\a\n" +

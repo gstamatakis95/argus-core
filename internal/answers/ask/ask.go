@@ -149,13 +149,18 @@ func (a *Asker) Ask(ctx context.Context, req Request) (*Answer, error) {
 	if mode == "" {
 		mode = "rules"
 	}
+	ctx, stop := fault.Within(ctx, req.Timeout, "The question")
+	defer stop()
 	ctx, end := telemetry.Span(ctx, "argus.ask", mode, map[string]string{"mode": mode})
 	out, err := a.ask(ctx, req)
+	err = fault.InTime(ctx, err)
 	end(err)
 	outcome := "error"
 	switch {
 	case errors.Is(err, fault.ErrInvalid):
 		outcome = "rejected"
+	case errors.Is(err, fault.ErrTimeout):
+		outcome = "timeout"
 	case err == nil:
 		outcome = out.Status
 	}
@@ -784,6 +789,10 @@ func (r *run) finish() (*Answer, error) {
 		out.WriterNote = r.whyRules() + " This is what one look at every kind of source gives."
 	case r.wantsModel():
 		r.rewrite(out)
+		if fault.Late(r.ctx) {
+			out.Stats.TookMS = r.took()
+			break
+		}
 		out.Stats, err = r.stats()
 	}
 	r.doubt(out)
@@ -3628,7 +3637,7 @@ func OptionsOf(in *askv1.Include, l *askv1.Limits, k *settingsv1.Ranking) Option
 	o := Included(in)
 	o.MaxFacts, o.MaxPassages, o.Rounds = int(l.GetFacts()), int(l.GetPassages()), int(l.GetRounds())
 	o.EvidenceTokens, o.Tokens = int(l.GetEvidenceTokens()), int(l.GetTokens())
-	o.Ranking = k
+	o.Ranking, o.Timeout = k, time.Duration(l.GetTimeoutMs())*time.Millisecond
 	return o
 }
 
@@ -3660,8 +3669,17 @@ func (h *Handler) answer(ctx context.Context, m *askv1.AskRequest, w Watch) (*An
 	if err := kset.Validate(guidance.OfAnswer(m.GetGuidance())); err != nil {
 		return nil, fault.As(fault.ErrInvalid, err)
 	}
+	if req.Timeout, err = timeoutOf(ctx, m.GetLimits().GetTimeoutMs()); err != nil {
+		return nil, err
+	}
 	req.Watch, req.Waiting = w, true
 	return a.Ask(guidance.ForAnswer(store.Live(ctx), m.GetGuidance()), req)
+}
+
+// timeoutOf is the time that an answer gets that somebody waits for: what the question says, else the standard of the
+// namespace.
+func timeoutOf(ctx context.Context, asked int32) (time.Duration, error) {
+	return kset.Timeout(asked, kset.Effective(ctx).GetAsk().GetTimeoutMs())
 }
 
 // Follow answers a question and streams how, each step as soon as it is done.
@@ -4891,6 +4909,7 @@ type Options struct {
 	EvidenceTokens int                 // the most text a model is given as evidence
 	Rounds         int                 // how often a model may search before it has to answer
 	Ranking        *settingsv1.Ranking // how its searches find and order things
+	Timeout        time.Duration       // the most the answer may take
 }
 
 // Check refuses options that make no sense.
@@ -4902,6 +4921,9 @@ func (o Options) Check() error {
 		if x.n < 0 || x.n > x.most {
 			return fault.Invalid("the limit of %s goes up to %d", x.name, x.most)
 		}
+	}
+	if most := kset.MostTimeoutMS * time.Millisecond; o.Timeout < 0 || o.Timeout > most {
+		return fault.Invalid("an answer may take up to %s", basic.Spell(most))
 	}
 	if o.EvidenceTokens < 0 || o.Tokens < 0 {
 		return fault.Invalid("a limit of tokens cannot be below 0")
@@ -5242,7 +5264,7 @@ func (r *run) reflect(out *Answer) error {
 	}
 	e := r.newEvidence(tokens / 2)
 	if err := r.firstLook(e); err != nil {
-		return err
+		return r.keepRules(out, err)
 	}
 	e.room += tokens - tokens/2
 	e.left = 0
@@ -5257,18 +5279,31 @@ func (r *run) reflect(out *Answer) error {
 		out.CostUSD, out.Rounds = got.CostUSD(), len(got.Rounds)
 		out.InputTokens, out.OutputTokens = got.InputTokens(), got.OutputTokens()
 	}
-	switch {
-	case r.ctx.Err() != nil:
+	if r.ctx.Err() != nil && !fault.Late(r.ctx) {
 		return r.ctx.Err()
-	case err != nil:
+	}
+	if err != nil {
 		slog.WarnContext(r.ctx, "a language model did not answer", "error", err)
-		out.WriterNote = fmt.Sprintf("The model gave no answer (%s), so this one was written by rules.",
-			llmgateway.Why(err))
-		out.Stats.Reads, out.Stats.TookMS = basic.OrEmpty(r.rd.reads), r.took()
+		r.note(out, err)
 		return nil
 	}
 	out.Model = got.Model()
 	return r.settle(out, t.said)
+}
+
+// keepRules leaves the answer by rules when the time was over before a model was asked. Any other error stays one.
+func (r *run) keepRules(out *Answer, err error) error {
+	if !fault.Late(r.ctx) {
+		return err
+	}
+	r.note(out, err)
+	return nil
+}
+
+// note says on an answer by rules why the model gave none.
+func (r *run) note(out *Answer, err error) {
+	out.WriterNote = fmt.Sprintf("The model gave no answer (%s), so this one was written by rules.", r.whyNot(err))
+	out.Stats.Reads, out.Stats.TookMS = basic.OrEmpty(r.rd.reads), r.took()
 }
 
 // reflectSystem is what the model that reflects is told, with what people say about the text it writes.
@@ -6380,15 +6415,28 @@ func (a *Asker) Call(ctx context.Context, name string, raw []byte, models *commo
 	if !ok {
 		return nil, tool.Unknown(name)
 	}
-	return tool.Answer(fn(ctx, in, models))
+	limit, err := search.TimeoutOf(ctx, basic.Int32(in.num("timeout_ms", 0)))
+	if name == askTool {
+		limit, err = timeoutOf(ctx, basic.Int32(in.num("timeout_ms", 0)))
+	}
+	if err != nil {
+		return tool.Answer(nil, err)
+	}
+	ctx, stop := fault.Within(ctx, limit, "The tool "+name)
+	defer stop()
+	out, err := fn(ctx, in, models)
+	return tool.Answer(out, fault.InTime(ctx, err))
 }
+
+// askTool is the tool that answers a question, which gets the time of one.
+const askTool = "ask_graph"
 
 // toolFn runs one tool.
 type toolFn func(ctx context.Context, in args, models *commonv1.Models) (any, error)
 
 // tools are the tools by name.
 func (a *Asker) tools() map[string]toolFn {
-	return map[string]toolFn{"ask_graph": a.askGraph, "search": a.searchTool, "search_facts": a.searchFacts,
+	return map[string]toolFn{askTool: a.askGraph, "search": a.searchTool, "search_facts": a.searchFacts,
 		"neighbours": a.neighbours, "facts_as_of": a.factsAsOf, "search_entities": a.searchEntities,
 		"fact_history": a.factHistory, "entity_timeline": a.entityTimeline, "what_changed": a.whatChanged,
 		"facts_in_range": a.factsInRange, "diff_points": a.diffPoints}
@@ -8107,7 +8155,7 @@ func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 		case err != nil:
 			slog.WarnContext(r.ctx, "a language model did not answer", "error", err)
 			return d, fmt.Sprintf("The model could not be used (%s), so this answer was written by rules.",
-				llmgateway.Why(err))
+				r.whyNot(err))
 		}
 		if d.text == "" && last.text != "" {
 			return last, unfit
@@ -8117,6 +8165,14 @@ func (r *run) drafts(out *Answer, e *evidence) (draft, string) {
 		}
 		last = d
 	}
+}
+
+// whyNot says for what reason a model did not answer.
+func (r *run) whyNot(err error) string {
+	if fault.Late(r.ctx) {
+		return "the time for the answer was over"
+	}
+	return llmgateway.Why(err)
 }
 
 // unfit says why the text of a model is not shown.

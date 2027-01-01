@@ -236,6 +236,7 @@ type Request struct {
 	Center       string
 	Models       *commonv1.Models
 	ForAsk       bool
+	Timeout      time.Duration // the most it may take, 0 for as long as the context allows
 	RunID        string  // what the spend of a reranker is booked on
 	BudgetUSD    float64 // the most that run may spend, 0 for the gateway's own cap
 }
@@ -316,8 +317,11 @@ func (b *Bound) Search(ctx context.Context, req Request) (map[string]any, error)
 	if err := req.check(ctx); err != nil {
 		return nil, err
 	}
+	ctx, stop := fault.Within(ctx, req.Timeout, "The search")
+	defer stop()
 	ctx, end := telemetry.Span(ctx, "argus.search", req.Mode, map[string]string{"mode": req.Mode})
 	out, err := b.search(ctx, req, t0)
+	err = fault.InTime(ctx, err)
 	end(err)
 	telemetry.Timed(ctx, "argus.search.latency", t0, map[string]string{"mode": req.Mode})
 	if err == nil {
@@ -374,7 +378,7 @@ func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, erro
 			return nil, err
 		}
 		p.ix = p.past.ix
-	} else if _, err := b.Refresh(ctx, false); err != nil {
+	} else if err := b.catchUp(ctx); err != nil {
 		return nil, err
 	}
 	w := r.VectorWeight
@@ -393,6 +397,22 @@ func (b *Bound) prepare(ctx context.Context, r recipe, req Request) (*plan, erro
 		return nil, err
 	}
 	return p, nil
+}
+
+// catchUp brings the index up to date, and waits for it no longer than the context allows. The work itself goes on:
+// building an index can take longer than any search waits, and one that starts over each time would never be done.
+func (b *Bound) catchUp(ctx context.Context) error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := b.Refresh(context.WithoutCancel(ctx), false)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // anchor finds the anchors (Postgres first, the index only when nothing anchors) and walks from them.
@@ -469,6 +489,9 @@ func (b *Bound) run(ctx context.Context, p *plan, tr map[string]any, t0 time.Tim
 	var cands []candidate
 	retrievers := []map[string]any{}
 	for _, kind := range p.req.Kinds {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		got, rs, err := b.find(ctx, p, kind)
 		if err != nil {
 			return nil, err
@@ -1969,7 +1992,16 @@ func (b *Bound) answer(ctx context.Context, m *searchv1.SearchRequest) (*searchv
 	for _, k := range m.GetKinds() {
 		req.Kinds = append(req.Kinds, kindOf(k))
 	}
+	var err error
+	if req.Timeout, err = TimeoutOf(ctx, m.GetTimeoutMs()); err != nil {
+		return nil, err
+	}
 	return rpc.As[searchv1.SearchResponse](b.Search(ctx, req))
+}
+
+// TimeoutOf is the time that a search gets: what its request says, else the standard of the namespace.
+func TimeoutOf(ctx context.Context, asked int32) (time.Duration, error) {
+	return kset.Timeout(asked, kset.Effective(ctx).GetSearch().GetTimeoutMs())
 }
 
 // filtersOf are the exact matches a request asks for, for each kind that has the field.
@@ -1999,7 +2031,14 @@ func (b *Bound) alike(ctx context.Context, m *searchv1.SimilarRequest) (*searchv
 	if limit <= 0 {
 		limit = 10
 	}
+	most, err := TimeoutOf(ctx, m.GetTimeoutMs())
+	if err != nil {
+		return nil, err
+	}
+	ctx, stop := fault.Within(ctx, most, "The search")
+	defer stop()
 	out, err := b.Similar(ctx, m.GetEntityId(), limit, m.GetModels())
+	err = fault.InTime(ctx, err)
 	return rpc.As[searchv1.SearchResponse](map[string]any{"results": out, "recipe": "flat"}, err)
 }
 
@@ -3068,7 +3107,8 @@ func forCall(ctx context.Context, k *settingsv1.Ranking, forAsk bool) (recipe, e
 // rankings says what a ranking can choose from, and what stands when it chooses nothing.
 func (b *Bound) rankings(ctx context.Context, _ *searchv1.RankingsRequest) (*searchv1.RankingsResponse, error) {
 	eff := kset.Effective(ctx)
-	out := &searchv1.RankingsResponse{Search: eff.GetSearch().GetRecipe(), Ask: eff.GetAsk().GetRecipe()}
+	out := &searchv1.RankingsResponse{Search: eff.GetSearch().GetRecipe(), Ask: eff.GetAsk().GetRecipe(),
+		SearchTimeoutMs: eff.GetSearch().GetTimeoutMs(), AskTimeoutMs: eff.GetAsk().GetTimeoutMs()}
 	for _, name := range slices.Sorted(maps.Keys(recipes)) {
 		r, err := forCall(ctx, &settingsv1.Ranking{Recipe: &name}, false)
 		if err != nil {
