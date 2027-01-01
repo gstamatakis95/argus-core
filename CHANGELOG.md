@@ -9,6 +9,12 @@ What changes from one version to the next. The newest is on top. Read the part U
 - The README explains every group of features with screens of the program, and all screenshots are new. The guides begin with **Getting Started**.
 - **Explain a question looks at as much as Ask does again.** It had asked each way of searching for up to 200 results instead of the number in the settings, so a source could look safe that Ask had lost. A request that names `ranking.candidates` now gets that many, whatever its `limit`.
 
+### Small repairs
+
+- A start with `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the environment says in the log that it is not read any more, and where the key goes.
+- A complete count, such as the answer to "Which company has the largest contract award?", no longer offers an overview that reads more, and a list says "6 companies" and not "6 companys".
+- Explain a question and the list of stages keep their words inside their columns on a laptop.
+
 ### See and tune the whole pipeline
 
 - **New place Pipeline**, under Setup. Every step from a file to an answer is on one page, with who does it and how careful it is. Press a step to change it. A change is a draft that the other screens already use, until you save it. [The guide](docs/pages/pipeline.html)

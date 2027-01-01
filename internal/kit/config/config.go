@@ -343,6 +343,16 @@ const databaseURL = "ARGUS_DATABASE_URL"
 // or lose the keys that people entered, so a start refuses them.
 var moved = map[string]string{"ARGUS_SECRETS_KEY": "secrets_key_file", "ARGUS_API_TOKEN": "api_token_file"}
 
+// unread are variables of earlier versions that do nothing any more and harm nothing, since other programs use them.
+var unread = []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
+
+// Unread are the keys of models that are in the environment, where nothing looks for them any more.
+func Unread() []string {
+	return slices.DeleteFunc(slices.Clone(unread), func(name string) bool {
+		return strings.TrimSpace(os.Getenv(name)) == ""
+	})
+}
+
 // Secrets are what only the program that serves needs.
 type Secrets struct {
 	DatabaseURL string

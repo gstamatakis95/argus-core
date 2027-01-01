@@ -177,7 +177,7 @@ streams:                    # queues whose messages come in as entries, see stre
     namespace: default
 </code></pre>
 <p>Every setting of a namespace can stand under <code>settings</code>, with the names of <a href="../../proto/argus/settings/v1">proto/argus/settings/v1</a>.</p>
-<p>A provider gets the key in its own <code>key_file</code> and no other, so the key of one account never goes to another server by accident. Variables such as <code>ANTHROPIC_API_KEY</code> are not read.</p>
+<p>A provider gets the key in its own <code>key_file</code> and no other, so the key of one account never goes to another server by accident. Variables such as <code>ANTHROPIC_API_KEY</code> are not read, and the log says so at the start.</p>
 <p><strong>The token for programs.</strong> A request with the token in <code>api_token_file</code> may do everything. People use a <a href="people-and-access.html#sign-in">password</a>, and programs with fewer rights a <a href="people-and-access.html#tokens">personal token</a>. While <code>admin</code> still has the password <code>admin</code>, a start with this token makes it the password.</p>
 
 <p>A workspace can also <a href="llm-gateway.html#registering-a-provider">register providers of its own</a> while Argus runs, on the screen <strong>Models</strong> or with <code>PutProvider</code>.</p>

@@ -202,3 +202,13 @@ func TestSizes(t *testing.T) {
 		t.Errorf("dates are %v and %v", early, late)
 	}
 }
+
+// TestALabelOfSeveral writes the label of a class for one thing and for more.
+func TestALabelOfSeveral(t *testing.T) {
+	for label, more := range map[string]string{"company": "companies", "day": "days", "launch": "launches",
+		"class": "classes", "account": "accounts"} {
+		if one, got := severalOf(label, 1), severalOf(label, 6); one != label || got != more {
+			t.Errorf("%s: %q and %q", label, one, got)
+		}
+	}
+}

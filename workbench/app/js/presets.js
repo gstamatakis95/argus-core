@@ -18,7 +18,7 @@ const called = path => {
   return own || (x ? `${x.name}, done by` : also?.label) || path.replace(/^algorithms\.|params\./g, "").replace(/[._]/g, " ").replace(/^./, c => c.toUpperCase())
 }
 const at = (o, path) => path.split(".").reduce((x, k) => x?.[k], o)
-const load = (p, after) => askFirst(`Load “${p.name}”?`, `It changes ${plural(p.changes.length, "setting")} for everybody in this namespace. What was set before stays in the history, and Argus reads nothing again by itself.`, "Load it", false)
+const load = (p, after) => askFirst(`Load “${p.name}”?`, `It changes ${plural(p.changes.length, "setting")} for everybody in this namespace. To be able to go back, save what is set now as a preset first. Argus reads nothing again by itself.`, "Load it", false)
   .then(yes => yes && act(() => settingsCall("LoadPreset", { name: p.name }), `“${p.name}” is loaded`)).then(r => r && after())
 
 // The sets of questions that a preset can be tried on.
